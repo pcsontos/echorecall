@@ -537,5 +537,18 @@
       "total": "Becsült költség: {amount}",
       "unavailableNote": "+{count} nem elérhető"
     }
+  },
+  "shell": {
+    "nav": {
+      "label": "Fő navigáció"
+    },
+    "gateway": {
+      "ok": "Átjáró csatlakoztatva",
+      "error": "Átjáró nem elérhető",
+      "unknown": "Átjáró ellenőrizetlen"
+    },
+    "generate": {
+      "title": "Új felvétel"
+    }
   }
 }
