@@ -1,9 +1,14 @@
 import type { Voice } from '#core/client'
 import type { QueueItem } from './useQueue'
+import { useGatewayStatus } from './useGatewayStatus'
 
 function extractApiError(e: unknown): string {
   const data = (e as { data?: { error?: { message?: string } } })?.data
   return data?.error?.message ?? 'Something went wrong. Please try again.'
+}
+
+function extractApiErrorCode(e: unknown): string | undefined {
+  return (e as { data?: { error?: { code?: string } } })?.data?.error?.code
 }
 
 /**
@@ -75,6 +80,8 @@ export function useGeneration() {
     voices.value = res.voices
   }
 
+  const gateway = useGatewayStatus()
+
   async function generateItem(item: QueueItem, speed: number) {
     item.status = 'generating'
     item.error = undefined
@@ -105,6 +112,7 @@ export function useGeneration() {
         },
       )
       item.status = 'done'
+      gateway.reportGeneration({ ok: true })
       item.result = {
         id: entry.id,
         audioUrl: entry.audioUrl ?? `/api/generations/${entry.id}/audio`,
@@ -114,6 +122,7 @@ export function useGeneration() {
       if (stampedRecordingDate) item.metadata = originalMetadata
       item.status = 'failed'
       item.error = extractApiError(e)
+      gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     }
   }
 

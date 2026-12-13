@@ -1,0 +1,95 @@
+/*
+ * echorecall_new-design theme (#114). Scoped to the `v2` layout, which puts the
+ * `v2-theme` class on <html> while a v2 page is open — on <html> rather than a
+ * wrapper so teleported overlays (UModal, menus) get it too. Old pages keep the
+ * app.config indigo/zinc look until the cutover makes these values global.
+ *
+ * Unlayered on purpose: Nuxt UI writes its variables in `@layer theme`, and an
+ * unlayered rule wins over any layered one regardless of specificity.
+ */
+
+html.v2-theme {
+  /* Paper tokens (light) */
+  --er-bg: #f3f5f7;
+  --er-surface: #ffffff;
+  --er-line: #dde2e8;
+  --er-muted: #5b6878;
+  --er-ink: #0e1b2c;
+  --er-accent: #f2552c;
+  --er-accent-soft: #fde9e2;
+  --er-success: #1f8a5b;
+  --er-danger: #c8322b;
+
+  /* Accent scale around #F2552C (500) */
+  --ui-color-primary-50: #fef4ef;
+  --ui-color-primary-100: #fde9e2;
+  --ui-color-primary-200: #fbcfbf;
+  --ui-color-primary-300: #f8ae95;
+  --ui-color-primary-400: #f5805f;
+  --ui-color-primary-500: #f2552c;
+  --ui-color-primary-600: #d9431c;
+  --ui-color-primary-700: #b53516;
+  --ui-color-primary-800: #912d17;
+  --ui-color-primary-900: #762817;
+  --ui-color-primary-950: #401109;
+
+  /* Cool maritime grey; 50 = bg, 200 = line, 500 = muted, 900 = ink */
+  --ui-color-neutral-50: #f3f5f7;
+  --ui-color-neutral-100: #eaeef2;
+  --ui-color-neutral-200: #dde2e8;
+  --ui-color-neutral-300: #c3cbd5;
+  --ui-color-neutral-400: #8e99a8;
+  --ui-color-neutral-500: #5b6878;
+  --ui-color-neutral-600: #475465;
+  --ui-color-neutral-700: #334052;
+  --ui-color-neutral-800: #1e2b3d;
+  --ui-color-neutral-900: #0e1b2c;
+  --ui-color-neutral-950: #08111d;
+
+  --ui-primary: var(--ui-color-primary-500);
+  --ui-success: var(--er-success);
+  --ui-error: var(--er-danger);
+  --ui-text: var(--er-ink);
+  --ui-text-muted: var(--er-muted);
+  --ui-bg: var(--er-surface);
+  --ui-bg-muted: var(--er-bg);
+  --ui-border: var(--er-line);
+  --ui-radius: 0.25rem;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Dark: same token names, values derived from the light palette (not drawn in Paper). */
+html.v2-theme.dark {
+  --er-bg: #08111d;
+  --er-surface: #0e1b2c;
+  --er-line: #1e2b3d;
+  --er-muted: #8e99a8;
+  --er-ink: #eaeef2;
+  --er-accent: #f5805f;
+  --er-accent-soft: #3a1a12;
+  --er-success: #3fb67f;
+  --er-danger: #ec5f57;
+
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-success: var(--er-success);
+  --ui-error: var(--er-danger);
+  --ui-text: var(--er-ink);
+  --ui-text-muted: var(--er-muted);
+  --ui-text-highlighted: #ffffff;
+  --ui-bg: var(--er-surface);
+  --ui-bg-muted: var(--er-bg);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-border: var(--er-line);
+}
+
+html.v2-theme body {
+  font-family: var(--font-sans);
+  background: var(--er-bg);
+  color: var(--er-ink);
+}
+
+html.v2-theme .font-mono {
+  font-family: var(--font-mono);
+}

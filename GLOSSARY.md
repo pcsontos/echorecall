@@ -1,0 +1,41 @@
+# EchoRecall
+
+A self-hosted studio that turns text into spoken audio and keeps the results as a tagged, browsable library.
+
+## Language
+
+### Producing audio
+
+**Generate** _(Magyar UI: Generálás; menu label: Létrehozás)_:
+The act of turning the text of a **Queue item** into a **Recording** through the **Gateway**.
+_Avoid_: Create, synthesize, render
+
+**Queue** _(Magyar UI: Sor)_:
+The ordered list of **Queue items** waiting to be **generated** in one run.
+_Avoid_: Batch, job list
+
+**Queue item** _(Magyar UI: Tétel)_:
+One entry in the **Queue**: text plus voice settings and **Tags**, not yet a **Recording**.
+_Avoid_: Recording, clip, row
+
+**Gateway** _(Magyar UI: Átjáró)_:
+The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
+_Avoid_: Provider, proxy, backend
+
+### Keeping audio
+
+**Recording** _(Magyar UI: Felvétel)_:
+One generated audio file in the **Library**, carrying its **Tags** and source text.
+_Avoid_: Generation (as a noun), clip, track, file
+
+**Library** _(Magyar UI: Könyvtár)_:
+The permanent collection of all **Recordings**.
+_Avoid_: Archive, history
+
+**Tags** _(Magyar UI: Címkék)_:
+The metadata written into a **Recording** (title, artist, album, genre, date, languages, comment and custom fields).
+_Avoid_: Metadata, labels, ID3 fields
+
+**Defaults** _(Magyar UI: Alapértékek)_:
+The voice settings and **Tags** pre-filled into every new **Queue item**.
+_Avoid_: Presets, templates

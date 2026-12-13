@@ -1,4 +1,5 @@
 import { parseBaseUrl, type ConnectionTestResult } from '#core/client'
+import { useGatewayStatus } from './useGatewayStatus'
 
 /**
  * Masked status of the in-app OpenAI key, as served by the Settings API. The
@@ -150,6 +151,8 @@ export function useSettings() {
    * Test the currently shown URL + key (drafts when provided). Never writes
    * config or audio. Typed `{ ok }` / `{ ok: false, code }` — never the key.
    */
+  const gateway = useGatewayStatus()
+
   async function testKey(drafts?: { baseUrl?: string; key?: string }): Promise<void> {
     testing.value = true
     error.value = null
@@ -162,6 +165,7 @@ export function useSettings() {
     } catch {
       testResult.value = { ok: false, code: 'UNKNOWN' }
     } finally {
+      gateway.reportTest(testResult.value?.ok === true)
       testing.value = false
     }
   }

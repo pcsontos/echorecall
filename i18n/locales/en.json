@@ -537,5 +537,18 @@
       "total": "Est. cost: {amount}",
       "unavailableNote": "+{count} unavailable"
     }
+  },
+  "shell": {
+    "nav": {
+      "label": "Main navigation"
+    },
+    "gateway": {
+      "ok": "Gateway connected",
+      "error": "Gateway unavailable",
+      "unknown": "Gateway unchecked"
+    },
+    "generate": {
+      "title": "New recording"
+    }
   }
 }
