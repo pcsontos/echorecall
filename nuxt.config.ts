@@ -52,4 +52,14 @@ export default defineNuxtConfig({
   alias: {
     '#core': fileURLToPath(new URL('./src/core', import.meta.url)),
   },
+  vite: {
+    optimizeDeps: {
+      include: [
+        '@internationalized/date',
+        '@sindresorhus/slugify',
+        '@vueuse/integrations/useSortable',
+        'yaml',
+      ],
+    },
+  },
 })
