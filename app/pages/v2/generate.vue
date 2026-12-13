@@ -1,23 +1,43 @@
 <script setup lang="ts">
-import type { Format, Model } from '#core/client'
+import type { Format, Metadata, Model } from '#core/client'
+import { defaultMetadataFields } from '../../composables/useViewPreferences'
 
 // v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
 // and the Queue panel on the right, wired to a page-owned useQueue. Tags, selection,
-// running the Queue and Recently generated follow in #121–#125.
+// running the Queue and Recently generated follow in #122–#125. The Tags section (#121)
+// sits below the Composer: it starts from the Defaults, and only its visible fields
+// (Visible fields dialog, persisted per device) reach new Queue items.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
 const { catalog, loadCatalog } = useSpeechCatalog()
-const { items, voiceId, model, format, queueCost, addItem, removeItem, reorder } = useQueue({
+const { metadataFields, setMetadataFields } = useViewPreferences()
+const { items, voiceId, model, format, metadata, queueCost, addItem, removeItem, reorder, setDefaults } = useQueue({
+  visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
 })
+const fieldsOpen = ref(false)
+// The field choice lives in localStorage, which the server cannot read: until the page is
+// mounted, render the default field set the server rendered, or hydration keeps the
+// server's fields and order.
+const hydrated = ref(false)
+const tagFields = computed(() =>
+  hydrated.value ? metadataFields.value : defaultMetadataFields(),
+)
 const settings = useComposerSettings({ voiceId, model, format, catalog })
 
 onMounted(async () => {
+  hydrated.value = true
   try {
     await loadCatalog()
   } catch {
     // useSpeechCatalog already falls back to the built-in catalog
+  }
+  try {
+    const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')
+    if (defaultTags && Object.keys(defaultTags).length > 0) setDefaults(defaultTags)
+  } catch {
+    // Defaults are optional: the Tags then start empty
   }
   await settings.resolve()
 })
@@ -45,7 +65,11 @@ onMounted(async () => {
         @update:format="(v: Format) => settings.set('format', v)"
         @add="addItem"
       />
+
+      <V2TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
     </div>
+
+    <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />
 
     <V2QueuePanel :items="items" :cost="queueCost" @remove="removeItem" @reorder="reorder" />
   </div>

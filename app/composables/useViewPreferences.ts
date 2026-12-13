@@ -177,6 +177,11 @@ const METADATA_FIELD_IDS: MetadataFieldId[] = [
   'customText',
   'customUrl',
 ]
+/** Every configurable Generate field, visible, in the canonical order (the "Reset" state). */
+export function defaultMetadataFields(): MetadataFieldPref[] {
+  return sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+}
+
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
 const INSPECTOR_FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
 const METADATA_FIELDS_KEY = 'echorecall:viewprefs:metadataFields'
@@ -324,7 +329,7 @@ export function useViewPreferences() {
     metadataFields.value = clean
   }
   function resetMetadataFields(): void {
-    metadataFields.value = sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+    metadataFields.value = defaultMetadataFields()
   }
 
   // 007 · US3 — last-selected generation settings (per-device).
