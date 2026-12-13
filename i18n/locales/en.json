@@ -548,7 +548,19 @@
       "unknown": "Gateway unchecked"
     },
     "generate": {
-      "title": "New recording"
+      "title": "New recording",
+      "composer": {
+        "label": "Text to record",
+        "preview": "Preview voices on openai.fm (opens a new tab)"
+      },
+      "queue": {
+        "title": "Queue",
+        "handle": "Item {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
+        "moved": "Moved to position {position} of {total}.",
+        "status": {
+          "queued": "Queued"
+        }
+      }
     }
   }
 }
