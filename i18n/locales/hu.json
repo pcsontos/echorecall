@@ -555,7 +555,7 @@
       },
       "queue": {
         "title": "Sor",
-        "handle": "{position}. elem a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
+        "handle": "{position}. tétel a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
         "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
         "status": {
           "queued": "Sorban áll"

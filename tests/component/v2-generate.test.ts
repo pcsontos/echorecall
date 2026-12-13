@@ -47,8 +47,8 @@ const Host = defineComponent({
   setup: () => () => h(UApp, null, { default: () => h(V2GeneratePage) }),
 })
 
-async function mountPage() {
-  wrapper = await mountSuspended(Host)
+async function mountPage(options: { attachTo?: HTMLElement } = {}) {
+  wrapper = await mountSuspended(Host, options)
   for (let i = 0; i < 5; i++) await flushPromises()
   return wrapper
 }
@@ -185,6 +185,28 @@ describe('v2 Generate: Composer → Queue (#120)', () => {
     expect(order()).toEqual(['third', 'first', 'second'])
   })
 
+  it('keeps focus on the moved item\'s handle after Alt+↑ / Alt+↓', async () => {
+    const w = await mountPage({ attachTo: document.body })
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await addText(w, 'third')
+    const handles = () => w.findAll('[data-test="queue-row-handle"]')
+    const focusedRowText = () => document.activeElement?.closest('[data-test="queue-row"]')?.textContent ?? ''
+
+    ;(handles()[2]!.element as HTMLElement).focus()
+    await handles()[2]!.trigger('keydown', { key: 'ArrowUp', altKey: true })
+    await flushPromises()
+    expect(focusedRowText()).toContain('third')
+
+    await handles()[1]!.trigger('keydown', { key: 'ArrowUp', altKey: true })
+    await flushPromises()
+    expect(focusedRowText()).toContain('third')
+
+    await handles()[0]!.trigger('keydown', { key: 'ArrowDown', altKey: true })
+    await flushPromises()
+    expect(focusedRowText()).toContain('third')
+  })
+
   it('names each voice bar pill by its field and current value', async () => {
     const w = await mountPage()
     expect(w.find('[data-test="voice"]').attributes('aria-label')).toBe('Hang: Nova')
@@ -205,6 +227,7 @@ describe('v2 Generate: Composer → Queue (#120)', () => {
 })
 
 describe('v2 Generate: Status dot in English (#120)', () => {
+  // $i18n.setLocale is untyped in this repo (vue-i18n augmentation does not bind); cast only it.
   const i18n = () => useNuxtApp().$i18n as unknown as { setLocale: (c: string) => Promise<void> }
   // Warm the lazily imported catalogs first: a cold switch flakes in the full suite.
   beforeAll(async () => {

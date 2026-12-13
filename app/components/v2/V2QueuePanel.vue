@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import type { QueueCost, QueueItem } from '../../composables/useQueue'
-import { formatUsd } from '../../utils/formatUsd'
+import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // v2 Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
 // numbered Queue items with their voice · format · cost line, a Status dot and ✕
@@ -33,12 +33,12 @@ useSortable(list, rows, {
   },
 })
 
-const number = (index: number) => String(index + 1).padStart(2, '0')
+const positionLabel = (index: number) => String(index + 1).padStart(2, '0')
 
 function costLabel(clientId: string): string {
   const estimate = props.cost.perItem.get(clientId)
   if (!estimate) return ''
-  return estimate === 'unavailable' ? t('generateNext.cost.unavailable') : formatUsd(estimate.amountUsd)
+  return estimate === 'unavailable' ? t('generateNext.cost.unavailable') : formatUsdEstimate(estimate.amountUsd)
 }
 
 // --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
@@ -95,7 +95,7 @@ async function move(index: number, delta: -1 | 1) {
           @keydown.alt.up.prevent="move(index, -1)"
           @keydown.alt.down.prevent="move(index, 1)"
         >
-          {{ number(index) }}
+          {{ positionLabel(index) }}
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="text-sm break-words text-highlighted">{{ item.text }}</p>

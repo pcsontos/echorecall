@@ -11,7 +11,7 @@ import {
   type Model,
 } from '#core/client'
 import { validateItemText, type TextRejection } from '../../composables/useQueue'
-import { formatUsd } from '../../utils/formatUsd'
+import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // v2 Composer (#120, Paper "Generálás" › Composer): a large text area with the
 // character count and cost estimate, and the voice bar — Voice / Model / Format pills,
@@ -46,7 +46,7 @@ const errorMessage = computed(() => {
 
 const estimate = computed(() => estimateItemCost(props.model, text.value, props.rates))
 const costLabel = computed(() =>
-  estimate.value === 'unavailable' ? t('generateNext.cost.unavailable') : `≈ ${formatUsd(estimate.value.amountUsd)}`,
+  estimate.value === 'unavailable' ? t('generateNext.cost.unavailable') : `≈ ${formatUsdEstimate(estimate.value.amountUsd)}`,
 )
 
 function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogEntry[] {
