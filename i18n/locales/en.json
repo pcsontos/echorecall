@@ -560,6 +560,21 @@
         "status": {
           "queued": "Queued"
         }
+      },
+      "tags": {
+        "title": "Tags",
+        "hint": "Filled from the defaults — applies to every new recording",
+        "fields": "Fields",
+        "languagePlaceholder": "ISO code, Enter…",
+        "addCustomText": "Custom text field",
+        "addCustomUrl": "Custom URL"
+      },
+      "fields": {
+        "title": "Tag fields",
+        "description": "Switch off what you don't need. Drag to reorder.",
+        "reset": "Restore defaults",
+        "handle": "{field}, position {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
+        "moved": "{field} moved to position {position} of {total}."
       }
     }
   }

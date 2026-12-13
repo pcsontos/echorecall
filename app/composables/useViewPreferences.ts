@@ -167,7 +167,7 @@ const INSPECTOR_FIELD_IDS: InspectorFieldId[] = [
 // The Generate configurable set: `title` and `track` are intentionally absent — they are
 // derived at generation time (see useQueue.stampDerivedMetadata), so they are neither shown in
 // the metadata form nor listed in the Configure Visible Fields dialog.
-const METADATA_FIELD_IDS: MetadataFieldId[] = [
+export const METADATA_FIELD_IDS: readonly MetadataFieldId[] = [
   'artist',
   'album',
   'genre',
