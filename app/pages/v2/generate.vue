@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Format, Metadata, Model } from '#core/client'
-import { METADATA_FIELD_IDS } from '../../composables/useViewPreferences'
+import { defaultMetadataFields } from '../../composables/useViewPreferences'
 
 // v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
 // and the Queue panel on the right, wired to a page-owned useQueue. Tags, selection,
@@ -22,7 +22,7 @@ const fieldsOpen = ref(false)
 // server's fields and order.
 const hydrated = ref(false)
 const tagFields = computed(() =>
-  hydrated.value ? metadataFields.value : METADATA_FIELD_IDS.map((id) => ({ id, visible: true })),
+  hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, catalog })
 

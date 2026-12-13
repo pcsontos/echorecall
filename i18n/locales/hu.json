@@ -574,7 +574,8 @@
         "description": "Kapcsold ki, ami nem kell. Húzással rendezd át.",
         "reset": "Alapértelmezés visszaállítása",
         "handle": "{field}, {position}. hely a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
-        "moved": "{field} áthelyezve: {position}. hely a(z) {total} közül."
+        "moved": "{field} áthelyezve: {position}. hely a(z) {total} közül.",
+        "close": "Bezárás"
       }
     }
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
-import { METADATA_FIELD_IDS, type MetadataFieldPref } from '../../composables/useViewPreferences'
+import { defaultMetadataFields, type MetadataFieldPref } from '../../composables/useViewPreferences'
 
 // v2 Visible fields dialog for the Tags section (#121, Paper "Dialógusok" › Látható
 // mezők (Generálás)). Edits a local working copy of the field set: a switch per field,
@@ -52,7 +52,7 @@ async function move(index: number, delta: -1 | 1) {
 }
 
 function restoreDefaults() {
-  working.value = METADATA_FIELD_IDS.map((id) => ({ id, visible: true }))
+  working.value = defaultMetadataFields()
 }
 function apply() {
   emit('apply', clone(working.value))
@@ -75,6 +75,19 @@ function apply() {
       footer: 'gap-2 border-t border-default px-7 pt-4 pb-6 sm:px-7',
     }"
   >
+    <template #close>
+      <UButton
+        data-test="metadata-fields-close"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        icon="i-lucide-x"
+        :aria-label="t('shell.generate.fields.close')"
+        class="text-muted"
+        @click="open = false"
+      />
+    </template>
+
     <template #body>
       <ol ref="list" data-test="metadata-fields-dialog" class="flex flex-col">
         <li

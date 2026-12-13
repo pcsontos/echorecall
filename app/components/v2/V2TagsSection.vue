@@ -11,6 +11,7 @@ const props = defineProps<{ fields: MetadataFieldPref[] }>()
 const emit = defineEmits<{ configure: [] }>()
 const model = defineModel<Metadata>({ required: true })
 const { t } = useI18n()
+const titleId = useId()
 
 type ScalarId = 'artist' | 'album' | 'genre' | 'comment'
 const SCALAR_IDS = new Set<MetadataFieldId>(['artist', 'album', 'genre', 'comment'])
@@ -37,26 +38,23 @@ const recordedDate = computed<CalendarDate | undefined>({
   },
 })
 
-// Languages (multi-value, ID3 TLAN): chips plus an inline input; Enter adds a code.
-const newLanguage = ref('')
-function addLanguage() {
-  const value = newLanguage.value.trim()
-  if (!value) return
-  model.value = { ...model.value, languages: [...(model.value.languages ?? []), value] }
-  newLanguage.value = ''
-}
-function removeLanguage(index: number) {
-  const languages = (model.value.languages ?? []).filter((_, i) => i !== index)
-  model.value = { ...model.value, languages: languages.length ? languages : undefined }
-}
+// Languages (multi-value, ID3 TLAN): UInputTags, Enter adds a code, ✕ removes one.
+const languages = computed<string[]>({
+  get: () => model.value.languages ?? [],
+  set: (value) => {
+    model.value = { ...model.value, languages: value.length ? value : undefined }
+  },
+})
 
 // Custom fields ("+ Custom text field" → TXXX, "+ Custom URL" → WXXX): each click adds
 // an empty row. Rows are a local draft; only rows with both a name and a value become
 // Tags, so a half-filled row never reaches a Queue item. When the Tags change from
-// outside (the Defaults arrive), the rows are re-seeded from them.
+// outside (the Defaults arrive), the rows are re-seeded from them, and rows still being
+// filled in are kept.
 type CustomKey = 'customText' | 'customUrl'
 type CustomEntry<K extends CustomKey> = NonNullable<Metadata[K]>[number]
 interface CustomRow { description: string; value: string }
+const isComplete = (r: CustomRow) => r.description.trim() !== '' && r.value.trim() !== ''
 function customRows<K extends CustomKey>(
   key: K,
   toRow: (entry: CustomEntry<K>) => CustomRow,
@@ -64,9 +62,7 @@ function customRows<K extends CustomKey>(
 ) {
   const rows = ref<CustomRow[]>([])
   const complete = () =>
-    rows.value
-      .map((r) => ({ description: r.description.trim(), value: r.value.trim() }))
-      .filter((r) => r.description !== '' && r.value !== '')
+    rows.value.filter(isComplete).map((r) => ({ description: r.description.trim(), value: r.value.trim() }))
   const stored = (): CustomRow[] => ((model.value[key] ?? []) as CustomEntry<K>[]).map(toRow)
   function commit() {
     const entries = complete().map(fromRow)
@@ -75,7 +71,7 @@ function customRows<K extends CustomKey>(
   watch(
     () => JSON.stringify(stored()),
     (json) => {
-      if (json !== JSON.stringify(complete())) rows.value = stored()
+      if (json !== JSON.stringify(complete())) rows.value = [...stored(), ...rows.value.filter((r) => !isComplete(r))]
     },
     { immediate: true },
   )
@@ -92,31 +88,51 @@ function customRows<K extends CustomKey>(
     },
   }
 }
-const customText = customRows(
-  'customText',
-  (e) => ({ description: e.description, value: e.value }),
-  (r) => ({ description: r.description, value: r.value }),
-)
-const customUrl = customRows(
-  'customUrl',
-  (e) => ({ description: e.description, value: e.url }),
-  (r) => ({ description: r.description, url: r.value }),
-)
+
+// The two custom kinds share one template; each kind keeps its data-test prefix.
+const CUSTOM = {
+  customText: {
+    test: 'text',
+    valueLabel: 'generate.metadata.value',
+    type: 'text',
+    addLabel: 'shell.generate.tags.addCustomText',
+    rows: customRows(
+      'customText',
+      (e) => ({ description: e.description, value: e.value }),
+      (r) => ({ description: r.description, value: r.value }),
+    ),
+  },
+  customUrl: {
+    test: 'url',
+    valueLabel: 'generate.metadata.url',
+    type: 'url',
+    addLabel: 'shell.generate.tags.addCustomUrl',
+    rows: customRows(
+      'customUrl',
+      (e) => ({ description: e.description, value: e.url }),
+      (r) => ({ description: r.description, url: r.value }),
+    ),
+  },
+} as const
+const isCustom = (id: MetadataFieldId): id is CustomKey => id in CUSTOM
 
 const visible = computed(() => props.fields.filter((f) => f.visible).map((f) => f.id))
-const gridFields = computed(() => visible.value.filter((id) => id !== 'customText' && id !== 'customUrl'))
+const gridFields = computed(() => visible.value.filter((id) => !isCustom(id)))
+// Custom fields always sit below the grid (Paper), in the order the dialog set.
+const customFields = computed(() => visible.value.filter(isCustom).map((id) => ({ id, ...CUSTOM[id] })))
+const hasCustomRows = computed(() => customFields.value.some((c) => c.rows.rows.value.length > 0))
+
 // Languages and Comment take half the row (Paper: two per row); the rest a quarter.
-const showCustomText = computed(() => visible.value.includes('customText'))
-const showCustomUrl = computed(() => visible.value.includes('customUrl'))
 const WIDE = new Set<MetadataFieldId>(['languages', 'comment'])
 
+const labelUi = { label: 'text-[13px] text-muted' }
 const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
 </script>
 
 <template>
-  <section data-test="v2-tags" class="@container flex flex-col gap-4.5" :aria-labelledby="'v2-tags-title'">
+  <section data-test="v2-tags" class="@container flex flex-col gap-4.5" :aria-labelledby="titleId">
     <header class="flex items-center gap-2.5">
-      <h2 id="v2-tags-title" class="text-[15px] leading-4.5 font-semibold text-highlighted">{{ t('shell.generate.tags.title') }}</h2>
+      <h2 :id="titleId" class="text-[15px] leading-4.5 font-semibold text-highlighted">{{ t('shell.generate.tags.title') }}</h2>
       <p class="min-w-0 truncate text-[13px] text-muted">{{ t('shell.generate.tags.hint') }}</p>
       <UButton
         data-test="metadata-configure-fields"
@@ -134,7 +150,7 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
     <!-- Four per row once the section is wide enough (Paper: 708px), else two. -->
     <div class="grid grid-cols-2 gap-3 @xl:grid-cols-4">
       <div v-for="id in gridFields" :key="id" :class="WIDE.has(id) ? 'col-span-2' : ''">
-        <UFormField v-if="isScalar(id)" :label="t(`generate.metadata.${id}`)" :ui="{ label: 'text-[13px] text-muted' }">
+        <UFormField v-if="isScalar(id)" :label="t(`generate.metadata.${id}`)" :ui="labelUi">
           <UInput
             :model-value="model[id] ?? ''"
             :data-test="`meta-${id}`"
@@ -144,7 +160,7 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
           />
         </UFormField>
 
-        <UFormField v-else-if="id === 'recordedAt'" :label="t('generate.metadata.recordedAt')" :ui="{ label: 'text-[13px] text-muted' }">
+        <UFormField v-else-if="id === 'recordedAt'" :label="t('generate.metadata.recordedAt')" :ui="labelUi">
           <UPopover>
             <UButton
               data-test="meta-recordedAt-trigger"
@@ -169,133 +185,86 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
           </UPopover>
         </UFormField>
 
-        <UFormField v-else-if="id === 'languages'" :label="t('generate.metadata.languages')" :ui="{ label: 'text-[13px] text-muted' }">
-          <div class="flex h-10 items-center gap-1.5 rounded-[6px] bg-default px-1.5 ring ring-accented ring-inset focus-within:ring-2 focus-within:ring-primary">
-            <UBadge
-              v-for="(lang, i) in model.languages ?? []"
-              :key="`${lang}-${i}`"
-              data-test="meta-language-chip"
-              color="neutral"
-              variant="soft"
-              class="h-6.5 shrink-0 gap-1.5 rounded-[4px] ps-2 pe-1.5 font-mono text-xs font-normal text-highlighted"
-            >
-              {{ lang }}
-              <UButton
-                data-test="meta-language-remove"
-                color="neutral"
-                variant="link"
-                size="xs"
-                icon="i-lucide-x"
-                :aria-label="`${t('generate.metadata.removeLanguage')}: ${lang}`"
-                class="p-0 text-muted"
-                :ui="{ leadingIcon: 'size-2.5' }"
-                @click="removeLanguage(i)"
-              />
-            </UBadge>
-            <UInput
-              v-model="newLanguage"
-              data-test="meta-language-input"
-              variant="none"
-              :placeholder="t('shell.generate.tags.languagePlaceholder')"
-              class="min-w-0 flex-1"
-              :ui="{ base: 'px-1 text-sm md:text-sm' }"
-              @keydown.enter.prevent="addLanguage"
-            />
-          </div>
+        <UFormField v-else-if="id === 'languages'" :label="t('generate.metadata.languages')" :ui="labelUi">
+          <UInputTags
+            v-model="languages"
+            data-test="meta-language-input"
+            :placeholder="t('shell.generate.tags.languagePlaceholder')"
+            class="w-full"
+            :ui="{
+              root: 'min-h-10 rounded-[6px] px-1.5 py-1.5',
+              item: 'h-6.5 rounded-[4px] bg-muted ps-2 pe-1.5 font-mono text-xs font-normal text-highlighted ring-0',
+              input: 'px-1 text-sm',
+            }"
+          >
+            <template #item-text="{ item }">
+              <span data-test="meta-language-chip">{{ item }}</span>
+            </template>
+            <template #item-delete="{ item }">
+              <!-- The delete button is UInputTags' own; the visually hidden text names it. -->
+              <span data-test="meta-language-remove" class="flex">
+                <UIcon name="i-lucide-x" class="size-2.5 text-muted" />
+                <span class="sr-only">{{ t('generate.metadata.removeLanguage') }}: {{ item }}</span>
+              </span>
+            </template>
+          </UInputTags>
         </UFormField>
       </div>
     </div>
 
-    <ul v-if="(showCustomText && customText.rows.value.length) || (showCustomUrl && customUrl.rows.value.length)" class="flex flex-col gap-3">
-      <template v-if="showCustomText">
-        <li v-for="(row, i) in customText.rows.value" :key="`text-${i}`" data-test="meta-text-entry" class="flex items-center gap-3">
+    <ul v-if="hasCustomRows" class="flex flex-col gap-3">
+      <template v-for="custom in customFields" :key="custom.id">
+        <li
+          v-for="(row, i) in custom.rows.rows.value"
+          :key="`${custom.id}-${i}`"
+          :data-test="`meta-${custom.test}-entry`"
+          class="flex items-center gap-3"
+        >
           <UInput
             :model-value="row.description"
-            data-test="meta-text-desc"
+            :data-test="`meta-${custom.test}-desc`"
             :placeholder="t('generate.metadata.description')"
-            :aria-label="`${t('generate.metadata.customText')}: ${t('generate.metadata.description')}`"
+            :aria-label="`${t(`generate.metadata.${custom.id}`)}: ${t('generate.metadata.description')}`"
             class="w-48 shrink-0"
             :ui="inputUi"
-            @update:model-value="(v: string | number) => customText.update(i, 'description', String(v))"
+            @update:model-value="(v: string | number) => custom.rows.update(i, 'description', String(v))"
           />
           <UInput
             :model-value="row.value"
-            data-test="meta-text-value"
-            :placeholder="t('generate.metadata.value')"
-            :aria-label="`${t('generate.metadata.customText')}: ${t('generate.metadata.value')}`"
+            :data-test="`meta-${custom.test}-value`"
+            :type="custom.type"
+            :placeholder="t(custom.valueLabel)"
+            :aria-label="`${t(`generate.metadata.${custom.id}`)}: ${t(custom.valueLabel)}`"
             class="min-w-0 flex-1"
             :ui="inputUi"
-            @update:model-value="(v: string | number) => customText.update(i, 'value', String(v))"
+            @update:model-value="(v: string | number) => custom.rows.update(i, 'value', String(v))"
           />
           <UButton
-            data-test="meta-text-remove"
+            :data-test="`meta-${custom.test}-remove`"
             color="neutral"
             variant="ghost"
             size="xs"
             icon="i-lucide-x"
             :aria-label="t('generate.metadata.remove')"
             class="text-muted"
-            @click="customText.remove(i)"
-          />
-        </li>
-      </template>
-      <template v-if="showCustomUrl">
-        <li v-for="(row, i) in customUrl.rows.value" :key="`url-${i}`" data-test="meta-url-entry" class="flex items-center gap-3">
-          <UInput
-            :model-value="row.description"
-            data-test="meta-url-desc"
-            :placeholder="t('generate.metadata.description')"
-            :aria-label="`${t('generate.metadata.customUrl')}: ${t('generate.metadata.description')}`"
-            class="w-48 shrink-0"
-            :ui="inputUi"
-            @update:model-value="(v: string | number) => customUrl.update(i, 'description', String(v))"
-          />
-          <UInput
-            :model-value="row.value"
-            data-test="meta-url-value"
-            type="url"
-            :placeholder="t('generate.metadata.url')"
-            :aria-label="`${t('generate.metadata.customUrl')}: ${t('generate.metadata.url')}`"
-            class="min-w-0 flex-1"
-            :ui="inputUi"
-            @update:model-value="(v: string | number) => customUrl.update(i, 'value', String(v))"
-          />
-          <UButton
-            data-test="meta-url-remove"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            icon="i-lucide-x"
-            :aria-label="t('generate.metadata.remove')"
-            class="text-muted"
-            @click="customUrl.remove(i)"
+            @click="custom.rows.remove(i)"
           />
         </li>
       </template>
     </ul>
 
-    <div v-if="showCustomText || showCustomUrl" class="flex items-center gap-5">
+    <div v-if="customFields.length" class="flex items-center gap-5">
       <UButton
-        v-if="showCustomText"
-        data-test="meta-text-add"
+        v-for="custom in customFields"
+        :key="custom.id"
+        :data-test="`meta-${custom.test}-add`"
         color="neutral"
         variant="link"
         icon="i-lucide-plus"
         class="p-0 text-[13px] font-medium text-highlighted"
-        @click="customText.add"
+        @click="custom.rows.add"
       >
-        {{ t('shell.generate.tags.addCustomText') }}
-      </UButton>
-      <UButton
-        v-if="showCustomUrl"
-        data-test="meta-url-add"
-        color="neutral"
-        variant="link"
-        icon="i-lucide-plus"
-        class="p-0 text-[13px] font-medium text-highlighted"
-        @click="customUrl.add"
-      >
-        {{ t('shell.generate.tags.addCustomUrl') }}
+        {{ t(custom.addLabel) }}
       </UButton>
     </div>
   </section>

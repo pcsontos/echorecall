@@ -18,8 +18,13 @@ const catalog = {
   rates: {},
 }
 let defaultTags: Metadata = {}
+// When set, GET /api/settings/defaults waits until the test releases it.
+let defaultsGate: Promise<void> | undefined
 registerEndpoint('/api/tts/catalog', () => catalog)
-registerEndpoint('/api/settings/defaults', () => ({ defaultTags }))
+registerEndpoint('/api/settings/defaults', async () => {
+  await defaultsGate
+  return { defaultTags }
+})
 registerEndpoint('/api/settings/generation-defaults', () => ({ generationDefaults: {} }))
 
 const FIELDS_KEY = 'echorecall:viewprefs:metadataFields'
@@ -29,6 +34,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   defaultTags = {}
+  defaultsGate = undefined
   localStorage.clear()
 })
 
@@ -166,6 +172,20 @@ describe('v2 Generate: Tags (#121)', () => {
     expect((row.find('[data-test="meta-text-desc"]').element as HTMLInputElement).value).toBe('Level')
     expect((row.find('[data-test="meta-text-value"]').element as HTMLInputElement).value).toBe('B1')
   })
+  it('keeps a half-filled custom row when the Defaults arrive late', async () => {
+    let release!: () => void
+    defaultsGate = new Promise((r) => { release = r })
+    defaultTags = { customText: [{ description: 'Level', value: 'B1' }] }
+    const w = await mountPage()
+    await w.find('[data-test="meta-text-add"]').trigger('click')
+    await w.find('[data-test="meta-text-desc"]').setValue('Teacher')
+
+    release()
+    for (let i = 0; i < 6; i++) await flushPromises()
+
+    const descs = w.findAll('[data-test="meta-text-desc"]').map((e) => (e.element as HTMLInputElement).value)
+    expect(descs).toEqual(['Level', 'Teacher'])
+  })
 })
 
 describe('v2 Generate: Visible fields dialog (#121)', () => {
@@ -252,5 +272,43 @@ describe('v2 Generate: Visible fields dialog (#121)', () => {
     await click('metadata-fields-apply')
     const rendered = w.findAll('[data-test="meta-artist"], [data-test="meta-comment"]').map((e) => e.attributes('data-test'))
     expect(rendered).toEqual(['meta-artist', 'meta-comment'])
+  })
+
+  it('discards the working copy on ✕ and on Escape', async () => {
+    const w = await mountPage()
+    for (const close of [
+      () => click('metadata-fields-close'),
+      async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        await flushPromises()
+      },
+    ]) {
+      await openDialog(w)
+      await click('mfield-toggle-artist')
+      await close()
+      expect(el('metadata-fields-dialog')).toBeNull()
+      expect(w.find('[data-test="meta-artist"]').exists()).toBe(true)
+    }
+    expect(localStorage.getItem(FIELDS_KEY)).toBeNull()
+  })
+
+  it('keeps the custom fields below the others, in the order the dialog sets', async () => {
+    const w = await mountPage()
+    const addButtons = () => w.findAll('[data-test="meta-text-add"], [data-test="meta-url-add"]').map((e) => e.attributes('data-test'))
+    expect(addButtons()).toEqual(['meta-text-add', 'meta-url-add'])
+
+    await openDialog(w)
+    el('mfield-grip-customUrl')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }))
+    await flushPromises()
+    await click('metadata-fields-apply')
+
+    expect(addButtons()).toEqual(['meta-url-add', 'meta-text-add'])
+    await w.find('[data-test="meta-text-add"]').trigger('click')
+    await w.find('[data-test="meta-url-add"]').trigger('click')
+    const rows = w.findAll('[data-test="meta-text-entry"], [data-test="meta-url-entry"]').map((e) => e.attributes('data-test'))
+    expect(rows).toEqual(['meta-url-entry', 'meta-text-entry'])
+    // Still below the grid fields.
+    const order = w.findAll('[data-test="meta-language-input"], [data-test="meta-url-entry"]').map((e) => e.attributes('data-test'))
+    expect(order).toEqual(['meta-language-input', 'meta-url-entry'])
   })
 })

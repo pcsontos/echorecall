@@ -167,7 +167,7 @@ const INSPECTOR_FIELD_IDS: InspectorFieldId[] = [
 // The Generate configurable set: `title` and `track` are intentionally absent — they are
 // derived at generation time (see useQueue.stampDerivedMetadata), so they are neither shown in
 // the metadata form nor listed in the Configure Visible Fields dialog.
-export const METADATA_FIELD_IDS: readonly MetadataFieldId[] = [
+const METADATA_FIELD_IDS: MetadataFieldId[] = [
   'artist',
   'album',
   'genre',
@@ -177,6 +177,11 @@ export const METADATA_FIELD_IDS: readonly MetadataFieldId[] = [
   'customText',
   'customUrl',
 ]
+/** Every configurable Generate field, visible, in the canonical order (the "Reset" state). */
+export function defaultMetadataFields(): MetadataFieldPref[] {
+  return sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+}
+
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
 const INSPECTOR_FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
 const METADATA_FIELDS_KEY = 'echorecall:viewprefs:metadataFields'
@@ -324,7 +329,7 @@ export function useViewPreferences() {
     metadataFields.value = clean
   }
   function resetMetadataFields(): void {
-    metadataFields.value = sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+    metadataFields.value = defaultMetadataFields()
   }
 
   // 007 · US3 — last-selected generation settings (per-device).

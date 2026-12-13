@@ -574,7 +574,8 @@
         "description": "Switch off what you don't need. Drag to reorder.",
         "reset": "Restore defaults",
         "handle": "{field}, position {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
-        "moved": "{field} moved to position {position} of {total}."
+        "moved": "{field} moved to position {position} of {total}.",
+        "close": "Close"
       }
     }
   }
