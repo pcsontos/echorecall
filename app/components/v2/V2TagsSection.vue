@@ -198,7 +198,7 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
             }"
           >
             <template #item-text="{ item }">
-              <span data-test="meta-language-chip">{{ item }}</span>
+              <span data-test="meta-language-chip" class="font-mono text-xs font-normal">{{ item }}</span>
             </template>
             <template #item-delete="{ item }">
               <!-- The delete button is UInputTags' own; the visually hidden text names it. -->
