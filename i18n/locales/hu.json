@@ -548,7 +548,19 @@
       "unknown": "Átjáró ellenőrizetlen"
     },
     "generate": {
-      "title": "Új felvétel"
+      "title": "Új felvétel",
+      "composer": {
+        "label": "Felolvasandó szöveg",
+        "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)"
+      },
+      "queue": {
+        "title": "Sor",
+        "handle": "{position}. tétel a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
+        "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
+        "status": {
+          "queued": "Sorban áll"
+        }
+      }
     }
   }
 }
