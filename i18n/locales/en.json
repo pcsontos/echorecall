@@ -643,6 +643,17 @@
         "line": "line {line}",
         "column": "column {column}"
       }
+    },
+    "library": {
+      "title": "Recordings",
+      "sorted": {
+        "asc": "sorted ascending",
+        "desc": "sorted descending"
+      },
+      "inspector": {
+        "title": "Tags · ID3v2.4",
+        "sourceText": "Source text"
+      }
     }
   }
 }

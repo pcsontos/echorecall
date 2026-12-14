@@ -643,6 +643,17 @@
         "line": "{line}. sor",
         "column": "{column}. oszlop"
       }
+    },
+    "library": {
+      "title": "Felvételek",
+      "sorted": {
+        "asc": "növekvő sorrend",
+        "desc": "csökkenő sorrend"
+      },
+      "inspector": {
+        "title": "Címkék · ID3v2.4",
+        "sourceText": "Forrásszöveg"
+      }
     }
   }
 }
