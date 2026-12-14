@@ -207,8 +207,15 @@ async function move(index: number, delta: -1 | 1) {
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="text-sm break-words text-highlighted">{{ item.text }}</p>
-          <p v-if="item.status === 'failed'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span data-test="queue-row-error" class="font-mono text-xs break-words text-error">{{ item.error }}</span>
+          <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
+            <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
+                 whole message in the tooltip. -->
+            <UTooltip
+              :text="item.error"
+              :ui="{ content: 'h-auto max-w-80 py-1.5', text: 'whitespace-normal [overflow-wrap:anywhere]' }"
+            >
+              <span data-test="queue-row-error" class="line-clamp-3 min-w-0 font-mono text-xs [overflow-wrap:anywhere] text-error">{{ item.error }}</span>
+            </UTooltip>
             <UButton
               data-test="queue-row-retry"
               color="neutral"
@@ -220,7 +227,7 @@ async function move(index: number, delta: -1 | 1) {
             >
               {{ t('shell.generate.queue.retry') }}
             </UButton>
-          </p>
+          </div>
           <p v-else class="font-mono text-xs text-muted">
             {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
           </p>
