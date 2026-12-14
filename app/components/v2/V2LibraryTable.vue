@@ -3,12 +3,14 @@ import type { TableColumn, TableRow } from '@nuxt/ui'
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
 import { formatDuration } from '../../utils/formatDuration'
+import { recordingTitle } from '../../utils/recordingTitle'
 
 // v2 Library table (#132, Paper "Könyvtár" › Table): title and filename in one cell,
 // Album and Duration; sortable by Title, paged with ‹ 1 / 7 ›. Sort and page changes
 // flow through v-model:query (the server sorts and pages). Clicking a row makes it the
-// active Recording (v-model:active-id); the title button is stretched over the whole
-// row, so the row is one click target and one tab stop.
+// active Recording (v-model:active-id). The row's title button is stretched over the whole
+// row (an ::after overlay), so the row is one click target and one tab stop; UTable's own
+// @select is not used, as it would make every <tr> a second role="button" around it.
 const props = defineProps<{ items: LibraryItem[]; total: number }>()
 const query = defineModel<LibraryQuery>('query', { required: true })
 const activeId = defineModel<string | null>('activeId', { default: null })
@@ -46,9 +48,14 @@ function goToPage(page: number) {
 
 <template>
   <div data-test="v2-library-table" class="flex flex-col gap-5">
-    <p v-if="items.length === 0" data-test="library-empty" class="rounded-lg border border-default bg-default px-4 py-10 text-center text-sm text-muted">
-      {{ t('library.empty') }}
-    </p>
+    <UEmpty
+      v-if="items.length === 0"
+      data-test="library-empty"
+      variant="outline"
+      icon="i-lucide-library"
+      :description="t('library.empty')"
+      class="bg-default"
+    />
 
     <UTable
       v-else
@@ -66,37 +73,37 @@ function goToPage(page: number) {
       }"
     >
       <template #title-header>
-        <button
-          type="button"
+        <UButton
           data-test="sort-title"
-          class="flex items-center gap-1 text-xs font-semibold text-muted hover:text-highlighted"
+          color="neutral"
+          variant="link"
+          size="xs"
+          :trailing-icon="titleSort ? (titleSort === 'asc' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down') : undefined"
+          class="gap-1 p-0 text-xs font-semibold text-muted hover:text-highlighted"
+          :ui="{ trailingIcon: 'size-3' }"
           @click="toggleTitleSort"
         >
           {{ t('library.columns.title') }}
-          <UIcon
-            v-if="titleSort"
-            :name="titleSort === 'asc' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-            class="size-3"
-          />
           <span v-if="titleSort" class="sr-only">{{ t(`shell.library.sorted.${titleSort}`) }}</span>
-        </button>
+        </UButton>
       </template>
       <template #album-header>{{ t('library.columns.album') }}</template>
       <template #duration-header>{{ t('library.columns.duration') }}</template>
 
       <template #title-cell="{ row }">
-        <button
-          type="button"
+        <UButton
           data-test="library-row"
+          color="neutral"
+          variant="link"
           :aria-pressed="activeId === row.original.id"
-          class="flex w-full min-w-0 flex-col items-start gap-[3px] text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+          class="flex w-full min-w-0 flex-col items-start gap-[3px] p-0 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
           @click="activeId = row.original.id"
         >
           <span class="w-full truncate text-sm leading-[18px] font-medium text-highlighted">
-            {{ row.original.metadata?.title || row.original.filename }}
+            {{ recordingTitle(row.original) }}
           </span>
-          <span class="w-full truncate font-mono text-xs text-muted">{{ row.original.filename }}</span>
-        </button>
+          <span class="w-full truncate font-mono text-xs font-normal text-muted">{{ row.original.filename }}</span>
+        </UButton>
       </template>
       <template #album-cell="{ row }">
         <span class="block truncate">{{ row.original.metadata?.album }}</span>

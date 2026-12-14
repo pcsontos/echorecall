@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Metadata } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
+import { splitFilename } from '../../utils/splitFilename'
 
 // Library item editor (US5 / FR-030/031): rename a saved file and edit its full
 // metadata without re-synthesis, or delete it. Controlled — it emits a `save`
@@ -19,12 +20,6 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 
-/** Split a stored filename into its editable base and its fixed extension (incl. the dot). */
-function splitName(filename: string): { base: string; ext: string } {
-  const dot = filename.lastIndexOf('.')
-  return dot > 0 ? { base: filename.slice(0, dot), ext: filename.slice(dot) } : { base: filename, ext: '' }
-}
-
 // Deep clone so editing nested tag fields (languages / customText / customUrl) in
 // the draft can never mutate the prop's arrays — cancelling must leave the item
 // untouched. Metadata is plain JSON, so a JSON round-trip is a safe deep copy.
@@ -34,14 +29,14 @@ function cloneMetadata(metadata: Metadata): Metadata {
 
 // Local drafts so edits don't mutate the prop; re-seeded whenever the item the
 // page hands us changes (e.g. after a save returns the re-slugged filename).
-const filenameBase = ref(splitName(props.item.filename).base)
+const filenameBase = ref(splitFilename(props.item.filename).base)
 const metadata = ref<Metadata>(cloneMetadata(props.item.metadata))
-const ext = computed(() => splitName(props.item.filename).ext)
+const ext = computed(() => splitFilename(props.item.filename).ext)
 
 watch(
   () => props.item,
   (item) => {
-    filenameBase.value = splitName(item.filename).base
+    filenameBase.value = splitFilename(item.filename).base
     metadata.value = cloneMetadata(item.metadata)
   },
 )

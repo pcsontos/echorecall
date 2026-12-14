@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
@@ -14,32 +15,48 @@ const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext }
 // The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
 
-// Until the first read settles, neither the table nor its empty state shows.
+// Until the first read settles, neither the count, the table nor its empty state shows.
 const loaded = ref(false)
 onMounted(async () => {
   await load()
   loaded.value = true
 })
-// Sort and page changes replace the query → reload. ↑/↓ across a page boundary also
-// bumps the page and loads via useLibrary; the reload this triggers is the same page.
-watch(query, load)
+
+// A sort or page change from the table replaces the query and reads that page. (No
+// watcher on `query`: ↑/↓ across a page boundary bumps the page and reads it inside
+// useLibrary, and a watcher would read the same page a second time.)
+function onQuery(next: LibraryQuery) {
+  query.value = next
+  load()
+}
 
 // A reload can drop the active Recording from the loaded page: the inspector then empties.
+// Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
+// and the inspector should go straight to it instead of flashing its empty state.
+const navigating = ref(false)
 watch(items, (list) => {
+  if (navigating.value) return
   if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
 })
 
+// While ↑/↓ reads the adjacent page, the Recording being left stays in the inspector.
+const heldItem = ref<LibraryItem | null>(null)
 const activeItem = computed<LibraryItem | null>(
-  () => items.value.find((i) => i.id === activeId.value) ?? null,
+  () => items.value.find((i) => i.id === activeId.value) ?? (navigating.value ? heldItem.value : null),
 )
 const canPrev = computed(() => hasPrev(activeId.value))
 const canNext = computed(() => hasNext(activeId.value))
 
-async function onPrev() {
-  activeId.value = await gotoPrev(activeId.value)
-}
-async function onNext() {
-  activeId.value = await gotoNext(activeId.value)
+async function step(go: typeof gotoNext) {
+  if (navigating.value) return
+  heldItem.value = activeItem.value
+  navigating.value = true
+  try {
+    activeId.value = await go(activeId.value)
+  } finally {
+    navigating.value = false
+    heldItem.value = null
+  }
 }
 </script>
 
@@ -52,18 +69,33 @@ async function onNext() {
           <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
             {{ t('shell.library.title') }}
           </span>
-          <span data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
+          <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
         </h1>
       </header>
 
-      <p v-if="error" data-test="library-error" role="alert" class="text-sm text-error">{{ error }}</p>
+      <UAlert
+        v-if="error"
+        data-test="library-error"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :title="error"
+      >
+        <template #actions>
+          <UButton data-test="library-retry" color="error" variant="outline" size="xs" @click="load">
+            {{ t('shell.library.retry') }}
+          </UButton>
+        </template>
+      </UAlert>
       <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
       <V2LibraryTable
         v-else
-        v-model:query="query"
         v-model:active-id="activeId"
+        :query="query"
         :items="items"
         :total="total"
+        @update:query="onQuery"
       />
     </div>
 
@@ -71,8 +103,8 @@ async function onNext() {
       :item="activeItem"
       :has-prev="canPrev"
       :has-next="canNext"
-      @prev="onPrev"
-      @next="onNext"
+      @prev="step(gotoPrev)"
+      @next="step(gotoNext)"
     />
   </div>
 </template>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Metadata } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
+import { recordingTitle } from '../../utils/recordingTitle'
+import { splitFilename } from '../../utils/splitFilename'
 
 // v2 Tags inspector (#132, Paper "Könyvtár" › Inspector), read-only for now: the active
 // Recording's title, filename + extension, its Tags and the source text. ↑/↓ in the
@@ -12,21 +14,29 @@ const emit = defineEmits<{ prev: []; next: [] }>()
 const { t } = useI18n()
 
 // The filename split into its base and the extension shown dimmed beside it.
-const filenameParts = computed(() => {
-  const filename = props.item?.filename ?? ''
-  const dot = filename.lastIndexOf('.')
-  return dot > 0 ? { base: filename.slice(0, dot), ext: filename.slice(dot) } : { base: filename, ext: '' }
-})
+const filenameParts = computed(() => splitFilename(props.item?.filename ?? ''))
 
-/** The fields in Paper's layout: one per row, or two side by side (the first wider for Album). */
-const FIELD_ROWS: { key: keyof Metadata; label: string; grow?: string; mono?: boolean }[][] = [
-  [{ key: 'title', label: 'title' }],
-  [{ key: 'artist', label: 'artist' }, { key: 'genre', label: 'genre' }],
-  [{ key: 'album', label: 'album', grow: 'grow-[1.4]' }, { key: 'recordedAt', label: 'date', mono: true }],
-  [{ key: 'comment', label: 'comment' }],
+/**
+ * One Tags field in the inspector: the Metadata it shows, its id (the label's i18n key
+ * under `library.inspector.fields` and the `field-<id>` data-test), and Paper's layout
+ * extras (a wider flex share, a mono font).
+ */
+interface InspectorField {
+  metaKey: keyof Metadata
+  id: string
+  grow?: string
+  mono?: boolean
+}
+/** Paper's field layout: one field per row, or two side by side (Album wider than Date). */
+const FIELD_ROWS: InspectorField[][] = [
+  [{ metaKey: 'title', id: 'title' }],
+  [{ metaKey: 'artist', id: 'artist' }, { metaKey: 'genre', id: 'genre' }],
+  [{ metaKey: 'album', id: 'album', grow: 'grow-[1.4]' }, { metaKey: 'recordedAt', id: 'date', mono: true }],
+  [{ metaKey: 'comment', id: 'comment' }],
 ]
 
-function value(key: keyof Metadata): string {
+/** A Tags field's value as text ('' when the Recording has none). */
+function fieldText(key: keyof Metadata): string {
   const v = props.item?.metadata?.[key]
   return v == null ? '' : String(v)
 }
@@ -70,7 +80,7 @@ function value(key: keyof Metadata): string {
       </div>
       <template v-if="item">
         <h2 data-test="inspector-title" class="text-lg leading-[26px] font-bold tracking-[-0.02em] text-highlighted">
-          {{ item.metadata?.title || item.filename }}
+          {{ recordingTitle(item) }}
         </h2>
         <p data-test="inspector-filename" class="flex items-center gap-2 font-mono text-xs">
           <span class="truncate text-muted">{{ filenameParts.base }}</span>
@@ -83,15 +93,15 @@ function value(key: keyof Metadata): string {
       <div v-for="(fields, i) in FIELD_ROWS" :key="i" class="flex gap-2.5">
         <UFormField
           v-for="f in fields"
-          :key="f.key"
-          :label="t(`library.inspector.fields.${f.label}`)"
+          :key="f.id"
+          :label="t(`library.inspector.fields.${f.id}`)"
           :class="f.grow ?? 'grow'"
           class="basis-0"
           :ui="{ label: 'text-sm font-medium text-muted' }"
         >
           <UInput
-            :data-test="`field-${f.label}`"
-            :model-value="value(f.key)"
+            :data-test="`field-${f.id}`"
+            :model-value="fieldText(f.metaKey)"
             readonly
             size="lg"
             class="w-full"
@@ -107,8 +117,13 @@ function value(key: keyof Metadata): string {
         <p data-test="source-text" class="text-sm leading-[21px] whitespace-pre-line text-highlighted">{{ item.text }}</p>
       </section>
     </div>
-    <p v-else data-test="tags-empty" class="px-6 py-5 text-sm text-muted">
-      {{ t('library.inspector.empty') }}
-    </p>
+    <UEmpty
+      v-else
+      data-test="tags-empty"
+      variant="naked"
+      icon="i-lucide-tags"
+      :description="t('shell.library.inspector.empty')"
+      class="px-6 py-10"
+    />
   </aside>
 </template>

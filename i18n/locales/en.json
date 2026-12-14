@@ -652,8 +652,10 @@
       },
       "inspector": {
         "title": "Tags · ID3v2.4",
-        "sourceText": "Source text"
-      }
+        "sourceText": "Source text",
+        "empty": "Select a recording to see its tags."
+      },
+      "retry": "Try again"
     }
   }
 }

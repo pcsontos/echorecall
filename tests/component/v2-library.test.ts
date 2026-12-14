@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, getQuery } from 'h3'
+import { createError, defineEventHandler, getQuery } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import V2LibraryPage from '~/pages/v2/library.vue'
@@ -9,7 +9,7 @@ import V2LibraryPage from '~/pages/v2/library.vue'
 // #132: the v2 Library tracer bullet — the Library as a table with a read-only Tags
 // inspector, tested at the page seam (#113): mount /v2/library and fake only the HTTP API.
 
-interface Row {
+interface RecordingFixture {
   id: string
   text: string
   voiceId: string
@@ -23,7 +23,7 @@ interface Row {
   audioProperties?: { duration?: number }
 }
 
-function makeRow(n: number): Row {
+function makeRecording(n: number): RecordingFixture {
   const id = `r${String(n).padStart(2, '0')}`
   return {
     id,
@@ -40,31 +40,35 @@ function makeRow(n: number): Row {
   }
 }
 
-// The fake Library: `rows` is the whole Library in its default (newest first) order;
+// The fake Library: `recordings` is the whole Library in its default (newest first) order;
 // the endpoint sorts by Title on request and pages like the real API.
-let rows: Row[] = []
+let recordings: RecordingFixture[] = []
 let listQueries: Record<string, unknown>[] = []
+// When set, the next list reads fail (the Library cannot be read).
+let failReads = false
 registerEndpoint(
   '/api/generations',
   defineEventHandler((event) => {
     const q = getQuery(event)
     listQueries.push(q)
+    if (failReads) throw createError({ statusCode: 500, statusMessage: 'read failed' })
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
-    let list = [...rows]
+    let list = [...recordings]
     if (q.sort === 'title') {
       list.sort((a, b) => String(a.metadata.title).localeCompare(String(b.metadata.title)))
       if (q.order === 'desc') list.reverse()
     }
     list = list.slice((page - 1) * pageSize, page * pageSize)
-    return { generations: list, total: rows.length, page, pageSize }
+    return { generations: list, total: recordings.length, page, pageSize }
   }),
 )
 
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
-  rows = [makeRow(3), makeRow(1), makeRow(2)]
+  recordings = [makeRecording(3), makeRecording(1), makeRecording(2)]
   listQueries = []
+  failReads = false
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -79,13 +83,35 @@ const Host = defineComponent({
 async function settle() {
   for (let i = 0; i < 5; i++) await flushPromises()
 }
-async function mountPage() {
+async function mountPage(options: { settled?: boolean } = {}) {
   wrapper = await mountSuspended(Host)
-  await settle()
+  if (options.settled !== false) await settle()
   return wrapper
 }
 
 const rowTexts = (w: VueWrapper) => w.findAll('[data-test="library-row"]').map((r) => r.text())
+
+describe('v2 Library loading (#132)', () => {
+  it('shows no Recording count until the first read settles', async () => {
+    const w = await mountPage({ settled: false })
+    expect(w.find('[data-test="library-count"]').exists()).toBe(false)
+    await settle()
+    expect(w.find('[data-test="library-count"]').text()).toBe('3')
+  })
+
+  it('says when the Library cannot be read, and reads it again on Retry', async () => {
+    failReads = true
+    const w = await mountPage()
+    expect(w.find('[data-test="library-error"]').text()).toContain('Nem sikerült betölteni a könyvtárat')
+    expect(w.find('[data-test="library-empty"]').exists()).toBe(false)
+
+    failReads = false
+    await w.find('[data-test="library-retry"]').trigger('click')
+    await settle()
+    expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="library-row"]')).toHaveLength(3)
+  })
+})
 
 describe('v2 Library table (#132)', () => {
   it('lists the Recordings with title, filename, Album and Duration, and the total in the header', async () => {
@@ -101,7 +127,7 @@ describe('v2 Library table (#132)', () => {
   })
 
   it('shows the empty state when the Library is empty', async () => {
-    rows = []
+    recordings = []
     const w = await mountPage()
     expect(w.find('[data-test="library-empty"]').exists()).toBe(true)
     expect(w.findAll('[data-test="library-row"]')).toHaveLength(0)
@@ -123,7 +149,7 @@ describe('v2 Library table (#132)', () => {
   })
 
   it('pages through the Library with ‹ ›', async () => {
-    rows = Array.from({ length: 25 }, (_, i) => makeRow(i + 1))
+    recordings = Array.from({ length: 25 }, (_, i) => makeRecording(i + 1))
     const w = await mountPage()
     expect(w.find('[data-test="page-status"]').text()).toBe('1 / 2')
     expect(w.find('[data-test="page-prev"]').attributes('disabled')).toBeDefined()
@@ -140,9 +166,9 @@ describe('v2 Library table (#132)', () => {
 
 describe('v2 Library Tags inspector (#132)', () => {
   it('starts empty, and shows the clicked Recording with its Tags, filename and source text', async () => {
-    rows = [
+    recordings = [
       {
-        ...makeRow(1),
+        ...makeRecording(1),
         filename: 'harmadik-lecke.mp3',
         text: 'A múlt idő használata.',
         metadata: {
@@ -150,10 +176,10 @@ describe('v2 Library Tags inspector (#132)', () => {
           album: 'Magyar nyelvleckék', recordedAt: '2026-12-12', comment: 'B1 szint',
         },
       },
-      makeRow(2),
+      makeRecording(2),
     ]
     const w = await mountPage()
-    expect(w.find('[data-test="tags-empty"]').exists()).toBe(true)
+    expect(w.find('[data-test="tags-empty"]').text()).toBe('Válassz egy felvételt a címkéi megtekintéséhez.')
     expect(w.find('[data-test="inspector-fields"]').exists()).toBe(false)
 
     await w.findAll('[data-test="library-row"]')[0]!.trigger('click')
@@ -175,7 +201,7 @@ describe('v2 Library Tags inspector (#132)', () => {
   })
 
   it('moves to the previous/next Recording across a page boundary, disabled at the ends', async () => {
-    rows = Array.from({ length: 21 }, (_, i) => makeRow(i + 1))
+    recordings = Array.from({ length: 21 }, (_, i) => makeRecording(i + 1))
     const w = await mountPage()
     const title = () => w.find('[data-test="inspector-title"]').text()
     const disabled = (name: string) => w.find(`[data-test="${name}"]`).attributes('disabled') !== undefined
@@ -194,9 +220,19 @@ describe('v2 Library Tags inspector (#132)', () => {
     await w.findAll('[data-test="library-row"]')[19]!.trigger('click')
     await settle()
     expect(title()).toBe('Lesson 20')
+    // One read of page 2, and the inspector never drops to its empty state on the way.
+    const readsBefore = listQueries.length
+    let emptied = false
+    const observer = new MutationObserver(() => {
+      if (w.find('[data-test="tags-empty"]').exists()) emptied = true
+    })
+    observer.observe(w.element.parentElement ?? document.body, { childList: true, subtree: true })
     await w.find('[data-test="tags-next"]').trigger('click')
     await settle()
+    observer.disconnect()
     expect(title()).toBe('Lesson 21')
+    expect(listQueries.length - readsBefore).toBe(1)
+    expect(emptied).toBe(false)
     expect(w.find('[data-test="page-status"]').text()).toBe('2 / 2')
     expect(disabled('tags-next')).toBe(true)
 
