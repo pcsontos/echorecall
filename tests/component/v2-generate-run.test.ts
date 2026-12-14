@@ -88,7 +88,9 @@ async function answer(outcome: Outcome = { ok: true }) {
   await settle()
 }
 
-const rowTexts = (w: VueWrapper) => w.findAll('[data-test="queue-row"]').map((r) => r.find('p').text())
+// Each Queue item, by the text it was added with.
+const rowTexts = (w: VueWrapper) =>
+  w.findAll('[data-test="queue-row"]').map((r) => r.text().match(/(first|second|third)/)![0])
 const generateButton = (w: VueWrapper) => w.find('[data-test="action-generate"]')
 
 describe('v2 Generate: run the Queue (#123)', () => {
@@ -117,6 +119,8 @@ describe('v2 Generate: run the Queue (#123)', () => {
     await addText(w, 'first')
     await addText(w, 'second')
     const stepper = w.find('[data-test="start-track-input"]')
+    // The stepper is named by its visible label.
+    expect(w.find(`label[for="${stepper.attributes('id')}"]`).text()).toBe('Számozás innen')
     await stepper.setValue('7')
     await stepper.trigger('blur')
     await flushPromises()
@@ -129,15 +133,21 @@ describe('v2 Generate: run the Queue (#123)', () => {
   })
 })
 
-// The dialog teleports to <body>; earlier tests are unmounted, so only this run's is there.
+// The dialog teleports to <body>, so its text is read there (every test unmounts its page,
+// which closes its dialog); its buttons are reached through this page's own component tree.
 const dialog = () => document.body.querySelector<HTMLElement>('[data-test="progress-modal"]')
 const inDialog = (test: string) => dialog()?.querySelector<HTMLElement>(`[data-test="${test}"]`) ?? null
-const dialogItems = () =>
-  [...(dialog()?.querySelectorAll<HTMLElement>('[data-test="progress-item"]') ?? [])]
-    .map((li) => [...li.children].filter((c) => !c.hasAttribute('aria-hidden')).map((c) => c.textContent!.trim()).join(' '))
-async function click(el: HTMLElement | null) {
-  if (!el) throw new Error('nothing to click')
-  el.click()
+const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim()
+// Each item of the run as read aloud: "name: state".
+const dialogItems = () => [...(dialog()?.querySelectorAll('[data-test="progress-item"]') ?? [])].map(text)
+const dialogButton = (test: string) => {
+  const button = wrapper!.findAllComponents({ name: 'UButton' }).find((b) => b.attributes('data-test') === test)
+  return button?.exists() ? button : undefined
+}
+async function click(test: string) {
+  const button = dialogButton(test)
+  if (!button) throw new Error(`no ${test} button`)
+  await button.trigger('click')
   await settle()
 }
 
@@ -154,27 +164,28 @@ describe('v2 Generate: progress, stop and done dialogs (#123)', () => {
     expect(dialog()?.getAttribute('aria-labelledby')).toBeTruthy()
     expect(dialog()?.textContent).toContain('Generálás folyamatban')
     expect(inDialog('progress-count')?.textContent?.trim()).toBe('1 / 3')
-    expect(dialogItems()).toEqual(['first generálás…', 'second várakozik', 'third várakozik'])
+    expect(inDialog('progress-current')?.textContent).toContain('first')
+    expect(dialogItems()).toEqual(['first: generálás…', 'second: várakozik', 'third: várakozik'])
 
     // Stop asks first, inline; "Continue" keeps the run going.
-    await click(inDialog('progress-close'))
+    await click('progress-close')
     expect(inDialog('progress-cancel-confirm')?.textContent).toContain('Leállítod a generálást?')
-    await click(inDialog('progress-cancel-confirm-no'))
+    await click('progress-cancel-confirm-no')
     expect(inDialog('progress-cancel-confirm')).toBeNull()
 
     // Stop requested while item 1 is still in flight: it finishes, nothing else starts.
-    await click(inDialog('progress-close'))
-    await click(inDialog('progress-cancel-confirm-yes'))
+    await click('progress-close')
+    await click('progress-cancel-confirm-yes')
     await answer()
 
     expect(posted.map((b) => b.text)).toEqual(['first'])
     expect(pending).toHaveLength(0)
     expect(dialog()?.textContent).toContain('Generálás leállítva')
     expect(inDialog('progress-summary')?.textContent?.trim()).toBe('1 sikeres · 0 sikertelen · 2 kimaradt')
-    expect(dialogItems()).toEqual(['first kész', 'second kimaradt', 'third kimaradt'])
+    expect(dialogItems()).toEqual(['first: kész', 'second: kimaradt', 'third: kimaradt'])
     expect(rowTexts(w)).toEqual(['second', 'third'])
 
-    await click(inDialog('progress-close'))
+    await click('progress-close')
     expect(dialog()).toBeNull()
   })
 
@@ -190,27 +201,28 @@ describe('v2 Generate: progress, stop and done dialogs (#123)', () => {
     expect(dialog()?.textContent).toContain('Generálás kész')
     expect(inDialog('progress-count')?.textContent?.trim()).toBe('1 / 2')
     expect(inDialog('progress-summary')?.textContent?.trim()).toBe('1 sikeres · 1 sikertelen · 0 kimaradt')
-    expect(dialogItems()).toEqual(['first kész', 'second Rate limit reached'])
+    expect(dialogItems()).toEqual(['first: kész', 'second: Rate limit reached'])
+    expect(inDialog('progress-failed-item')?.textContent).toBe('Rate limit reached')
   })
 
   it('makes the page inert while the run is in progress', async () => {
     const w = await mountPage()
     await addText(w, 'first')
     await addText(w, 'second')
-    const page = () => w.find('[data-test="v2-generate"]').element as HTMLElement
 
     await generateButton(w).trigger('click')
     await settle()
-    // ✕, checkboxes, "Delete selected" and "Clear queue" all sit inside the inert page.
-    expect(page().inert).toBe(true)
-    expect(page().contains(w.find('[data-test="remove-item"]').element)).toBe(true)
-    expect(page().contains(w.find('[data-test="queue-row-checkbox"]').element)).toBe(true)
-    expect(page().contains(w.find('[data-test="queue-more"]').element)).toBe(true)
+    // ✕, the checkboxes and the "⋯" menu (Clear queue) cannot be reached: they are inert.
+    const inert = (test: string) => w.find(`[data-test="${test}"]`).element.closest('[inert]') !== null
+    expect(inert('remove-item')).toBe(true)
+    expect(inert('queue-row-checkbox')).toBe(true)
+    expect(inert('queue-more')).toBe(true)
 
     await answer()
-    expect(page().inert).toBe(true)
+    expect(inert('remove-item')).toBe(true)
     await answer()
-    expect(page().inert).toBe(false)
+    await addText(w, 'later')
+    expect(inert('remove-item')).toBe(false)
   })
 })
 
@@ -222,7 +234,7 @@ describe('v2 Generate: a failed Queue item and its Retry (#123)', () => {
     await generateButton(w).trigger('click')
     await answer()
     await answer({ ok: false, status: 502, code: 'PROVIDER_UNAVAILABLE', message: 'The speech provider is unavailable.' })
-    await click(inDialog('progress-close'))
+    await click('progress-close')
     await addText(w, 'third')
 
     expect(rowTexts(w)).toEqual(['second', 'third'])
@@ -238,7 +250,7 @@ describe('v2 Generate: a failed Queue item and its Retry (#123)', () => {
     expect(retry.text()).toBe('Újrapróbálás')
     await retry.trigger('click')
     await settle()
-    expect(dialogItems()).toEqual(['second generálás…'])
+    expect(dialogItems()).toEqual(['second: generálás…'])
     await answer()
 
     expect(posted.map((b) => b.text)).toEqual(['second'])
@@ -255,19 +267,37 @@ describe('v2 Generate: a failed Queue item and its Retry (#123)', () => {
     await answer(busy)
     await answer()
     await answer(busy)
-    expect(inDialog('progress-retry-failed')?.textContent?.trim()).toBe('Újrapróbálás')
+    expect(dialogButton('progress-retry-failed')?.text()).toBe('Újrapróbálás')
 
     posted = []
-    await click(inDialog('progress-retry-failed'))
+    await click('progress-retry-failed')
     expect(dialog()?.textContent).toContain('Generálás folyamatban')
-    expect(dialogItems()).toEqual(['first generálás…', 'third várakozik'])
+    expect(dialogItems()).toEqual(['first: generálás…', 'third: várakozik'])
     await answer()
     await answer()
 
     expect(posted.map((b) => b.text)).toEqual(['first', 'third'])
     expect(inDialog('progress-summary')?.textContent?.trim()).toBe('2 sikeres · 0 sikertelen · 0 kimaradt')
-    expect(inDialog('progress-retry-failed')).toBeNull()
+    expect(dialogButton('progress-retry-failed')).toBeUndefined()
     expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
+  })
+
+  it('a retried Queue item keeps the track number of its first attempt', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await generateButton(w).trigger('click')
+    await answer()
+    await answer({ ok: false, status: 429, code: 'RATE_LIMITED', message: 'Rate limit reached' })
+    expect(posted.map((b) => b.metadata.track)).toEqual(['1', '2'])
+    await click('progress-close')
+
+    // "first" has left the Queue, so "second" now sits at the top: it must stay track 2.
+    posted = []
+    await w.find('[data-test="queue-row-retry"]').trigger('click')
+    await answer()
+    expect(posted.map((b) => b.metadata.track)).toEqual(['2'])
+    expect(posted[0]!.metadata.title).toBe('second')
   })
 })
 

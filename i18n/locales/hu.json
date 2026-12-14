@@ -607,7 +607,11 @@
           "decline": "Folytatás",
           "accept": "Leállítás"
         },
-        "summary": "{succeeded} sikeres · {failed} sikertelen · {skipped} kimaradt",
+        "summary": {
+          "succeeded": "{count} sikeres",
+          "failed": "{count} sikertelen",
+          "skipped": "{count} kimaradt"
+        },
         "retryFailed": "Újrapróbálás",
         "done": "Kész"
       }

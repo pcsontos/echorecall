@@ -607,7 +607,11 @@
           "decline": "Continue",
           "accept": "Stop"
         },
-        "summary": "{succeeded} succeeded · {failed} failed · {skipped} skipped",
+        "summary": {
+          "succeeded": "{count} succeeded",
+          "failed": "{count} failed",
+          "skipped": "{count} skipped"
+        },
         "retryFailed": "Retry",
         "done": "Done"
       }

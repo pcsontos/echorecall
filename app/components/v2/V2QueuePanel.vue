@@ -266,18 +266,20 @@ async function move(index: number, delta: -1 | 1) {
             </span>
           </p>
         </div>
-        <div class="flex shrink-0 flex-col items-end gap-1">
-          <span id="queue-start-track-label" class="text-sm text-muted">{{ t('shell.generate.queue.numberFrom') }}</span>
+        <UFormField
+          :label="t('shell.generate.queue.numberFrom')"
+          class="shrink-0"
+          :ui="{ root: 'flex flex-col items-end gap-1', label: 'text-sm font-normal text-muted' }"
+        >
           <UInputNumber
             v-model="startTrack"
             data-test="start-track-input"
             :min="1"
             size="sm"
-            aria-labelledby="queue-start-track-label"
             class="w-24"
             :ui="{ base: 'font-mono' }"
           />
-        </div>
+        </UFormField>
       </div>
       <UButton
         data-test="action-generate"

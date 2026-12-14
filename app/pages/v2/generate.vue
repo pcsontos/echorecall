@@ -46,18 +46,24 @@ const runItems = ref<QueueItem[]>([])
 async function run(target: QueueItem[]) {
   if (target.length === 0 || generating.value) return
   // Stamp the Tags onto un-edited items, then derive Title + Track (as the old page does).
+  // A failed item keeps the Track of its first attempt: earlier items may have left the
+  // Queue since, and renumbering it by its new position would repeat a used number.
+  const failedTracks = new Map(
+    target.filter((i) => i.status === 'failed').map((i) => [i, i.metadata.track]),
+  )
   applyMetadataToPending(target)
   stampDerivedMetadata(target, startTrack.value)
+  for (const [item, track] of failedTracks) item.metadata = { ...item.metadata, track }
   reset()
   runItems.value = [...target]
   dialogOpen.value = true
   await generateAll(target, speed.value, removeItem)
 }
 
-/** Done dialog "Retry": run the last run's failed items again (they are still queued). */
-function retryFailed() {
-  const failed = new Set(progress.value.failed.map((f) => f.clientId))
-  return run(items.value.filter((i) => failed.has(i.clientId)))
+/** Generate the Queue items with these ids, in Queue order (row Retry, done dialog Retry). */
+function runByIds(ids: string[]) {
+  const wanted = new Set(ids)
+  return run(items.value.filter((i) => wanted.has(i.clientId)))
 }
 function onDialogDone() {
   dialogOpen.value = false
@@ -115,7 +121,7 @@ onMounted(async () => {
       :progress="progress"
       :items="runItems"
       @confirm-cancel="requestCancel"
-      @retry-failed="retryFailed"
+      @retry-failed="runByIds(progress.failed.map((f) => f.clientId))"
       @done="onDialogDone"
     />
 
@@ -126,7 +132,7 @@ onMounted(async () => {
       :target-cost="targetCost"
       :selected-ids="checkedIds"
       @generate="run(generateTarget)"
-      @retry="(id: string) => run(items.filter((i) => i.clientId === id))"
+      @retry="(id: string) => runByIds([id])"
       @remove="removeItem"
       @reorder="reorder"
       @toggle="toggleChecked"

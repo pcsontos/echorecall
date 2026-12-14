@@ -19,7 +19,7 @@ const { t } = useI18n()
 
 const showConfirm = ref(false)
 const isRunning = computed(() => props.progress.state === 'running')
-const confirmVisible = computed(() => showConfirm.value && isRunning.value)
+// A new run must never open on a confirm left over from the last one.
 watch(isRunning, (running) => {
   if (!running) showConfirm.value = false
 })
@@ -32,6 +32,15 @@ const title = computed(() => {
 })
 
 type ItemState = 'waiting' | 'generating' | 'done' | 'failed' | 'skipped'
+// How each state looks: its mark (decorative, the state is also written out) and the
+// colours of the item name and of the state text.
+const LOOK: Record<ItemState, { icon: string; mark: string; name: string; label: string }> = {
+  waiting: { icon: 'i-lucide-circle', mark: 'text-dimmed', name: 'text-muted', label: 'text-muted' },
+  generating: { icon: 'i-lucide-loader-circle', mark: 'animate-spin text-primary', name: 'font-semibold text-highlighted', label: 'text-primary' },
+  done: { icon: 'i-lucide-circle-check', mark: 'text-success', name: 'text-muted', label: 'text-muted' },
+  failed: { icon: 'i-lucide-circle-alert', mark: 'text-error', name: 'text-highlighted', label: 'text-error' },
+  skipped: { icon: 'i-lucide-circle-minus', mark: 'text-dimmed', name: 'text-muted', label: 'text-muted' },
+}
 // State of one item in THIS run: a `failed` status left over from an earlier attempt
 // counts as waiting until the run reaches the item.
 function stateOf(item: QueueItem): ItemState {
@@ -43,7 +52,10 @@ function stateOf(item: QueueItem): ItemState {
 function errorOf(item: QueueItem): string {
   return props.progress.failed.find((f) => f.clientId === item.clientId)?.error ?? ''
 }
-const rows = computed(() => props.items.map((item) => ({ item, state: stateOf(item) })))
+const rows = computed(() => props.items.map((item) => {
+  const state = stateOf(item)
+  return { item, state, look: LOOK[state] }
+}))
 
 const skipped = computed(() => props.progress.notGenerated.length)
 // Running: items behind the current one; finished: the whole bar.
@@ -100,7 +112,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'progress-modal' }
     </template>
 
     <template #body>
-      <p role="status" aria-live="polite" class="sr-only">
+      <p data-test="progress-current" role="status" aria-live="polite" class="sr-only">
         <template v-if="isRunning && progress.current">
           {{ t('generateNext.progress.current', { index: progress.index + 1, total: progress.total, name: progress.current.sourceName ?? progress.current.text }) }}
         </template>
@@ -108,7 +120,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'progress-modal' }
       </p>
       <ol class="flex flex-col">
         <li
-          v-for="{ item, state } in rows"
+          v-for="{ item, state, look } in rows"
           :key="item.clientId"
           data-test="progress-item"
           :class="[
@@ -116,46 +128,24 @@ const contentAttrs: Record<string, string> = { 'data-test': 'progress-modal' }
             state === 'failed' && 'rounded-[6px] bg-error/10',
           ]"
         >
-          <!-- State marks: decorative, the state is also written out at the end of the row. -->
+          <UIcon :name="look.icon" aria-hidden="true" :class="['size-4.5 shrink-0', look.mark]" />
+          <span :class="['min-w-0 flex-1 truncate text-sm', look.name]">{{ item.sourceName ?? item.text }}</span>
+          <!-- Read as "name: state", not as one run-together word. -->
+          <span class="sr-only">: </span>
           <span
-            v-if="state === 'done'"
-            aria-hidden="true"
-            class="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-success/15"
-          >
-            <UIcon name="i-lucide-check" class="size-2.5 text-success" />
-          </span>
-          <span
-            v-else-if="state === 'failed'"
-            aria-hidden="true"
-            class="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-error text-[11px] font-extrabold text-white"
-          >!</span>
-          <UIcon
-            v-else-if="state === 'generating'"
-            name="i-lucide-loader-circle"
-            aria-hidden="true"
-            class="size-4.5 shrink-0 animate-spin text-primary"
-          />
-          <span v-else aria-hidden="true" class="size-4.5 shrink-0 rounded-full border-[1.5px] border-(--ui-color-neutral-300)" />
-          <span
-            :class="[
-              'min-w-0 flex-1 truncate text-sm',
-              state === 'generating' ? 'font-semibold text-highlighted' : state === 'failed' ? 'text-highlighted' : 'text-muted',
-            ]"
-          >{{ item.sourceName ?? item.text }}</span>
-          <span
-            :class="[
-              'max-w-45 shrink-0 truncate text-right font-mono text-xs',
-              state === 'generating' ? 'text-primary' : state === 'failed' ? 'text-error' : 'text-muted',
-            ]"
-            :title="state === 'failed' ? errorOf(item) : undefined"
-          >{{ state === 'failed' ? errorOf(item) : t(`shell.generate.run.item.${state}`) }}</span>
+            v-if="state === 'failed'"
+            data-test="progress-failed-item"
+            :title="errorOf(item)"
+            :class="['max-w-45 shrink-0 truncate text-right font-mono text-xs', look.label]"
+          >{{ errorOf(item) }}</span>
+          <span v-else :class="['max-w-45 shrink-0 truncate text-right font-mono text-xs', look.label]">{{ t(`shell.generate.run.item.${state}`) }}</span>
         </li>
       </ol>
     </template>
 
     <template #footer>
       <template v-if="isRunning">
-        <div v-if="confirmVisible" data-test="progress-cancel-confirm" class="flex flex-col gap-3.5">
+        <div v-if="showConfirm" data-test="progress-cancel-confirm" class="flex flex-col gap-3.5">
           <p class="text-sm leading-5.25 text-highlighted">
             <span class="font-semibold">{{ t('shell.generate.run.confirm.question') }}</span>
             {{ t('shell.generate.run.confirm.detail') }}
@@ -183,7 +173,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'progress-modal' }
       </template>
       <div v-else class="flex items-center gap-2">
         <p data-test="progress-summary" class="flex-1 text-[13px] text-muted">
-          {{ t('shell.generate.run.summary', { succeeded: progress.succeeded.length, failed: progress.failed.length, skipped }) }}
+          <span data-test="progress-succeeded">{{ t('shell.generate.run.summary.succeeded', { count: progress.succeeded.length }) }}</span> · <span data-test="progress-failed">{{ t('shell.generate.run.summary.failed', { count: progress.failed.length }) }}</span> · <span data-test="progress-not-generated">{{ t('shell.generate.run.summary.skipped', { count: skipped }) }}</span>
         </p>
         <UButton
           v-if="progress.failed.length > 0"
