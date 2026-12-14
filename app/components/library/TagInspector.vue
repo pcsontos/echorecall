@@ -3,6 +3,7 @@ import type { Metadata } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
 import type { TagDraft } from '../../composables/useTagDrafts'
 import type { InspectorFieldId, InspectorFieldPref } from '../../composables/useViewPreferences'
+import { splitFilename } from '../../utils/splitFilename'
 
 // 006 · US1+US5 (FR-005/FR-006/FR-018/FR-019/FR-020/FR-022/FR-032) — the tag-editor
 // inspector (forks AudioTagsPanel + LibraryItemEditor). A FIXED "Tag Editor (ID3v2.4)"
@@ -81,11 +82,7 @@ function testId(id: string): string {
 }
 
 // The immutable extension shown read-only beside the editable Name (rename base).
-const ext = computed(() => {
-  const filename = props.item?.filename ?? ''
-  const dot = filename.lastIndexOf('.')
-  return dot > 0 ? filename.slice(dot) : ''
-})
+const ext = computed(() => splitFilename(props.item?.filename ?? '').ext)
 
 function nameValue(): string {
   return draftModel.value?.filenameBase ?? ''

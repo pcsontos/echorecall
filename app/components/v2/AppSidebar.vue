@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // v2 app shell sidebar (#114): the single navigation and Settings entry point of
-// the redesign. Library and Settings point at the current page / modal until their
-// v2 versions exist (#116, #117). Below `lg` it collapses to icons only.
+// the redesign. Library points at the v2 Library (#132); Settings opens the current
+// modal until /v2/settings exists (#117). Below `lg` it collapses to icons only.
 const { t } = useI18n()
 const route = useRoute()
 const version = useAppVersion()
@@ -18,7 +18,7 @@ const { data: libraryTotal } = await useFetch('/api/generations', {
 
 const nav = computed(() => [
   { key: 'generate', to: '/v2/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
-  { key: 'library', to: '/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
+  { key: 'library', to: '/v2/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
 ])
 
 const gatewayLabel = computed(() => t(`shell.gateway.${gatewayState.value}`))

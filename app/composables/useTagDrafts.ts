@@ -1,5 +1,6 @@
 import type { Metadata } from '#core/client'
 import type { LibraryItem } from './useLibrary'
+import { splitFilename } from '../utils/splitFilename'
 
 // 006 · R-DRAFTS (data-model §3.2) — an in-memory, session-scoped per-recording
 // staged-edit (dirty) buffer. The tag-editor inspector reads/writes the draft for
@@ -27,18 +28,12 @@ export interface UseTagDraftsOptions {
   update: (id: string, patch: { filename?: string; metadata?: Metadata }) => Promise<unknown>
 }
 
-/** Base name without the immutable extension (what the editor renames). */
-function baseName(filename: string): string {
-  const dot = filename.lastIndexOf('.')
-  return dot > 0 ? filename.slice(0, dot) : filename
-}
-
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value ?? null)) as T
 }
 
 function snapshot(item: LibraryItem): TagDraft {
-  return { filenameBase: baseName(item.filename), metadata: clone(item.metadata ?? {}) }
+  return { filenameBase: splitFilename(item.filename).base, metadata: clone(item.metadata ?? {}) }
 }
 
 export function useTagDrafts(options: UseTagDraftsOptions) {

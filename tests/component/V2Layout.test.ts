@@ -6,7 +6,7 @@ import V2Layout from '~/layouts/v2.vue'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
 
 // #114: the v2 shell — sidebar navigation, Gateway status dot, quick theme toggle,
-// and the interim links to the current Library page and Settings modal.
+// the v2 Library link (#132) and the interim link to the Settings modal.
 
 const { useColorModeMock } = vi.hoisted(() => ({ useColorModeMock: vi.fn() }))
 mockNuxtImport('useColorMode', () => useColorModeMock)
@@ -25,8 +25,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-async function mountLayout() {
-  const wrapper = await mountSuspended(V2Layout, { slots: { default: () => 'page content' } })
+async function mountLayout(route?: string) {
+  const wrapper = await mountSuspended(V2Layout, { route, slots: { default: () => 'page content' } })
   for (let i = 0; i < 5; i++) await flushPromises()
   return wrapper
 }
@@ -43,10 +43,17 @@ describe('v2 layout shell (#114)', () => {
     wrapper.unmount()
   })
 
-  it('shows the Library recording count and links Library to the current page', async () => {
+  it('shows the Library recording count and links Library to the v2 Library (#132)', async () => {
     const wrapper = await mountLayout()
-    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('href')).toBe('/library')
+    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('href')).toBe('/v2/library')
     expect(wrapper.find('[data-test="v2-nav-library-count"]').text()).toBe('42')
+    wrapper.unmount()
+  })
+
+  it('marks Library as the current page on /v2/library', async () => {
+    const wrapper = await mountLayout('/v2/library')
+    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.find('[data-test="v2-nav-generate"]').attributes('aria-current')).toBeUndefined()
     wrapper.unmount()
   })
 
