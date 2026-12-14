@@ -565,7 +565,8 @@
         "cost": {
           "label": "Becsült költség",
           "selected": "· {count} kijelölt"
-        }
+        },
+        "selectItem": "{position}. elem kijelölése a(z) {total} közül"
       },
       "tags": {
         "title": "Címkék",

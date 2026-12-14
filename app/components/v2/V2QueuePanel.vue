@@ -167,7 +167,7 @@ async function move(index: number, delta: -1 | 1) {
         <UCheckbox
           data-test="queue-row-checkbox"
           :model-value="selectedIds.has(item.clientId)"
-          :aria-label="t('generateNext.queue.selectRow')"
+          :aria-label="t('shell.generate.queue.selectItem', { position: index + 1, total: rows.length })"
           class="shrink-0 pt-0.5"
           @update:model-value="emit('toggle', item.clientId)"
         />

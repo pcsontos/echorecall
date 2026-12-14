@@ -482,28 +482,17 @@ export function useQueue(options?: UseQueueOptions) {
   // separately and excluded from the total, never treated as $0.
   const queueCost = computed<QueueCost>(() => {
     const perItem = new Map<string, CostEstimate>()
-    let totalUsd = 0
-    let unavailableCount = 0
     for (const item of items.value) {
-      const estimate = estimateItemCost(item.model, item.text, options?.gatewayRates?.())
-      perItem.set(item.clientId, estimate)
-      if (estimate === 'unavailable') unavailableCount++
-      else totalUsd += estimate.amountUsd
+      perItem.set(item.clientId, estimateItemCost(item.model, item.text, options?.gatewayRates?.()))
     }
-    return { perItem, totalUsd, unavailableCount }
+    return { perItem, ...sumEstimates(perItem.values()) }
   })
 
   // Cost of the generate target (checked-else-all), priced from the per-item estimates.
   const targetCost = computed<TargetCost>(() => {
-    let totalUsd = 0
-    let unavailableCount = 0
-    for (const item of generateTarget.value) {
-      const estimate = queueCost.value.perItem.get(item.clientId)
-      if (estimate === 'unavailable') unavailableCount++
-      else if (estimate) totalUsd += estimate.amountUsd
-    }
+    const { perItem } = queueCost.value
     const selectedCount = checkedIds.value.size > 0 ? generateTarget.value.length : 0
-    return { totalUsd, unavailableCount, selectedCount }
+    return { ...sumEstimates(generateTarget.value.map((i) => perItem.get(i.clientId))), selectedCount }
   })
 
   // Active-selection navigation for the toolbar prev/next (FR-005), over the
@@ -600,6 +589,20 @@ export function useQueue(options?: UseQueueOptions) {
     setDefaults,
     clear,
   }
+}
+
+/**
+ * Sum cost estimates the way every queue total does: only estimable amounts are added, and an
+ * `unavailable` estimate is counted, never treated as $0 (FR-018/FR-019).
+ */
+function sumEstimates(estimates: Iterable<CostEstimate | undefined>): { totalUsd: number; unavailableCount: number } {
+  let totalUsd = 0
+  let unavailableCount = 0
+  for (const estimate of estimates) {
+    if (estimate === 'unavailable') unavailableCount++
+    else if (estimate) totalUsd += estimate.amountUsd
+  }
+  return { totalUsd, unavailableCount }
 }
 
 /**

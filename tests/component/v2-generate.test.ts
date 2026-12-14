@@ -255,6 +255,9 @@ describe('v2 Generate: Queue selection and Clear queue (#122)', () => {
     await addText(w, 'first')
     await addText(w, 'second')
     expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+    // Each checkbox is named by its Queue item's position, so screen readers can tell them apart.
+    expect(w.findAll('[data-test="queue-row-checkbox"]').map((c) => c.attributes('aria-label')))
+      .toEqual(['1. elem kijelölése a(z) 2 közül', '2. elem kijelölése a(z) 2 közül'])
 
     await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
     await flushPromises()
@@ -320,10 +323,13 @@ describe('v2 Generate: Queue selection and Clear queue (#122)', () => {
     expect(more.attributes('aria-label')).toBe('További műveletek')
     await more.trigger('keydown', { key: 'Enter' })
     for (let i = 0; i < 3; i++) await flushPromises()
-    const clear = document.body.querySelector<HTMLElement>('[data-test="queue-clear"]')!
-    expect(clear.closest('[role="menuitem"]')!.textContent).toContain('Sor törlése')
-    expect(clear.closest('[role="menuitem"]')!.textContent).toContain('2 elem')
-    clear.closest<HTMLElement>('[role="menuitem"]')!.click()
+    // The menu teleports to <body>: reach it through this wrapper's own component tree, so a
+    // menu left over from an earlier test can never be the one found.
+    const menu = w.findComponent({ name: 'DropdownMenuContent' })
+    const clearItem = menu.find('[data-test="queue-clear"]').element.closest<HTMLElement>('[role="menuitem"]')!
+    expect(clearItem.textContent).toContain('Sor törlése')
+    expect(clearItem.textContent).toContain('2 elem')
+    clearItem.click()
     for (let i = 0; i < 3; i++) await flushPromises()
 
     expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
