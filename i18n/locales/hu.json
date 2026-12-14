@@ -558,7 +558,8 @@
         "handle": "{position}. tétel a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
         "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
         "status": {
-          "queued": "Sorban áll"
+          "queued": "Sorban áll",
+          "failed": "Sikertelen"
         },
         "more": "További műveletek",
         "itemCount": "{count} elem",
@@ -566,7 +567,10 @@
           "label": "Becsült költség",
           "selected": "· {count} kijelölt"
         },
-        "selectItem": "{position}. elem kijelölése a(z) {total} közül"
+        "selectItem": "{position}. elem kijelölése a(z) {total} közül",
+        "numberFrom": "Számozás innen",
+        "generate": "{count} felvétel generálása",
+        "retry": "Újrapróbálás"
       },
       "tags": {
         "title": "Címkék",
@@ -583,6 +587,33 @@
         "handle": "{field}, {position}. hely a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
         "moved": "{field} áthelyezve: {position}. hely a(z) {total} közül.",
         "close": "Bezárás"
+      },
+      "run": {
+        "title": {
+          "running": "Generálás folyamatban",
+          "completed": "Generálás kész",
+          "cancelled": "Generálás leállítva"
+        },
+        "item": {
+          "waiting": "várakozik",
+          "generating": "generálás…",
+          "done": "kész",
+          "skipped": "kimaradt"
+        },
+        "stop": "Generálás leállítása",
+        "confirm": {
+          "question": "Leállítod a generálást?",
+          "detail": "Az aktuális fájl még elkészül, a hátralévők nem generálódnak le.",
+          "decline": "Folytatás",
+          "accept": "Leállítás"
+        },
+        "summary": {
+          "succeeded": "{count} sikeres",
+          "failed": "{count} sikertelen",
+          "skipped": "{count} kimaradt"
+        },
+        "retryFailed": "Újrapróbálás",
+        "done": "Kész"
       }
     }
   }

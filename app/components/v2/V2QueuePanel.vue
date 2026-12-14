@@ -24,8 +24,17 @@ const emit = defineEmits<{
   'toggle-all': []
   'delete-selected': []
   clear: []
+  generate: []
+  retry: [clientId: string]
 }>()
+// "Number from" (#123): the first track number of the run, owned by the page.
+const startTrack = defineModel<number>('startTrack', { default: 1 })
 const { t } = useI18n()
+
+// What Generate processes: the selected items if any, otherwise the whole Queue.
+const generateCount = computed(() =>
+  props.targetCost.selectedCount > 0 ? props.targetCost.selectedCount : props.items.length,
+)
 
 // Count only selections still present in the Queue (useQueue drops removed ids, but the
 // label must never go stale).
@@ -57,6 +66,11 @@ useSortable(list, rows, {
     nextTick(() => emit('reorder', rows.value.map((r) => r.clientId)))
   },
 })
+
+// The Status dot has two visible states (Paper "Queue item — állapotpötty"): a successful
+// item leaves the Queue and the page is inert during a run, so anything not failed reads
+// as queued.
+const dotState = (item: QueueItem): 'queued' | 'failed' => (item.status === 'failed' ? 'failed' : 'queued')
 
 const positionLabel = (index: number) => String(index + 1).padStart(2, '0')
 
@@ -162,7 +176,10 @@ async function move(index: number, delta: -1 | 1) {
         v-for="(item, index) in rows"
         :key="item.clientId"
         data-test="queue-row"
-        class="flex gap-3.5 rounded-[10px] px-3 py-3.5 hover:bg-muted/60"
+        :class="[
+          'flex gap-3.5 rounded-[10px] px-3 py-3.5',
+          item.status === 'failed' ? 'bg-error/10' : 'hover:bg-muted/60',
+        ]"
       >
         <UCheckbox
           data-test="queue-row-checkbox"
@@ -176,7 +193,10 @@ async function move(index: number, delta: -1 | 1) {
           color="neutral"
           variant="ghost"
           size="xs"
-          class="queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium text-muted"
+          :class="[
+            'queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium',
+            item.status === 'failed' ? 'text-error' : 'text-muted',
+          ]"
           :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length })"
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
           :title="t('generateNext.queue.dragHandle')"
@@ -187,18 +207,42 @@ async function move(index: number, delta: -1 | 1) {
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="text-sm break-words text-highlighted">{{ item.text }}</p>
-          <p class="font-mono text-xs text-muted">
+          <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
+            <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
+                 whole message in the tooltip. -->
+            <UTooltip
+              :text="item.error"
+              :ui="{ content: 'h-auto max-w-80 py-1.5', text: 'whitespace-normal [overflow-wrap:anywhere]' }"
+            >
+              <span data-test="queue-row-error" class="line-clamp-3 min-w-0 font-mono text-xs [overflow-wrap:anywhere] text-error">{{ item.error }}</span>
+            </UTooltip>
+            <UButton
+              data-test="queue-row-retry"
+              color="neutral"
+              variant="link"
+              size="xs"
+              icon="i-lucide-rotate-ccw"
+              class="p-0 font-semibold text-highlighted"
+              @click="emit('retry', item.clientId)"
+            >
+              {{ t('shell.generate.queue.retry') }}
+            </UButton>
+          </div>
+          <p v-else class="font-mono text-xs text-muted">
             {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
           </p>
         </div>
         <!-- No Nuxt UI component fits a standalone status dot (UChip marks another element). -->
-        <UTooltip :text="t(`shell.generate.queue.status.${item.status}`)">
+        <UTooltip :text="t(`shell.generate.queue.status.${dotState(item)}`)">
           <span class="flex h-5 w-5 shrink-0 items-center justify-end">
             <span
               data-test="queue-row-status"
               role="img"
-              :aria-label="t(`shell.generate.queue.status.${item.status}`)"
-              class="size-2 rounded-full border-[1.5px] border-(--ui-color-neutral-400)"
+              :aria-label="t(`shell.generate.queue.status.${dotState(item)}`)"
+              :class="[
+                'size-2 rounded-full border-[1.5px]',
+                dotState(item) === 'failed' ? 'border-error bg-error' : 'border-(--ui-color-neutral-400)',
+              ]"
             />
           </span>
         </UTooltip>
@@ -214,18 +258,47 @@ async function move(index: number, delta: -1 | 1) {
         />
       </li>
     </ol>
-    <footer class="mt-auto flex shrink-0 flex-col gap-1 border-t border-default px-6 pt-5 pb-6">
-      <p data-test="queue-cost-label" class="text-sm text-muted">
-        {{ t('shell.generate.queue.cost.label') }} <span v-if="targetCost.selectedCount > 0" class="font-medium text-highlighted">{{ t('shell.generate.queue.cost.selected', { count: targetCost.selectedCount }) }}</span>
-      </p>
-      <p class="flex items-baseline gap-2">
-        <span data-test="queue-total-cost" class="font-mono text-[22px] leading-7 font-semibold tracking-[-0.02em] text-highlighted">
-          {{ formatUsdEstimate(targetCost.totalUsd) }}
-        </span>
-        <span v-if="targetCost.unavailableCount > 0" data-test="queue-unavailable-note" class="text-xs text-muted">
-          {{ t('generateNext.cost.unavailableNote', { count: targetCost.unavailableCount }) }}
-        </span>
-      </p>
+    <footer class="mt-auto flex shrink-0 flex-col gap-4 border-t border-default px-6 pt-5 pb-6">
+      <div class="flex items-end justify-between gap-3">
+        <div class="flex min-w-0 flex-col gap-1">
+          <p data-test="queue-cost-label" class="text-sm text-muted">
+            {{ t('shell.generate.queue.cost.label') }} <span v-if="targetCost.selectedCount > 0" class="font-medium text-highlighted">{{ t('shell.generate.queue.cost.selected', { count: targetCost.selectedCount }) }}</span>
+          </p>
+          <p class="flex items-baseline gap-2">
+            <span data-test="queue-total-cost" class="font-mono text-[22px] leading-7 font-semibold tracking-[-0.02em] text-highlighted">
+              {{ formatUsdEstimate(targetCost.totalUsd) }}
+            </span>
+            <span v-if="targetCost.unavailableCount > 0" data-test="queue-unavailable-note" class="text-xs text-muted">
+              {{ t('generateNext.cost.unavailableNote', { count: targetCost.unavailableCount }) }}
+            </span>
+          </p>
+        </div>
+        <UFormField
+          :label="t('shell.generate.queue.numberFrom')"
+          class="shrink-0"
+          :ui="{ root: 'flex flex-col items-end gap-1', label: 'text-sm font-normal text-muted' }"
+        >
+          <UInputNumber
+            v-model="startTrack"
+            data-test="start-track-input"
+            :min="1"
+            size="sm"
+            class="w-24"
+            :ui="{ base: 'font-mono' }"
+          />
+        </UFormField>
+      </div>
+      <UButton
+        data-test="action-generate"
+        size="xl"
+        icon="i-lucide-audio-lines"
+        block
+        :disabled="items.length === 0"
+        class="h-13 rounded-[10px] text-[15px] font-bold shadow-[0_6px_16px_rgb(242_85_44/0.28)]"
+        @click="emit('generate')"
+      >
+        {{ t('shell.generate.queue.generate', generateCount) }}
+      </UButton>
     </footer>
     <p data-test="queue-announcement" role="status" aria-live="polite" class="sr-only">{{ announcement }}</p>
   </aside>
