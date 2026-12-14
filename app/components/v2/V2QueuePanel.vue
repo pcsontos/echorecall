@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
+import type { FileError } from '../../composables/useQueueFile'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // v2 Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
@@ -17,7 +18,7 @@ const props = defineProps<{
   targetCost: TargetCost
   selectedIds: Set<string>
   /** A queue file or batch file that could not be read (#125); `source` keeps the data-test. */
-  fileError?: { source: 'queue' | 'batch'; message: string } | null
+  fileError?: FileError | null
 }>()
 const emit = defineEmits<{
   remove: [clientId: string]
@@ -276,7 +277,7 @@ async function move(index: number, delta: -1 | 1) {
           {{ positionLabel(index) }}
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p class="text-sm break-words text-highlighted">{{ item.text }}</p>
+          <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
                  whole message in the tooltip. -->

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BatchBaseInput, BatchDocumentError, Format, Metadata, Model } from '#core/client'
 import type { QueueItem } from '../../composables/useQueue'
-import type { QueueFileDocument } from '../../composables/useQueueFile'
+import type { FileError, QueueFileDocument } from '../../composables/useQueueFile'
 import { defaultMetadataFields } from '../../composables/useViewPreferences'
 
 // v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
@@ -81,17 +81,25 @@ function onDialogDone() {
 // --- Queue files and batch import (#125) -------------------------------------------
 const { exportQueue, importQueue } = useQueueFile()
 const {
-  preview: batchPreview, error: batchError, selectBatchFile, cancelBatchImport, confirmedInputs,
-  finishBatchImport, downloadBatchExample,
+  state: batchState, preview: batchPreview, error: batchError, selectBatchFile, cancelBatchImport,
+  confirmedInputs, finishBatchImport, downloadBatchExample,
 } = useBatchImport()
 const toast = useToast()
 // The last queue or batch file that could not be used, shown in the Queue panel until
 // dismissed or replaced by the next pick.
-const fileError = ref<{ source: 'queue' | 'batch'; message: string } | null>(null)
+const fileError = ref<FileError | null>(null)
 const queueFileInput = ref<HTMLInputElement | null>(null)
 const batchFileInput = ref<HTMLInputElement | null>(null)
 // A loaded queue file waiting for the Replace queue answer (the Queue was not empty).
 const pendingDoc = ref<QueueFileDocument | null>(null)
+
+/** Take the file the picker returned and reset the input, so the same file can be picked again. */
+function takePickedFile(event: Event): File | undefined {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  return file
+}
 
 function onSaveQueue() {
   if (items.value.length === 0) return
@@ -105,9 +113,7 @@ function onSaveQueue() {
 
 /** Validate a picked queue file; replace the Queue at once if empty, else ask first. */
 async function onQueueFileChosen(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = '' // the same file can be picked again
+  const file = takePickedFile(event)
   if (!file) return
   const result = await importQueue(file)
   if (!result.ok) {
@@ -133,15 +139,26 @@ function batchErrorMessage(error: BatchDocumentError): string {
   const message = t(`generateNext.batchImport.error.${error.code}`)
   return location ? `${message} (${location})` : message
 }
+// Screen readers hear the parsing and the preview, which can take a moment for a big file.
+const batchStatus = computed(() => {
+  const state = batchState.value
+  if (state.status === 'reading' || state.status === 'parsing') {
+    return t('generateNext.batchImport.parsing', { filename: state.filename })
+  }
+  if (state.status === 'preview') {
+    return t('generateNext.batchImport.ready', {
+      valid: state.preview.counts.valid, rejected: state.preview.counts.rejected,
+    })
+  }
+  return ''
+})
 watch(batchError, (error) => {
   if (error) fileError.value = { source: 'batch', message: batchErrorMessage(error) }
 })
 
 /** Freeze the current voice settings and Tags, then parse the picked batch into a preview. */
 async function onBatchFileChosen(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+  const file = takePickedFile(event)
   if (!file) return
   fileError.value = null
   const base: BatchBaseInput = {
@@ -268,6 +285,8 @@ onMounted(async () => {
       class="hidden"
       @change="onBatchFileChosen"
     >
+
+    <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
 
     <V2BatchImportPreviewDialog
       v-if="batchPreview"

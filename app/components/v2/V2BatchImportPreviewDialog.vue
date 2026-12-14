@@ -20,9 +20,9 @@ const visibleCandidates = computed(() => {
 watch(() => props.preview, () => { page.value = 1 })
 
 const chips = computed(() => [
-  { key: 'valid', count: props.preview.counts.valid, class: 'bg-success/10 text-success' },
-  { key: 'rejected', count: props.preview.counts.rejected, class: 'bg-error/10 text-error' },
-  { key: 'blank', count: props.preview.counts.blank, class: 'bg-elevated text-muted' },
+  { key: 'valid', count: props.preview.counts.valid, color: 'success' },
+  { key: 'rejected', count: props.preview.counts.rejected, color: 'error' },
+  { key: 'blank', count: props.preview.counts.blank, color: 'neutral' },
 ] as const)
 
 const issueId = (candidate: ImportCandidate, index: number) =>
@@ -43,7 +43,7 @@ const INVALID_FIELD: Partial<Record<BatchIssue['code'], 'voiceId' | 'model' | 'f
   invalidModel: 'model',
   invalidFormat: 'format',
 }
-function settings(candidate: ImportCandidate) {
+function settingCells(candidate: ImportCandidate) {
   const invalid = new Set(candidate.issues.map((i) => INVALID_FIELD[i.code]))
   return (['voiceId', 'model', 'format'] as const).map((field) => ({
     field,
@@ -88,18 +88,17 @@ function onOpenChange(value: boolean) {
     </template>
     <template #actions>
       <div data-test="batch-preview-counts" class="flex gap-1.5">
-        <span
+        <UBadge
           v-for="chip in chips"
           :key="chip.key"
-          :class="['flex h-6.5 items-center gap-1.5 rounded-full px-2.5 text-xs', chip.class]"
+          :color="chip.color"
+          variant="soft"
+          class="h-6.5 gap-1.5 rounded-full px-2.5"
         >
           <span class="font-mono font-semibold">{{ chip.count }}</span>
           <span class="font-medium">{{ t(`shell.generate.batchImport.counts.${chip.key}`) }}</span>
-        </span>
+        </UBadge>
       </div>
-      <p data-test="batch-preview-status" role="status" aria-live="polite" class="sr-only">
-        {{ t('generateNext.batchImport.ready', { valid: preview.counts.valid, rejected: preview.counts.rejected }) }}
-      </p>
     </template>
 
     <template #body>
@@ -114,27 +113,32 @@ function onOpenChange(value: boolean) {
             :class="['flex gap-3.5 p-3', !candidate.valid && 'rounded-[10px] bg-error/10']"
           >
             <span class="w-5 shrink-0 pt-px">
-              <span
+              <UBadge
                 v-if="candidate.valid"
                 data-test="batch-preview-valid"
                 role="img"
                 :aria-label="t('generateNext.batchImport.valid')"
-                class="flex size-4.5 items-center justify-center rounded-full bg-success/10"
-              >
-                <UIcon name="i-lucide-check" class="size-2.5 text-success" />
-              </span>
-              <span
+                color="success"
+                variant="soft"
+                icon="i-lucide-check"
+                square
+                :ui="{ base: 'size-4.5 justify-center rounded-full p-0', leadingIcon: 'size-2.5' }"
+              />
+              <UBadge
                 v-else
                 data-test="batch-preview-invalid"
                 role="img"
                 :aria-label="t('generateNext.batchImport.invalid')"
-                class="flex size-4.5 items-center justify-center rounded-full bg-error text-[11px] leading-3.5 font-extrabold text-inverted"
-              >!</span>
+                color="error"
+                label="!"
+                square
+                :ui="{ base: 'size-4.5 justify-center rounded-full p-0 text-[11px] leading-3.5 font-extrabold' }"
+              />
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="truncate text-sm leading-5 text-highlighted">{{ candidate.display.excerpt }}</p>
               <p class="font-mono text-xs text-muted">
-                <template v-for="(s, i) in settings(candidate)" :key="s.field">
+                <template v-for="(s, i) in settingCells(candidate)" :key="s.field">
                   <template v-if="i > 0"> · </template>
                   <span
                     :data-test="`batch-preview-${s.field === 'voiceId' ? 'voice' : s.field}`"

@@ -59,7 +59,13 @@ async function addText(w: VueWrapper, text: string) {
 }
 
 const rowTexts = (w: VueWrapper) =>
-  w.findAll('[data-test="queue-row"] p.text-sm').map((p) => p.text())
+  w.findAll('[data-test="queue-row-text"]').map((p) => p.text())
+
+/** Click a button by its data-test, found through this wrapper (dialogs teleport to <body>). */
+async function click(w: VueWrapper, dataTest: string) {
+  await w.findAllComponents({ name: 'UButton' }).find((b) => b.attributes('data-test') === dataTest)!.trigger('click')
+  await settle()
+}
 
 /** Open the Queue panel's "⋯" menu and return the menu item that holds `dataTest`. */
 async function menuItem(w: VueWrapper, dataTest: string): Promise<HTMLElement> {
@@ -148,8 +154,7 @@ describe('v2 Generate: Load queue (#125)', () => {
     expect(confirm).not.toBeNull()
     expect(confirm!.textContent).toContain('Lecseréled a jelenlegi sort?')
     expect(confirm!.textContent).toContain('1 tétel')
-    dialog('confirm-cancel')!.click()
-    await settle()
+    await click(w, 'confirm-cancel')
 
     expect(dialog('confirm-dialog')).toBeNull()
     expect(rowTexts(w)).toEqual(['keep me'])
@@ -163,8 +168,7 @@ describe('v2 Generate: Load queue (#125)', () => {
     await pick(w, 'queue-file-input', queueFile(['loaded row']))
     expect(dialog('confirm-dialog')!.textContent).toContain('2 tétel')
     expect(dialog('confirm-ok')!.textContent).toContain('Sor cseréje')
-    dialog('confirm-ok')!.click()
-    await settle()
+    await click(w, 'confirm-ok')
 
     expect(dialog('confirm-dialog')).toBeNull()
     expect(rowTexts(w)).toEqual(['loaded row'])
@@ -217,10 +221,17 @@ version: 1
 items:
   - text: First lesson
   - text: Second lesson
-    voiceId: coral
+    voiceId: nova
   - text: Third lesson
     format: mp4
 `], 'lessons.yaml', { type: 'application/yaml' })
+
+async function pickVoice(w: VueWrapper, voiceId: string) {
+  w.findAllComponents({ name: 'USelectMenu' })
+    .find((c) => c.find('[data-test="voice"]').exists())!
+    .vm.$emit('update:modelValue', voiceId)
+  await settle()
+}
 
 /** The Queue items as handed to the Queue panel (Tags are not shown in the rows). */
 const panelItems = (w: VueWrapper) =>
@@ -238,32 +249,41 @@ describe('v2 Generate: batch import (#125)', () => {
     expect(pickerClick).toHaveBeenCalledOnce()
   })
 
-  it('previews the counts and candidates, then appends only the valid ones with the current settings and Tags', async () => {
+  it('previews the counts and candidates, then appends only the valid ones with the settings and Tags of the pick', async () => {
     const w = await mountPage()
     await addText(w, 'existing')
+    await pickVoice(w, 'coral')
+    await w.find('[data-test="meta-album"]').setValue('Lessons')
 
     await pick(w, 'batch-file-input', mixedYaml())
+    // Changes made while the preview is open do not reach the import.
+    await pickVoice(w, 'nova')
+    await w.find('[data-test="meta-album"]').setValue('Changed')
+    await settle()
 
     const preview = dialog('batch-import-preview-dialog')!
     expect(preview.textContent).toContain('lessons.yaml')
     expect(dialog('batch-preview-counts')!.textContent).toMatch(/2\s*érvényes.*1\s*hibás.*0\s*üres/s)
     const rows = [...preview.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
     expect(rows.map((r) => r.dataset.valid)).toEqual(['true', 'true', 'false'])
-    expect(rows[1]!.textContent).toContain('coral · tts-1 · flac')
+    expect(rows[0]!.textContent).toContain('coral · tts-1 · flac')
+    expect(rows[1]!.textContent).toContain('nova · tts-1 · flac')
     expect(rows[2]!.querySelector('[data-test="batch-preview-issue"]')!.textContent).toContain('Nem támogatott formátum')
     expect(rowTexts(w)).toEqual(['existing'])
 
     const confirm = dialog('batch-preview-confirm')!
     expect(confirm.textContent).toContain('2 tétel a sorhoz')
-    confirm.click()
-    await settle()
+    await click(w, 'batch-preview-confirm')
 
     expect(dialog('batch-import-preview-dialog')).toBeNull()
     expect(rowTexts(w)).toEqual(['existing', 'First lesson', 'Second lesson'])
     const rowsAfter = w.findAll('[data-test="queue-row"]')
-    expect(rowsAfter[1]!.text()).toContain('nova · flac')
-    expect(rowsAfter[2]!.text()).toContain('coral · flac')
-    expect(panelItems(w).slice(1).map((i) => i.metadata.artist)).toEqual(['Base artist', 'Base artist'])
+    expect(rowsAfter[1]!.text()).toContain('coral · flac')
+    expect(rowsAfter[2]!.text()).toContain('nova · flac')
+    expect(panelItems(w).slice(1).map((i) => i.metadata)).toEqual([
+      expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
+      expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
+    ])
     expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: lessons.yaml.')
   })
 
@@ -271,8 +291,7 @@ describe('v2 Generate: batch import (#125)', () => {
     const w = await mountPage()
 
     await pick(w, 'batch-file-input', mixedYaml())
-    dialog('batch-preview-cancel')!.click()
-    await settle()
+    await click(w, 'batch-preview-cancel')
 
     expect(dialog('batch-import-preview-dialog')).toBeNull()
     expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
@@ -303,11 +322,47 @@ describe('v2 Generate: batch import (#125)', () => {
     const shown = () => [...document.body.querySelectorAll('[data-test="batch-preview-row"]')]
     expect(shown()).toHaveLength(100)
     expect(dialog('batch-preview-page')!.textContent).toContain('1 / 2')
-    dialog('batch-preview-next')!.click()
-    await settle()
+    await click(w, 'batch-preview-next')
 
     expect(shown()).toHaveLength(1)
     expect(shown()[0]!.textContent).toContain('Line 101')
     expect(dialog('batch-preview-confirm')!.textContent).toContain('101 tétel a sorhoz')
+  })
+
+  it('announces the parsing and then the preview to screen readers', async () => {
+    const w = await mountPage()
+    // Hold the file read, so the page is caught while it is still reading the file.
+    const file = mixedYaml()
+    const content = await file.text()
+    let finishRead!: () => void
+    vi.spyOn(file, 'text').mockReturnValue(new Promise((resolve) => { finishRead = () => resolve(content) }))
+    const input = w.find('[data-test="batch-file-input"]')
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
+    await input.trigger('change')
+    await flushPromises()
+
+    const status = w.find('[data-test="batch-import-status"]')
+    expect(status.attributes('role')).toBe('status')
+    expect(status.text()).toBe('lessons.yaml feldolgozása…')
+    finishRead()
+    await settle()
+    expect(w.find('[data-test="batch-import-status"]').text()).toBe('2 érvényes, 1 elutasított.')
+  })
+
+  it('the file error can be closed, and the next good pick clears it', async () => {
+    const w = await mountPage()
+    const broken = () => new File(['schema: nope\n'], 'broken.yaml')
+    const alert = () => w.find('[data-test="batch-import-error"]')
+
+    await pick(w, 'batch-file-input', broken())
+    expect(alert().exists()).toBe(true)
+    await alert().find('button').trigger('click')
+    await settle()
+    expect(alert().exists()).toBe(false)
+
+    await pick(w, 'batch-file-input', broken())
+    expect(alert().exists()).toBe(true)
+    await pick(w, 'batch-file-input', mixedYaml())
+    expect(alert().exists()).toBe(false)
   })
 })
