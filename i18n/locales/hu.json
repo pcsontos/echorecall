@@ -614,6 +614,15 @@
         },
         "retryFailed": "Újrapróbálás",
         "done": "Kész"
+      },
+      "recent": {
+        "title": "Legutóbb elkészült",
+        "openLibrary": "Megnyitás a Könyvtárban",
+        "empty": "Itt jelennek meg a legutóbb generált felvételek.",
+        "play": "{name} lejátszása",
+        "pause": "{name} szüneteltetése",
+        "today": "ma, {time}",
+        "loadError": "A legutóbbi felvételek nem tölthetők be."
       }
     }
   }

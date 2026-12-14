@@ -32,6 +32,9 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, catalog })
+const {
+  recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
+} = useRecentRecordings()
 
 // --- Running a Generate (#123) -----------------------------------------------------
 const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
@@ -58,6 +61,8 @@ async function run(target: QueueItem[]) {
   runItems.value = [...target]
   dialogOpen.value = true
   await generateAll(target, speed.value, removeItem)
+  // #124: the run's new Recordings join "Recently generated" (a stopped run included).
+  if (progress.value.succeeded.length > 0) await loadRecent()
 }
 
 /** Generate the Queue items with these ids, in Queue order (row Retry, done dialog Retry). */
@@ -72,6 +77,7 @@ function onDialogDone() {
 
 onMounted(async () => {
   hydrated.value = true
+  void loadRecent()
   try {
     await loadCatalog()
   } catch {
@@ -111,6 +117,8 @@ onMounted(async () => {
       />
 
       <V2TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
+
+      <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
     </div>
 
     <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />

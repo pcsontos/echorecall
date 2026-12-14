@@ -3,6 +3,7 @@ import type { TableColumn, TableRow } from '@nuxt/ui'
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
 import type { LibraryColumnPref } from '../../composables/useViewPreferences'
+import { formatDuration } from '../../utils/formatDuration'
 
 // 006 · US1+US4 (FR-005/FR-013/FR-014/FR-017) — the Library file table. A controlled,
 // server-driven list: the page passes `items`/`total` and the visible/ordered
@@ -106,15 +107,6 @@ function sortIndicator(columnId: string): string {
 // --- Cell helpers --------------------------------------------------------------
 function year(item: LibraryItem): string {
   return item.metadata?.recordedAt?.slice(0, 4) ?? ''
-}
-function fmtDuration(seconds?: number): string {
-  if (!seconds || seconds <= 0) return ''
-  // Round the TOTAL seconds first, then split — rounding the remainder independently
-  // can roll the seconds to 60 (e.g. 59.6 → 0:60 instead of 1:00).
-  const total = Math.round(seconds)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, '0')}`
 }
 function fmtBitrate(bitrate?: number): string {
   return bitrate ? `${bitrate} kbps` : ''
@@ -282,7 +274,7 @@ const hasSelection = computed(() => selectedIds.value.size > 0)
       <template #comment-cell="{ row }">{{ row.original.metadata?.comment }}</template>
       <template #date-cell="{ row }">{{ row.original.metadata?.recordedAt }}</template>
       <template #composer-cell="{ row }">{{ row.original.metadata?.composer }}</template>
-      <template #duration-cell="{ row }">{{ fmtDuration(row.original.audioProperties?.duration) }}</template>
+      <template #duration-cell="{ row }">{{ formatDuration(row.original.audioProperties?.duration) }}</template>
       <template #bitrate-cell="{ row }">{{ fmtBitrate(row.original.audioProperties?.bitrate) }}</template>
     </UTable>
 

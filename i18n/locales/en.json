@@ -614,6 +614,15 @@
         },
         "retryFailed": "Retry",
         "done": "Done"
+      },
+      "recent": {
+        "title": "Recently generated",
+        "openLibrary": "Open in Library",
+        "empty": "Your latest recordings will show up here.",
+        "play": "Play {name}",
+        "pause": "Pause {name}",
+        "today": "today, {time}",
+        "loadError": "Recent recordings could not be loaded."
       }
     }
   }
