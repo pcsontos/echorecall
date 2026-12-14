@@ -570,7 +570,8 @@
         "selectItem": "{position}. elem kijelölése a(z) {total} közül",
         "numberFrom": "Számozás innen",
         "generate": "{count} felvétel generálása",
-        "retry": "Újrapróbálás"
+        "retry": "Újrapróbálás",
+        "import": "Importálás"
       },
       "tags": {
         "title": "Címkék",
@@ -623,6 +624,24 @@
         "pause": "{name} szüneteltetése",
         "today": "ma, {time}",
         "loadError": "A legutóbbi felvételek nem tölthetők be."
+      },
+      "replaceQueue": {
+        "title": "Lecseréled a jelenlegi sort?",
+        "message": "A betöltött fájl a sorban lévő {count} tétel helyére kerül. Ha meg akarod tartani őket, előbb mentsd el a sort.",
+        "confirm": "Sor cseréje",
+        "cancel": "Mégse"
+      },
+      "batchImport": {
+        "title": "Köteg importálása",
+        "counts": {
+          "valid": "érvényes",
+          "rejected": "hibás",
+          "blank": "üres"
+        },
+        "skipped": "{count} hibás tétel kimarad.",
+        "confirm": "{count} tétel a sorhoz",
+        "line": "{line}. sor",
+        "column": "{column}. oszlop"
       }
     }
   }
