@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, getQuery } from 'h3'
+import { defineEventHandler, getQuery, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import V2GeneratePage from '~/pages/v2/generate.vue'
@@ -32,6 +32,7 @@ interface FakeRecording {
 let library: FakeRecording[] = []
 let listQueries: Record<string, unknown>[] = []
 let nextId = 0
+let listFails = false
 
 function recording(id: string, createdAt: string, duration?: number): FakeRecording {
   return {
@@ -48,6 +49,10 @@ registerEndpoint('/api/generations', {
   handler: defineEventHandler((event) => {
     const query = getQuery(event)
     listQueries.push(query)
+    if (listFails) {
+      setResponseStatus(event, 500)
+      return { error: { code: 'INTERNAL', message: 'boom' } }
+    }
     const pageSize = Number(query.pageSize ?? 20)
     const sorted = [...library].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     return { generations: sorted.slice(0, pageSize), total: library.length, page: 1, pageSize }
@@ -70,6 +75,7 @@ beforeEach(() => {
   library = []
   listQueries = []
   nextId = 0
+  listFails = false
   play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
   pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
 })
@@ -203,6 +209,48 @@ describe('v2 Generate: Recently generated (#124)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('says the list could not be read, rather than showing an empty Library', async () => {
+    listFails = true
+    const w = await mountPage()
+
+    expect(w.find('[data-test="recent-empty"]').exists()).toBe(false)
+    expect(w.find('[data-test="recent-error"]').text()).toBe('A legutóbbi felvételek nem tölthetők be.')
+  })
+
+  it('returns the row to "play" when playback is paused from outside (media keys)', async () => {
+    library = [recording('a', '2026-12-12T08:00:00.000Z')]
+    const w = await mountPage()
+    const button = () => w.find('[data-test="recent-play"]')
+
+    await button().trigger('click')
+    await flushPromises()
+    expect(button().attributes('aria-label')).toBe('a.mp3 szüneteltetése')
+
+    // The spied play() never starts the element, so it reads as paused, as after a media key.
+    await w.find('[data-test="recent-section"] audio').trigger('pause')
+    expect(button().attributes('aria-label')).toBe('a.mp3 lejátszása')
+  })
+
+  it('stops playback when the playing Recording drops out of the list after a run', async () => {
+    library = ['r1', 'r2', 'r3', 'r4', 'r5'].map((id, i) => recording(id, `2026-12-1${i}T08:00:00.000Z`))
+    const w = await mountPage()
+    // The oldest of the five is the last row.
+    await w.findAll('[data-test="recent-play"]')[4]!.trigger('click')
+    await flushPromises()
+    pause.mockClear()
+
+    await w.find('[data-test="add-text-input"]').setValue('first')
+    await w.find('[data-test="add-text-submit"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-test="action-generate"]').trigger('click')
+    await settle()
+
+    expect(recentNames(w)).toEqual(['new-1.mp3', 'r5.mp3', 'r4.mp3', 'r3.mp3', 'r2.mp3'])
+    expect(pause).toHaveBeenCalled()
+    const pressed = w.findAll('[data-test="recent-play"]').map((b) => b.attributes('aria-label'))
+    expect(pressed.every((label) => label!.endsWith('lejátszása'))).toBe(true)
   })
 })
 

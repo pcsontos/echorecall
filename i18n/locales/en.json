@@ -621,7 +621,8 @@
         "empty": "Your latest recordings will show up here.",
         "play": "Play {name}",
         "pause": "Pause {name}",
-        "today": "today, {time}"
+        "today": "today, {time}",
+        "loadError": "Recent recordings could not be loaded."
       }
     }
   }

@@ -621,7 +621,8 @@
         "empty": "Itt jelennek meg a legutóbb generált felvételek.",
         "play": "{name} lejátszása",
         "pause": "{name} szüneteltetése",
-        "today": "ma, {time}"
+        "today": "ma, {time}",
+        "loadError": "A legutóbbi felvételek nem tölthetők be."
       }
     }
   }

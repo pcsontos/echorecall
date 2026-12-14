@@ -32,7 +32,9 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, catalog })
-const { recordings: recentRecordings, loaded: recentLoaded, load: loadRecent } = useRecentRecordings()
+const {
+  recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
+} = useRecentRecordings()
 
 // --- Running a Generate (#123) -----------------------------------------------------
 const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
@@ -116,7 +118,7 @@ onMounted(async () => {
 
       <V2TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
 
-      <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" />
+      <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
     </div>
 
     <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />

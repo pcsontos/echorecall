@@ -5,8 +5,9 @@ import { formatDuration } from '../../utils/formatDuration'
 // v2 "Recently generated" (#124, Paper "Generálás" › Recent): the last Recordings of the
 // Library, newest first, each as a row with a round play button, the file name, its
 // length and when it was made; "Open in Library →" leads to the full Library. Until the
-// first read settles (`loaded`), neither the list nor the empty state shows.
-defineProps<{ recordings: LibraryItem[]; loaded: boolean }>()
+// first read settles (`loaded`), neither the list nor the empty state shows; a read that
+// `failed` with nothing to show says so instead of passing for an empty Library.
+const props = defineProps<{ recordings: LibraryItem[]; loaded: boolean; failed: boolean }>()
 const { t } = useI18n()
 const titleId = useId()
 
@@ -28,7 +29,8 @@ function createdLabel(iso: string): string {
 
 // Inline play: one shared, control-less <audio> for the whole section, so starting a
 // Recording stops whichever was playing (only one ever sounds). `playingId` drives the
-// play/pause icon; it clears when the Recording ends, fails to load or is paused here.
+// play/pause icon; it clears when the Recording ends, fails to load or is paused, here or
+// from outside (media keys, OS controls).
 const audio = ref<HTMLAudioElement | null>(null)
 const src = ref<string | undefined>()
 const playingId = ref<string | null>(null)
@@ -53,9 +55,27 @@ async function toggle(rec: LibraryItem) {
   }
 }
 
-function stopped() {
+function onPlaybackStopped() {
   playingId.value = null
 }
+
+// Switching Recordings pauses the element first, and that `pause` event arrives after the
+// new play() has started: only a player still paused when the event lands has stopped.
+function onPause() {
+  if (audio.value?.paused) onPlaybackStopped()
+}
+
+// A run's reload can push the playing Recording out of the list: stop it, or it would play
+// on with no row left to stop it from.
+watch(
+  () => props.recordings.map((r) => r.id),
+  (ids) => {
+    if (playingId.value !== null && !ids.includes(playingId.value)) {
+      audio.value?.pause()
+      onPlaybackStopped()
+    }
+  },
+)
 
 // Leaving the page must silence the player at once.
 onBeforeUnmount(() => audio.value?.pause())
@@ -80,8 +100,17 @@ onBeforeUnmount(() => audio.value?.pause())
       </ULink>
     </div>
 
-    <!-- The shared player: no controls of its own, the row buttons drive it. -->
-    <audio ref="audio" :src="src" preload="none" class="hidden" @ended="stopped" @error="stopped" />
+    <!-- The shared player: no controls of its own, the row buttons drive it. Native, as
+         @nuxt/ui has no audio component, and AudioPlayer always renders its own controls. -->
+    <audio
+      ref="audio"
+      :src="src"
+      preload="none"
+      class="hidden"
+      @ended="onPlaybackStopped"
+      @error="onPlaybackStopped"
+      @pause="onPause"
+    />
     <ul v-if="recordings.length > 0" class="flex flex-col">
       <li
         v-for="rec in recordings"
@@ -105,6 +134,9 @@ onBeforeUnmount(() => audio.value?.pause())
         <span data-test="recent-created" class="w-32 shrink-0 text-right text-sm leading-4 text-muted">{{ createdLabel(rec.createdAt) }}</span>
       </li>
     </ul>
+    <p v-else-if="failed" data-test="recent-error" role="alert" class="py-3 text-sm text-error">
+      {{ t('shell.generate.recent.loadError') }}
+    </p>
     <p v-else-if="loaded" data-test="recent-empty" class="py-3 text-sm text-muted">
       {{ t('shell.generate.recent.empty') }}
     </p>
