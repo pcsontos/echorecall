@@ -104,11 +104,13 @@ function discard() {
   saveError.value = null
   seedDraft()
 }
-// ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page".
+// ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page";
+// not while the Visible fields dialog covers the inspector. (The filename field stages a
+// name being typed before this runs, or stops the event when the name is empty.)
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    save()
+    if (!fieldsOpen.value) save()
   }
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))

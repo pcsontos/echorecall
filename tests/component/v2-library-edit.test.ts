@@ -43,6 +43,8 @@ function makeRecording(n: number): RecordingFixture {
 let recordings: RecordingFixture[] = []
 let patches: { id: string; body: Record<string, unknown> }[] = []
 let failPatch = false
+// When set, a PATCH waits for this promise (the test decides when the Save finishes).
+let patchGate: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
   defineEventHandler((event) => {
@@ -59,6 +61,7 @@ for (const n of [1, 2, 3]) {
     defineEventHandler(async (event) => {
       const body = (await readBody<Record<string, unknown>>(event)) ?? {}
       patches.push({ id, body })
+      if (patchGate) await patchGate
       if (failPatch) {
         setResponseStatus(event, 502)
         return { error: { code: 'TAGGING_FAILED', message: 'tagging failed' } }
@@ -84,6 +87,7 @@ beforeEach(() => {
   recordings = [makeRecording(3), makeRecording(2), makeRecording(1)]
   patches = []
   failPatch = false
+  patchGate = null
   localStorage.removeItem(FIELDS_KEY)
 })
 afterEach(() => {
@@ -201,6 +205,37 @@ describe('v2 Library: unsaved edits (#133)', () => {
     expect(dirtyText(w).exists()).toBe(false)
   })
 
+  it('locks the fields while a Save is running', async () => {
+    let release!: () => void
+    patchGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await openRow(w, 0)
+    await input(w, 'title').setValue('New title')
+    await settle()
+    await w.find('[data-test="inspector-save"]').trigger('click')
+    await settle()
+    expect(input(w, 'title').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-test="rename-filename"]').attributes('disabled')).toBeDefined()
+
+    release()
+    await settle()
+    expect(input(w, 'title').attributes('disabled')).toBeUndefined()
+  })
+
+  it('does not save with ⌘S while the Visible fields dialog is open', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    await input(w, 'title').setValue('New title')
+    await settle()
+    await w.find('[data-test="inspector-fields-gear"]').trigger('click')
+    await settle()
+    const event = new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true })
+    window.dispatchEvent(event)
+    await settle()
+    expect(event.defaultPrevented).toBe(true)
+    expect(patches).toEqual([])
+  })
+
   it('keeps the edits and says why when Save fails, without hiding the table', async () => {
     failPatch = true
     const w = await mountPage()
@@ -260,6 +295,25 @@ describe('v2 Library: renaming the file (#133)', () => {
     expect(w.find('[data-test="edit-filename"]').exists()).toBe(false)
     expect(filename(w)).toContain('lesson-3')
     expect(dirtyText(w).exists()).toBe(false)
+  })
+
+  it('⌘S while renaming saves the name being typed; an empty one blocks the Save', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    await w.find('[data-test="rename-filename"]').trigger('click')
+    await settle()
+    const field = w.find('[data-test="edit-filename"]')
+    await field.setValue('')
+    await field.trigger('keydown', { key: 's', metaKey: true })
+    await settle()
+    expect(w.find('[data-test="filename-error"]').exists()).toBe(true)
+    expect(patches).toEqual([])
+
+    await field.setValue('Third lesson')
+    await field.trigger('keydown', { key: 's', metaKey: true })
+    await settle()
+    expect(patches).toEqual([{ id: 'r03', body: { filename: 'Third lesson' } }])
+    expect(filename(w)).toContain('third-lesson')
   })
 
   it('says why when the server refuses the name, and keeps it for another try', async () => {

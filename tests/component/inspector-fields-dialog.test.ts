@@ -103,4 +103,16 @@ describe('InspectorFieldsDialog (US5)', () => {
     expect(applied.every((f) => f.visible)).toBe(true)
     wrapper.unmount()
   })
+
+  it('keeps the v2-only source text choice where it was on Apply (#133)', async () => {
+    const withSource: InspectorFieldPref[] = [...fields()]
+    withSource.splice(2, 0, { id: 'sourceText', visible: false })
+    const wrapper = await mountDialog(withSource)
+    await flushPromises()
+    el('inspector-fields-apply')!.click()
+    await flushPromises()
+    const applied = wrapper.emitted('apply')!.at(-1)![0] as InspectorFieldPref[]
+    expect(applied).toEqual(withSource)
+    wrapper.unmount()
+  })
 })

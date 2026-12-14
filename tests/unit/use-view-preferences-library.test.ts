@@ -130,6 +130,20 @@ describe('useViewPreferences – inspector fields (R-FIELDS)', () => {
     expect(fresh.inspectorFields.value[0]).toEqual({ id: 'rating', visible: false })
   })
 
+  it('puts the source text first for a choice saved before it existed (#133), keeping the rest', () => {
+    ;(g.localStorage as MemoryStorage).setItem('echorecall:viewprefs:inspectorFields', JSON.stringify([
+      { id: 'title', visible: true },
+      { id: 'text', visible: false },
+    ]))
+    const { inspectorFields } = useViewPreferences()
+    expect(inspectorFields.value.slice(0, 3)).toEqual([
+      { id: 'sourceText', visible: true },
+      { id: 'title', visible: true },
+      { id: 'text', visible: false },
+    ])
+    expect(inspectorFields.value).toHaveLength(INSPECTOR_IDS.length)
+  })
+
   it('refuses a commit that would hide every field (not-all-hidden guard)', () => {
     const { inspectorFields, setInspectorFields } = useViewPreferences()
     setInspectorFields(inspectorFields.value.map((f) => ({ ...f, visible: false })))

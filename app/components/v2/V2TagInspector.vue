@@ -68,6 +68,16 @@ function commitRename() {
   if (draft.value) draft.value.filenameBase = name
   stopRename()
 }
+// ⌘S / Ctrl+S in the field stages the name first, so the page's ⌘S (the event bubbles on to
+// it) saves it too; an empty name shows its reason and the event stops here: no Save.
+function onRenameSaveKey(event: KeyboardEvent) {
+  if (event.altKey || event.key.toLowerCase() !== 's') return
+  commitRename()
+  if (renaming.value) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
 // Leaving the field keeps a valid name and quietly drops an empty one.
 function onRenameBlur() {
   if (nameInput.value.trim()) commitRename()
@@ -219,6 +229,8 @@ function onInput(f: Field, raw: unknown) {
             :ui="{ base: 'font-mono text-xs md:text-xs' }"
             @keydown.enter.prevent="commitRename"
             @keydown.escape.prevent.stop="stopRename"
+            @keydown.meta.exact="onRenameSaveKey"
+            @keydown.ctrl.exact="onRenameSaveKey"
             @blur="onRenameBlur"
           >
             <template #trailing>
@@ -232,6 +244,7 @@ function onInput(f: Field, raw: unknown) {
         <p v-else data-test="inspector-filename" class="flex min-w-0 items-center gap-2 font-mono text-xs">
           <span class="truncate text-muted">{{ filenameBase }}</span>
           <span data-test="filename-ext" class="text-dimmed">{{ filenameParts.ext }}</span>
+          <!-- A bare dot, not a UChip: a UChip marks another element, this marks the filename. -->
           <span
             v-if="filenameEdited"
             data-test="filename-edited"
@@ -246,6 +259,7 @@ function onInput(f: Field, raw: unknown) {
             icon="i-lucide-pencil"
             class="-my-1 text-muted"
             :aria-label="t('shell.library.inspector.rename')"
+            :disabled="saving"
             @click="startRename"
           />
         </p>
@@ -284,6 +298,7 @@ function onInput(f: Field, raw: unknown) {
                 :model-value="fieldValue(f)"
                 :rows="2"
                 autoresize
+                :disabled="saving"
                 size="lg"
                 class="w-full"
                 :ui="{ base: 'text-sm md:text-sm' }"
@@ -294,6 +309,7 @@ function onInput(f: Field, raw: unknown) {
                 :data-test="testId(f.id)"
                 :model-value="fieldValue(f)"
                 :inputmode="f.kind === 'integer' ? 'numeric' : undefined"
+                :disabled="saving"
                 size="lg"
                 class="w-full"
                 :ui="{ base: f.mono ? 'font-mono text-sm md:text-sm' : 'text-sm md:text-sm' }"
