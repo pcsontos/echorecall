@@ -1,0 +1,368 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { defineComponent, h } from 'vue'
+import { UApp } from '#components'
+import V2GeneratePage from '~/pages/v2/generate.vue'
+
+// #125: queue files (Save / Load queue) and batch import on v2 Generate, tested at the page
+// seam (#113): mount /v2/generate and fake only the HTTP API. A download is observed where
+// it leaves the page (the anchor click); a picked file is handed to the hidden file input.
+
+const catalog = {
+  voices: [
+    { id: 'coral', label: 'Coral', source: 'builtin' },
+    { id: 'nova', label: 'Nova', source: 'builtin' },
+  ],
+  models: [
+    { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
+    { id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' },
+  ],
+  rates: {},
+}
+registerEndpoint('/api/tts/catalog', () => catalog)
+registerEndpoint('/api/settings/defaults', () => ({ defaultTags: { artist: 'Base artist' } }))
+registerEndpoint('/api/settings/generation-defaults', () => ({
+  generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'flac' },
+}))
+registerEndpoint('/api/generations', () => ({ generations: [], total: 0, page: 1, pageSize: 5 }))
+
+let wrapper: VueWrapper | undefined
+beforeEach(() => {
+  localStorage.clear()
+  vi.restoreAllMocks()
+})
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  localStorage.clear()
+})
+
+const Host = defineComponent({
+  setup: () => () => h(UApp, null, { default: () => h(V2GeneratePage) }),
+})
+
+async function settle() {
+  for (let i = 0; i < 6; i++) await flushPromises()
+}
+
+async function mountPage() {
+  wrapper = await mountSuspended(Host, { attachTo: document.body })
+  await settle()
+  return wrapper
+}
+
+async function addText(w: VueWrapper, text: string) {
+  await w.find('[data-test="add-text-input"]').setValue(text)
+  await w.find('[data-test="add-text-submit"]').trigger('click')
+  await flushPromises()
+}
+
+const rowTexts = (w: VueWrapper) =>
+  w.findAll('[data-test="queue-row-text"]').map((p) => p.text())
+
+/** Click a button by its data-test, found through this wrapper (dialogs teleport to <body>). */
+async function click(w: VueWrapper, dataTest: string) {
+  await w.findAllComponents({ name: 'UButton' }).find((b) => b.attributes('data-test') === dataTest)!.trigger('click')
+  await settle()
+}
+
+/** Open the Queue panel's "⋯" menu and return the menu item that holds `dataTest`. */
+async function menuItem(w: VueWrapper, dataTest: string): Promise<HTMLElement> {
+  await w.find('[data-test="queue-more"]').trigger('keydown', { key: 'Enter' })
+  await settle()
+  // The menu teleports to <body>: reach it through this wrapper's own component tree.
+  const menu = w.findComponent({ name: 'DropdownMenuContent' })
+  return menu.find(`[data-test="${dataTest}"]`).element.closest<HTMLElement>('[role="menuitem"]')!
+}
+
+/** Record the downloads the page starts (anchor clicks), without navigating. */
+function captureDownloads() {
+  const downloads: { href: string; download: string }[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push({ href: this.href, download: this.download })
+  })
+  return downloads
+}
+
+describe('v2 Generate: Save queue (#125)', () => {
+  it('downloads the current Queue as a queue file', async () => {
+    const w = await mountPage()
+    await addText(w, 'first line')
+    await addText(w, 'second line')
+    const downloads = captureDownloads()
+
+    const save = await menuItem(w, 'action-save-queue')
+    expect(save.textContent).toContain('Sor mentése')
+    save.click()
+    await settle()
+
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0]!.download).toBe('echorecall-queue.echoqueue.json')
+    const doc = JSON.parse(decodeURIComponent(downloads[0]!.href.split(',')[1]!))
+    expect(doc).toMatchObject({ schema: 'echorecall.queue', version: 1 })
+    expect(doc.items.map((i: { text: string }) => i.text)).toEqual(['first line', 'second line'])
+    expect(doc.items[0]).toMatchObject({ voiceId: 'nova', model: 'tts-1', format: 'flac' })
+  })
+})
+
+function queueFile(texts: string[]): File {
+  return new File([JSON.stringify({
+    schema: 'echorecall.queue',
+    version: 1,
+    items: texts.map((text) => ({
+      text, voiceId: 'coral', model: 'gpt-4o-mini-tts', format: 'mp3', metadata: { album: 'Saved' }, source: 'text',
+    })),
+  })], 'saved.echoqueue.json', { type: 'application/json' })
+}
+
+/** Hand `file` to the page's hidden file input, as the browser's file picker would. */
+async function pick(w: VueWrapper, input: string, file: File) {
+  const el = w.find(`[data-test="${input}"]`)
+  Object.defineProperty(el.element, 'files', { configurable: true, value: [file] })
+  await el.trigger('change')
+  await settle()
+}
+
+const dialog = (name: string) => document.body.querySelector<HTMLElement>(`[data-test="${name}"]`)
+
+describe('v2 Generate: Load queue (#125)', () => {
+  it('opens the file picker from the "⋯" menu and restores a saved Queue onto an empty one', async () => {
+    const w = await mountPage()
+    const pickerClick = vi.spyOn(w.find('[data-test="queue-file-input"]').element as HTMLInputElement, 'click')
+
+    const load = await menuItem(w, 'action-load-queue')
+    expect(load.textContent).toContain('Sor betöltése')
+    load.click()
+    await settle()
+    expect(pickerClick).toHaveBeenCalledOnce()
+
+    await pick(w, 'queue-file-input', queueFile(['saved one', 'saved two']))
+
+    expect(rowTexts(w)).toEqual(['saved one', 'saved two'])
+    expect(w.find('[data-test="queue-row"]').text()).toContain('coral')
+    expect(dialog('confirm-dialog')).toBeNull()
+  })
+
+  it('asks before replacing a non-empty Queue; cancel leaves it untouched', async () => {
+    const w = await mountPage()
+    await addText(w, 'keep me')
+
+    await pick(w, 'queue-file-input', queueFile(['loaded row']))
+
+    const confirm = dialog('confirm-dialog')
+    expect(confirm).not.toBeNull()
+    expect(confirm!.textContent).toContain('Lecseréled a jelenlegi sort?')
+    expect(confirm!.textContent).toContain('1 tétel')
+    await click(w, 'confirm-cancel')
+
+    expect(dialog('confirm-dialog')).toBeNull()
+    expect(rowTexts(w)).toEqual(['keep me'])
+  })
+
+  it('replaces the Queue once the user confirms', async () => {
+    const w = await mountPage()
+    await addText(w, 'keep me')
+    await addText(w, 'and me')
+
+    await pick(w, 'queue-file-input', queueFile(['loaded row']))
+    expect(dialog('confirm-dialog')!.textContent).toContain('2 tétel')
+    expect(dialog('confirm-ok')!.textContent).toContain('Sor cseréje')
+    await click(w, 'confirm-ok')
+
+    expect(dialog('confirm-dialog')).toBeNull()
+    expect(rowTexts(w)).toEqual(['loaded row'])
+  })
+
+  it('shows why a file is not a queue file and leaves the Queue alone', async () => {
+    const w = await mountPage()
+    await addText(w, 'keep me')
+
+    await pick(w, 'queue-file-input', new File(['{"schema":"something.else"}'], 'x.json'))
+
+    const alert = w.find('[data-test="queue-import-error"]')
+    expect(alert.attributes('role')).toBe('alert')
+    expect(alert.text()).toContain('nem EchoRecall listafájl')
+    expect(rowTexts(w)).toEqual(['keep me'])
+    expect(dialog('confirm-dialog')).toBeNull()
+  })
+})
+
+describe('v2 Generate: batch helpers in the "⋯" menu (#125)', () => {
+  it('downloads the YAML example without touching the Queue', async () => {
+    const w = await mountPage()
+    await addText(w, 'existing')
+    const downloads = captureDownloads()
+
+    const example = await menuItem(w, 'action-download-batch-example')
+    expect(example.textContent).toContain('YAML-példa letöltése')
+    example.click()
+    await settle()
+
+    expect(downloads).toEqual([
+      { href: expect.stringMatching(/\/examples\/echorecall-batch-v1\.yaml$/), download: 'echorecall-batch-v1.yaml' },
+    ])
+    expect(rowTexts(w)).toEqual(['existing'])
+  })
+
+  it('links the batch-format guide, opening in a new tab', async () => {
+    const w = await mountPage()
+
+    const guide = await menuItem(w, 'action-batch-documentation')
+    expect(guide.textContent).toContain('Kötegformátum útmutató')
+    expect(guide.tagName).toBe('A')
+    expect(guide.getAttribute('href')).toBe('https://github.com/pcsontos/echorecall/blob/master/docs/batch-import.md')
+    expect(guide.getAttribute('target')).toBe('_blank')
+  })
+})
+
+const mixedYaml = () => new File([`schema: echorecall.batch
+version: 1
+items:
+  - text: First lesson
+  - text: Second lesson
+    voiceId: nova
+  - text: Third lesson
+    format: mp4
+`], 'lessons.yaml', { type: 'application/yaml' })
+
+async function pickVoice(w: VueWrapper, voiceId: string) {
+  w.findAllComponents({ name: 'USelectMenu' })
+    .find((c) => c.find('[data-test="voice"]').exists())!
+    .vm.$emit('update:modelValue', voiceId)
+  await settle()
+}
+
+/** The Queue items as handed to the Queue panel (Tags are not shown in the rows). */
+const panelItems = (w: VueWrapper) =>
+  w.findComponent({ name: 'V2QueuePanel' }).props('items') as { text: string; metadata: Record<string, unknown> }[]
+
+describe('v2 Generate: batch import (#125)', () => {
+  it('Import opens the batch file picker', async () => {
+    const w = await mountPage()
+    const pickerClick = vi.spyOn(w.find('[data-test="batch-file-input"]').element as HTMLInputElement, 'click')
+
+    const importButton = w.find('[data-test="action-import-batch"]')
+    expect(importButton.text()).toBe('Importálás')
+    await importButton.trigger('click')
+
+    expect(pickerClick).toHaveBeenCalledOnce()
+  })
+
+  it('previews the counts and candidates, then appends only the valid ones with the settings and Tags of the pick', async () => {
+    const w = await mountPage()
+    await addText(w, 'existing')
+    await pickVoice(w, 'coral')
+    await w.find('[data-test="meta-album"]').setValue('Lessons')
+
+    await pick(w, 'batch-file-input', mixedYaml())
+    // Changes made while the preview is open do not reach the import.
+    await pickVoice(w, 'nova')
+    await w.find('[data-test="meta-album"]').setValue('Changed')
+    await settle()
+
+    const preview = dialog('batch-import-preview-dialog')!
+    expect(preview.textContent).toContain('lessons.yaml')
+    expect(dialog('batch-preview-counts')!.textContent).toMatch(/2\s*érvényes.*1\s*hibás.*0\s*üres/s)
+    const rows = [...preview.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
+    expect(rows.map((r) => r.dataset.valid)).toEqual(['true', 'true', 'false'])
+    expect(rows[0]!.textContent).toContain('coral · tts-1 · flac')
+    expect(rows[1]!.textContent).toContain('nova · tts-1 · flac')
+    expect(rows[2]!.querySelector('[data-test="batch-preview-issue"]')!.textContent).toContain('Nem támogatott formátum')
+    expect(rowTexts(w)).toEqual(['existing'])
+
+    const confirm = dialog('batch-preview-confirm')!
+    expect(confirm.textContent).toContain('2 tétel a sorhoz')
+    await click(w, 'batch-preview-confirm')
+
+    expect(dialog('batch-import-preview-dialog')).toBeNull()
+    expect(rowTexts(w)).toEqual(['existing', 'First lesson', 'Second lesson'])
+    const rowsAfter = w.findAll('[data-test="queue-row"]')
+    expect(rowsAfter[1]!.text()).toContain('coral · flac')
+    expect(rowsAfter[2]!.text()).toContain('nova · flac')
+    expect(panelItems(w).slice(1).map((i) => i.metadata)).toEqual([
+      expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
+      expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
+    ])
+    expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: lessons.yaml.')
+  })
+
+  it('cancelling the preview adds nothing', async () => {
+    const w = await mountPage()
+
+    await pick(w, 'batch-file-input', mixedYaml())
+    await click(w, 'batch-preview-cancel')
+
+    expect(dialog('batch-import-preview-dialog')).toBeNull()
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
+  })
+
+  it('shows why a batch file cannot be parsed, with the line and column, and adds nothing', async () => {
+    const w = await mountPage()
+
+    await pick(w, 'batch-file-input', new File([
+      'schema: echorecall.batch\nversion: 1\nitems:\n  - text: one\n    text: two\n',
+    ], 'broken.yaml'))
+
+    const alert = w.find('[data-test="batch-import-error"]')
+    expect(alert.attributes('role')).toBe('alert')
+    expect(alert.text()).toContain('ismétlődő kulcsot')
+    expect(alert.text()).toMatch(/5\. sor/)
+    expect(alert.text()).toMatch(/\d+\. oszlop/)
+    expect(dialog('batch-import-preview-dialog')).toBeNull()
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
+  })
+
+  it('pages through a long batch, 100 candidates a page', async () => {
+    const w = await mountPage()
+    const lines = Array.from({ length: 101 }, (_, i) => `Line ${i + 1}`).join('\n')
+
+    await pick(w, 'batch-file-input', new File([lines], 'long.txt', { type: 'text/plain' }))
+
+    const shown = () => [...document.body.querySelectorAll('[data-test="batch-preview-row"]')]
+    expect(shown()).toHaveLength(100)
+    expect(dialog('batch-preview-page')!.textContent).toContain('1 / 2')
+    await click(w, 'batch-preview-next')
+
+    expect(shown()).toHaveLength(1)
+    expect(shown()[0]!.textContent).toContain('Line 101')
+    expect(dialog('batch-preview-confirm')!.textContent).toContain('101 tétel a sorhoz')
+  })
+
+  it('announces the parsing and then the preview to screen readers', async () => {
+    const w = await mountPage()
+    // Hold the file read, so the page is caught while it is still reading the file.
+    const file = mixedYaml()
+    const content = await file.text()
+    let finishRead!: () => void
+    vi.spyOn(file, 'text').mockReturnValue(new Promise((resolve) => { finishRead = () => resolve(content) }))
+    const input = w.find('[data-test="batch-file-input"]')
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
+    await input.trigger('change')
+    await flushPromises()
+
+    const status = w.find('[data-test="batch-import-status"]')
+    expect(status.attributes('role')).toBe('status')
+    expect(status.text()).toBe('lessons.yaml feldolgozása…')
+    finishRead()
+    await settle()
+    expect(w.find('[data-test="batch-import-status"]').text()).toBe('2 érvényes, 1 elutasított.')
+  })
+
+  it('the file error can be closed, and the next good pick clears it', async () => {
+    const w = await mountPage()
+    const broken = () => new File(['schema: nope\n'], 'broken.yaml')
+    const alert = () => w.find('[data-test="batch-import-error"]')
+
+    await pick(w, 'batch-file-input', broken())
+    expect(alert().exists()).toBe(true)
+    await alert().find('button').trigger('click')
+    await settle()
+    expect(alert().exists()).toBe(false)
+
+    await pick(w, 'batch-file-input', broken())
+    expect(alert().exists()).toBe(true)
+    await pick(w, 'batch-file-input', mixedYaml())
+    expect(alert().exists()).toBe(false)
+  })
+})

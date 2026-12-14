@@ -570,7 +570,8 @@
         "selectItem": "Select item {position} of {total}",
         "numberFrom": "Number from",
         "generate": "Generate {count} recording | Generate {count} recordings",
-        "retry": "Retry"
+        "retry": "Retry",
+        "import": "Import"
       },
       "tags": {
         "title": "Tags",
@@ -623,6 +624,24 @@
         "pause": "Pause {name}",
         "today": "today, {time}",
         "loadError": "Recent recordings could not be loaded."
+      },
+      "replaceQueue": {
+        "title": "Replace the current queue?",
+        "message": "The loaded file takes the place of the {count} item in the queue. To keep it, save the queue first. | The loaded file takes the place of the {count} items in the queue. To keep them, save the queue first.",
+        "confirm": "Replace queue",
+        "cancel": "Cancel"
+      },
+      "batchImport": {
+        "title": "Import batch",
+        "counts": {
+          "valid": "valid",
+          "rejected": "rejected",
+          "blank": "blank"
+        },
+        "skipped": "{count} rejected item is skipped. | {count} rejected items are skipped.",
+        "confirm": "Add {count} item to queue | Add {count} items to queue",
+        "line": "line {line}",
+        "column": "column {column}"
       }
     }
   }

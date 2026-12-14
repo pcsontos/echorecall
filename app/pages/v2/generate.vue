@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Format, Metadata, Model } from '#core/client'
+import type { BatchBaseInput, BatchDocumentError, Format, Metadata, Model } from '#core/client'
 import type { QueueItem } from '../../composables/useQueue'
+import type { FileError, QueueFileDocument } from '../../composables/useQueueFile'
 import { defaultMetadataFields } from '../../composables/useViewPreferences'
 
 // v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
@@ -9,7 +10,9 @@ import { defaultMetadataFields } from '../../composables/useViewPreferences'
 // sits below the Composer: it starts from the Defaults, and only its visible fields
 // (Visible fields dialog, persisted per device) reach new Queue items. #123 runs the
 // generate target (selected items, else the Queue) behind the generation dialog, with the
-// page inert meanwhile; a failed item stays queued with an inline Retry.
+// page inert meanwhile; a failed item stays queued with an inline Retry. #125 adds queue
+// files (Save / Load queue, asking before a load replaces a non-empty Queue) and batch
+// import (Import → preview → append the valid candidates).
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
@@ -18,7 +21,7 @@ const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
   addItem, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
-  applyMetadataToPending, stampDerivedMetadata,
+  applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
@@ -73,6 +76,115 @@ function runByIds(ids: string[]) {
 function onDialogDone() {
   dialogOpen.value = false
   reset()
+}
+
+// --- Queue files and batch import (#125) -------------------------------------------
+const { exportQueue, importQueue } = useQueueFile()
+const {
+  state: batchState, preview: batchPreview, error: batchError, selectBatchFile, cancelBatchImport,
+  confirmedInputs, finishBatchImport, downloadBatchExample,
+} = useBatchImport()
+const toast = useToast()
+// The last queue or batch file that could not be used, shown in the Queue panel until
+// dismissed or replaced by the next pick.
+const fileError = ref<FileError | null>(null)
+const queueFileInput = ref<HTMLInputElement | null>(null)
+const batchFileInput = ref<HTMLInputElement | null>(null)
+// A loaded queue file waiting for the Replace queue answer (the Queue was not empty).
+const pendingDoc = ref<QueueFileDocument | null>(null)
+
+/** Take the file the picker returned and reset the input, so the same file can be picked again. */
+function takePickedFile(event: Event): File | undefined {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  return file
+}
+
+function onSaveQueue() {
+  if (items.value.length === 0) return
+  exportQueue(serialize())
+  toast.add({
+    title: t('generateNext.actionBar.queueSaved', { count: items.value.length }),
+    color: 'success',
+    icon: 'i-lucide-check',
+  })
+}
+
+/** Validate a picked queue file; replace the Queue at once if empty, else ask first. */
+async function onQueueFileChosen(event: Event) {
+  const file = takePickedFile(event)
+  if (!file) return
+  const result = await importQueue(file)
+  if (!result.ok) {
+    fileError.value = { source: 'queue', message: t(`generate.queueFile.error.${result.reason}`) }
+    return
+  }
+  fileError.value = null
+  if (items.value.length > 0) pendingDoc.value = result.doc
+  else loadDocument(result.doc)
+}
+function onConfirmReplace() {
+  if (pendingDoc.value) loadDocument(pendingDoc.value)
+  pendingDoc.value = null
+}
+
+/** A batch file that cannot be used: the reason, then where in the file, if known. */
+function batchErrorMessage(error: BatchDocumentError): string {
+  const location = [
+    error.path,
+    error.line === undefined ? undefined : t('shell.generate.batchImport.line', { line: error.line }),
+    error.column === undefined ? undefined : t('shell.generate.batchImport.column', { column: error.column }),
+  ].filter(Boolean).join(' · ')
+  const message = t(`generateNext.batchImport.error.${error.code}`)
+  return location ? `${message} (${location})` : message
+}
+// Screen readers hear the parsing and the preview, which can take a moment for a big file.
+const batchStatus = computed(() => {
+  const state = batchState.value
+  if (state.status === 'reading' || state.status === 'parsing') {
+    return t('generateNext.batchImport.parsing', { filename: state.filename })
+  }
+  if (state.status === 'preview') {
+    return t('generateNext.batchImport.ready', {
+      valid: state.preview.counts.valid, rejected: state.preview.counts.rejected,
+    })
+  }
+  return ''
+})
+watch(batchError, (error) => {
+  if (error) fileError.value = { source: 'batch', message: batchErrorMessage(error) }
+})
+
+/** Freeze the current voice settings and Tags, then parse the picked batch into a preview. */
+async function onBatchFileChosen(event: Event) {
+  const file = takePickedFile(event)
+  if (!file) return
+  fileError.value = null
+  const base: BatchBaseInput = {
+    voiceId: voiceId.value,
+    model: model.value,
+    format: format.value,
+    metadata: projectMetadata(metadata.value),
+  }
+  await selectBatchFile(file, base)
+}
+function onConfirmBatchImport() {
+  if (!batchPreview.value?.canConfirm) return
+  const { filename, format: batchFormat, counts } = batchPreview.value
+  const appended = appendImported(confirmedInputs(), filename, {
+    metadataMode: batchFormat === 'text' ? 'text' : 'structured',
+  })
+  finishBatchImport(appended.length)
+  toast.add({
+    title: t('generateNext.batchImport.success', { added: appended.length, rejected: counts.rejected, filename }),
+    color: 'success',
+    icon: 'i-lucide-check',
+  })
+}
+function onCancelBatchImport() {
+  cancelBatchImport()
+  nextTick(() => document.querySelector<HTMLElement>('[data-test="action-import-batch"]')?.focus())
 }
 
 onMounted(async () => {
@@ -139,6 +251,7 @@ onMounted(async () => {
       :cost="queueCost"
       :target-cost="targetCost"
       :selected-ids="checkedIds"
+      :file-error="fileError"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"
@@ -147,6 +260,47 @@ onMounted(async () => {
       @toggle-all="toggleAll(items)"
       @delete-selected="removeMany([...checkedIds])"
       @clear="clear"
+      @save-queue="onSaveQueue"
+      @load-queue="queueFileInput?.click()"
+      @download-batch-example="downloadBatchExample"
+      @import-batch="batchFileInput?.click()"
+      @dismiss-file-error="fileError = null"
+    />
+
+    <!-- Hidden file pickers (display:none keeps them out of the tab order; the Queue panel's
+         menu items and Import button are the accessible triggers). -->
+    <input
+      ref="queueFileInput"
+      data-test="queue-file-input"
+      type="file"
+      accept=".json,application/json"
+      class="hidden"
+      @change="onQueueFileChosen"
+    >
+    <input
+      ref="batchFileInput"
+      data-test="batch-file-input"
+      type="file"
+      accept=".txt,.yaml,.yml,.json,text/plain,application/yaml,text/yaml,application/json"
+      class="hidden"
+      @change="onBatchFileChosen"
+    >
+
+    <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
+
+    <V2BatchImportPreviewDialog
+      v-if="batchPreview"
+      :open="true"
+      :preview="batchPreview"
+      @confirm="onConfirmBatchImport"
+      @cancel="onCancelBatchImport"
+    />
+
+    <V2ReplaceQueueDialog
+      :open="pendingDoc !== null"
+      :count="items.length"
+      @confirm="onConfirmReplace"
+      @cancel="pendingDoc = null"
     />
   </div>
 </template>

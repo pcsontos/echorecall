@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
+import type { FileError } from '../../composables/useQueueFile'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // v2 Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
@@ -16,6 +17,8 @@ const props = defineProps<{
   cost: QueueCost
   targetCost: TargetCost
   selectedIds: Set<string>
+  /** A queue file or batch file that could not be read (#125); `source` keeps the data-test. */
+  fileError?: FileError | null
 }>()
 const emit = defineEmits<{
   remove: [clientId: string]
@@ -24,6 +27,11 @@ const emit = defineEmits<{
   'toggle-all': []
   'delete-selected': []
   clear: []
+  'save-queue': []
+  'load-queue': []
+  'download-batch-example': []
+  'import-batch': []
+  'dismiss-file-error': []
   generate: []
   retry: [clientId: string]
 }>()
@@ -80,9 +88,35 @@ function costLabel(clientId: string): string {
   return estimate === 'unavailable' ? t('generateNext.cost.unavailable') : formatUsdEstimate(estimate.amountUsd)
 }
 
-// "⋯" menu (Paper "Generálás — Desktop · Sor menü nyitva"). #122 brings only the
-// destructive Clear queue; save/load and the batch helpers join it in #125.
+const BATCH_GUIDE_URL = 'https://github.com/pcsontos/echorecall/blob/master/docs/batch-import.md'
+
+// "⋯" menu (Paper "Generálás — Desktop · Sor menü nyitva"): queue files, the batch
+// helpers (#125), then the destructive Clear queue (#122).
 const moreItems = computed(() => [
+  [{
+    label: t('generateNext.actionBar.saveQueue'),
+    icon: 'i-lucide-save',
+    slot: 'save' as const,
+    disabled: props.items.length === 0,
+    onSelect: () => emit('save-queue'),
+  }, {
+    label: t('generateNext.actionBar.loadQueue'),
+    icon: 'i-lucide-folder-open',
+    slot: 'load' as const,
+    onSelect: () => emit('load-queue'),
+  }],
+  [{
+    label: t('generateNext.actionBar.downloadBatchExample'),
+    icon: 'i-lucide-file-down',
+    slot: 'example' as const,
+    onSelect: () => emit('download-batch-example'),
+  }, {
+    label: t('generateNext.actionBar.batchDocumentation'),
+    icon: 'i-lucide-book-open',
+    slot: 'guide' as const,
+    to: BATCH_GUIDE_URL,
+    target: '_blank',
+  }],
   [{
     label: t('generateNext.queue.clear'),
     icon: 'i-lucide-eraser',
@@ -123,6 +157,17 @@ async function move(index: number, delta: -1 | 1) {
         :label="String(items.length)"
         class="rounded-full px-2 font-mono font-semibold text-highlighted"
       />
+      <UButton
+        data-test="action-import-batch"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-download"
+        class="ms-auto h-8"
+        @click="emit('import-batch')"
+      >
+        {{ t('shell.generate.queue.import') }}
+      </UButton>
       <UDropdownMenu :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
         <UButton
           data-test="queue-more"
@@ -130,8 +175,20 @@ async function move(index: number, delta: -1 | 1) {
           variant="outline"
           icon="i-lucide-ellipsis"
           :aria-label="t('shell.generate.queue.more')"
-          class="ms-auto size-8 justify-center"
+          class="size-8 justify-center"
         />
+        <template #save-label="{ item }">
+          <span data-test="action-save-queue">{{ item.label }}</span>
+        </template>
+        <template #load-label="{ item }">
+          <span data-test="action-load-queue">{{ item.label }}</span>
+        </template>
+        <template #example-label="{ item }">
+          <span data-test="action-download-batch-example">{{ item.label }}</span>
+        </template>
+        <template #guide-label="{ item }">
+          <span data-test="action-batch-documentation">{{ item.label }}</span>
+        </template>
         <template #clear-label="{ item }">
           <span data-test="queue-clear">{{ item.label }}</span>
         </template>
@@ -140,6 +197,20 @@ async function move(index: number, delta: -1 | 1) {
         </template>
       </UDropdownMenu>
     </header>
+
+    <div v-if="fileError" class="shrink-0 px-3 pb-2">
+      <UAlert
+        :data-test="fileError.source === 'queue' ? 'queue-import-error' : 'batch-import-error'"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :description="fileError.message"
+        close
+        :ui="{ description: '[overflow-wrap:anywhere]' }"
+        @update:open="emit('dismiss-file-error')"
+      />
+    </div>
 
     <div v-if="selectedCount > 0" data-test="queue-selection-bar" class="flex shrink-0 px-3 pb-1">
       <div class="flex h-10 grow items-center gap-3.5 rounded-[10px] bg-elevated pr-1.5 pl-3">
@@ -206,7 +277,7 @@ async function move(index: number, delta: -1 | 1) {
           {{ positionLabel(index) }}
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p class="text-sm break-words text-highlighted">{{ item.text }}</p>
+          <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
                  whole message in the tooltip. -->

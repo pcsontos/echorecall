@@ -27,6 +27,13 @@ export interface QueueFileDocument {
   items: QueueFileItem[]
 }
 
+/** A picked queue file or batch file that could not be used, as the v2 Queue panel shows it
+ * (`source` picks the alert's data-test). */
+export interface FileError {
+  source: 'queue' | 'batch'
+  message: string
+}
+
 /** Outcome of {@link useQueueFile.importQueue}: the parsed doc, or a typed reason. */
 export type ImportResult =
   | { ok: true; doc: QueueFileDocument }
