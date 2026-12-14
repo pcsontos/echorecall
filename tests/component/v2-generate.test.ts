@@ -17,6 +17,8 @@ const catalog = {
   models: [
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' },
+    // A Gateway model with no reported rate: its price is "unavailable".
+    { id: 'kokoro', label: 'kokoro', source: 'gateway', provider: 'gateway' },
   ],
   rates: {},
 }
@@ -241,5 +243,149 @@ describe('v2 Generate: Status dot in English (#120)', () => {
     const w = await mountPage()
     await addText(w, 'hello')
     expect(w.find('[data-test="queue-row-status"]').attributes('aria-label')).toBe('Queued')
+  })
+})
+
+describe('v2 Generate: Queue selection and Clear queue (#122)', () => {
+  const rowTexts = (w: VueWrapper) =>
+    w.findAll('[data-test="queue-row"]').map((r) => r.text().match(/(first|second|third)/)![0])
+
+  it('shows the selection bar only while at least one Queue item is selected', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+    // Each checkbox is named by its Queue item's position, so screen readers can tell them apart.
+    expect(w.findAll('[data-test="queue-row-checkbox"]').map((c) => c.attributes('aria-label')))
+      .toEqual(['1. elem kijelölése a(z) 2 közül', '2. elem kijelölése a(z) 2 közül'])
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
+    await flushPromises()
+    const bar = w.find('[data-test="queue-selection-bar"]')
+    expect(bar.exists()).toBe(true)
+    expect(bar.text()).toContain('1 kijelölve / 2')
+    expect(w.find('[data-test="queue-delete-selected"]').text()).toBe('Kijelöltek törlése (1)')
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+  })
+
+  it('"Select all" toggles every Queue item and is indeterminate for a partial selection', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await addText(w, 'third')
+    const checked = () => w.findAll('[data-test="queue-row-checkbox"]').map((c) => c.attributes('aria-checked'))
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[0]!.trigger('click')
+    await flushPromises()
+    const selectAll = () => w.find('[data-test="queue-select-all"]')
+    expect(selectAll().attributes('aria-checked')).toBe('mixed')
+
+    await selectAll().trigger('click')
+    await flushPromises()
+    expect(checked()).toEqual(['true', 'true', 'true'])
+    expect(selectAll().attributes('aria-checked')).toBe('true')
+    expect(w.find('[data-test="queue-selection-bar"]').text()).toContain('3 kijelölve / 3')
+
+    await selectAll().trigger('click')
+    await flushPromises()
+    expect(checked()).toEqual(['false', 'false', 'false'])
+    expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+  })
+
+  it('"Delete selected" removes exactly the selected Queue items', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await addText(w, 'third')
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[0]!.trigger('click')
+    await w.findAll('[data-test="queue-row-checkbox"]')[2]!.trigger('click')
+    await flushPromises()
+    await w.find('[data-test="queue-delete-selected"]').trigger('click')
+    await flushPromises()
+
+    expect(rowTexts(w)).toEqual(['second'])
+    expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+    expect(w.find('[data-test="queue-row-checkbox"]').attributes('aria-checked')).toBe('false')
+  })
+
+  it('"Clear queue" in the "⋯" menu empties the Queue', async () => {
+    const w = await mountPage({ attachTo: document.body })
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await w.findAll('[data-test="queue-row-checkbox"]')[0]!.trigger('click')
+    await flushPromises()
+
+    const more = w.find('[data-test="queue-more"]')
+    expect(more.attributes('aria-label')).toBe('További műveletek')
+    await more.trigger('keydown', { key: 'Enter' })
+    for (let i = 0; i < 3; i++) await flushPromises()
+    // The menu teleports to <body>: reach it through this wrapper's own component tree, so a
+    // menu left over from an earlier test can never be the one found.
+    const menu = w.findComponent({ name: 'DropdownMenuContent' })
+    const clearItem = menu.find('[data-test="queue-clear"]').element.closest<HTMLElement>('[role="menuitem"]')!
+    expect(clearItem.textContent).toContain('Sor törlése')
+    expect(clearItem.textContent).toContain('2 elem')
+    clearItem.click()
+    for (let i = 0; i < 3; i++) await flushPromises()
+
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
+    expect(w.find('[data-test="queue-empty"]').exists()).toBe(true)
+    expect(w.find('[data-test="queue-selection-bar"]').exists()).toBe(false)
+  })
+
+  const costLabel = (w: VueWrapper) => w.find('[data-test="queue-cost-label"]').text()
+  const totalCost = (w: VueWrapper) => w.find('[data-test="queue-total-cost"]').text()
+  const unavailableNote = (w: VueWrapper) => w.find('[data-test="queue-unavailable-note"]')
+
+  it('the estimated cost sums the selected Queue items, otherwise the whole Queue', async () => {
+    const w = await mountPage()
+    // tts-1 (configured default) is priced at $15 per 1M characters.
+    await addText(w, 'x'.repeat(1000))
+    await addText(w, 'y'.repeat(2000))
+    await addText(w, 'z'.repeat(500))
+
+    expect(costLabel(w)).toBe('Becsült költség')
+    expect(totalCost(w)).toBe('$0.0525')
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(costLabel(w)).toBe('Becsült költség · 1 kijelölt')
+    expect(totalCost(w)).toBe('$0.03')
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[2]!.trigger('click')
+    await flushPromises()
+    expect(costLabel(w)).toBe('Becsült költség · 2 kijelölt')
+    expect(totalCost(w)).toBe('$0.0375')
+    // Per-item costs do not follow the selection.
+    expect(w.findAll('[data-test="queue-row-cost"]').map((c) => c.text())).toEqual(['$0.015', '$0.03', '$0.0075'])
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
+    await w.findAll('[data-test="queue-row-checkbox"]')[2]!.trigger('click')
+    await flushPromises()
+    expect(costLabel(w)).toBe('Becsült költség')
+    expect(totalCost(w)).toBe('$0.0525')
+  })
+
+  it('counts only the selected Queue items\' "unavailable" prices', async () => {
+    const w = await mountPage()
+    // kokoro is a Gateway model with no reported rate: its price is unavailable.
+    w.findAllComponents({ name: 'USelectMenu' })
+      .find((c) => c.find('[data-test="model"]').exists())!
+      .vm.$emit('update:modelValue', 'kokoro')
+    await flushPromises()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await addText(w, 'third')
+
+    expect(unavailableNote(w).text()).toBe('+3 nem elérhető')
+    expect(totalCost(w)).toBe('$0.00')
+
+    await w.findAll('[data-test="queue-row-checkbox"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(unavailableNote(w).text()).toBe('+1 nem elérhető')
   })
 })

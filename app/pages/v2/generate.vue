@@ -12,7 +12,10 @@ const { t } = useI18n()
 
 const { catalog, loadCatalog } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
-const { items, voiceId, model, format, metadata, queueCost, addItem, removeItem, reorder, setDefaults } = useQueue({
+const {
+  items, voiceId, model, format, metadata, queueCost, targetCost, checkedIds,
+  addItem, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+} = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
 })
@@ -71,6 +74,17 @@ onMounted(async () => {
 
     <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />
 
-    <V2QueuePanel :items="items" :cost="queueCost" @remove="removeItem" @reorder="reorder" />
+    <V2QueuePanel
+      :items="items"
+      :cost="queueCost"
+      :target-cost="targetCost"
+      :selected-ids="checkedIds"
+      @remove="removeItem"
+      @reorder="reorder"
+      @toggle="toggleChecked"
+      @toggle-all="toggleAll(items)"
+      @delete-selected="removeMany([...checkedIds])"
+      @clear="clear"
+    />
   </div>
 </template>

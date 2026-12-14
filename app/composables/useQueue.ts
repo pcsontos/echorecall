@@ -59,6 +59,18 @@ export interface QueueCost {
   unavailableCount: number
 }
 
+/**
+ * The cost estimate of what a Generate run would process (#122, v2 Queue panel): the
+ * checked items if any, otherwise the whole queue. Same rules as `QueueCost` (unavailable
+ * items are counted, never summed as $0). `selectedCount` is 0 when nothing is checked.
+ * The old page keeps the whole-queue `queueCost` until cutover.
+ */
+export interface TargetCost {
+  totalUsd: number
+  unavailableCount: number
+  selectedCount: number
+}
+
 /** Fields a single queue row can be edited with (US3); each key is optional. */
 export type ItemPatch = Partial<Pick<ListItem, 'text' | 'voiceId' | 'model' | 'format' | 'instructions' | 'metadata'>>
 
@@ -470,15 +482,17 @@ export function useQueue(options?: UseQueueOptions) {
   // separately and excluded from the total, never treated as $0.
   const queueCost = computed<QueueCost>(() => {
     const perItem = new Map<string, CostEstimate>()
-    let totalUsd = 0
-    let unavailableCount = 0
     for (const item of items.value) {
-      const estimate = estimateItemCost(item.model, item.text, options?.gatewayRates?.())
-      perItem.set(item.clientId, estimate)
-      if (estimate === 'unavailable') unavailableCount++
-      else totalUsd += estimate.amountUsd
+      perItem.set(item.clientId, estimateItemCost(item.model, item.text, options?.gatewayRates?.()))
     }
-    return { perItem, totalUsd, unavailableCount }
+    return { perItem, ...sumEstimates(perItem.values()) }
+  })
+
+  // Cost of the generate target (checked-else-all), priced from the per-item estimates.
+  const targetCost = computed<TargetCost>(() => {
+    const { perItem } = queueCost.value
+    const selectedCount = checkedIds.value.size > 0 ? generateTarget.value.length : 0
+    return { ...sumEstimates(generateTarget.value.map((i) => perItem.get(i.clientId))), selectedCount }
   })
 
   // Active-selection navigation for the toolbar prev/next (FR-005), over the
@@ -551,6 +565,7 @@ export function useQueue(options?: UseQueueOptions) {
     visibleItems,
     generateTarget,
     queueCost,
+    targetCost,
     activeIndex,
     hasPrev,
     hasNext,
@@ -574,6 +589,20 @@ export function useQueue(options?: UseQueueOptions) {
     setDefaults,
     clear,
   }
+}
+
+/**
+ * Sum cost estimates the way every queue total does: only estimable amounts are added, and an
+ * `unavailable` estimate is counted, never treated as $0 (FR-018/FR-019).
+ */
+function sumEstimates(estimates: Iterable<CostEstimate | undefined>): { totalUsd: number; unavailableCount: number } {
+  let totalUsd = 0
+  let unavailableCount = 0
+  for (const estimate of estimates) {
+    if (estimate === 'unavailable') unavailableCount++
+    else if (estimate) totalUsd += estimate.amountUsd
+  }
+  return { totalUsd, unavailableCount }
 }
 
 /**

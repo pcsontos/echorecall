@@ -559,7 +559,14 @@
         "moved": "Moved to position {position} of {total}.",
         "status": {
           "queued": "Queued"
-        }
+        },
+        "more": "More actions",
+        "itemCount": "{count} item | {count} items",
+        "cost": {
+          "label": "Estimated cost",
+          "selected": "· {count} selected"
+        },
+        "selectItem": "Select item {position} of {total}"
       },
       "tags": {
         "title": "Tags",
