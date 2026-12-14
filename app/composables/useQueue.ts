@@ -59,6 +59,18 @@ export interface QueueCost {
   unavailableCount: number
 }
 
+/**
+ * The cost estimate of what a Generate run would process (#122, v2 Queue panel): the
+ * checked items if any, otherwise the whole queue. Same rules as `QueueCost` (unavailable
+ * items are counted, never summed as $0). `selectedCount` is 0 when nothing is checked.
+ * The old page keeps the whole-queue `queueCost` until cutover.
+ */
+export interface TargetCost {
+  totalUsd: number
+  unavailableCount: number
+  selectedCount: number
+}
+
 /** Fields a single queue row can be edited with (US3); each key is optional. */
 export type ItemPatch = Partial<Pick<ListItem, 'text' | 'voiceId' | 'model' | 'format' | 'instructions' | 'metadata'>>
 
@@ -481,6 +493,19 @@ export function useQueue(options?: UseQueueOptions) {
     return { perItem, totalUsd, unavailableCount }
   })
 
+  // Cost of the generate target (checked-else-all), priced from the per-item estimates.
+  const targetCost = computed<TargetCost>(() => {
+    let totalUsd = 0
+    let unavailableCount = 0
+    for (const item of generateTarget.value) {
+      const estimate = queueCost.value.perItem.get(item.clientId)
+      if (estimate === 'unavailable') unavailableCount++
+      else if (estimate) totalUsd += estimate.amountUsd
+    }
+    const selectedCount = checkedIds.value.size > 0 ? generateTarget.value.length : 0
+    return { totalUsd, unavailableCount, selectedCount }
+  })
+
   // Active-selection navigation for the toolbar prev/next (FR-005), over the
   // visible rows; disabled at the boundaries.
   const activeIndex = computed(() => visibleItems.value.findIndex((i) => i.clientId === activeId.value))
@@ -551,6 +576,7 @@ export function useQueue(options?: UseQueueOptions) {
     visibleItems,
     generateTarget,
     queueCost,
+    targetCost,
     activeIndex,
     hasPrev,
     hasNext,

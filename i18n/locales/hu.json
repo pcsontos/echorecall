@@ -559,6 +559,12 @@
         "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
         "status": {
           "queued": "Sorban áll"
+        },
+        "more": "További műveletek",
+        "itemCount": "{count} elem",
+        "cost": {
+          "label": "Becsült költség",
+          "selected": "· {count} kijelölt"
         }
       },
       "tags": {

@@ -1,16 +1,41 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
-import type { QueueCost, QueueItem } from '../../composables/useQueue'
+import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // v2 Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
 // numbered Queue items with their voice · format · cost line, a Status dot and ✕
 // remove, and an empty state. Items reorder by drag and drop on the number (the
-// handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. The panel holds no
-// queue state: it emits `remove` and the new `reorder` order for the page's useQueue.
-const props = defineProps<{ items: QueueItem[]; cost: QueueCost }>()
-const emit = defineEmits<{ remove: [clientId: string]; reorder: [orderedClientIds: string[]] }>()
+// handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. #122 adds a
+// selection checkbox per item and the Selection bar (shown only while ≥1 item is
+// selected). The panel holds no queue state: the selection is the page's useQueue
+// `checkedIds`, and the panel only emits intents. The footer shows the estimated cost of
+// the generate target (`targetCost`: the selected items if any, otherwise the Queue).
+const props = defineProps<{
+  items: QueueItem[]
+  cost: QueueCost
+  targetCost: TargetCost
+  selectedIds: Set<string>
+}>()
+const emit = defineEmits<{
+  remove: [clientId: string]
+  reorder: [orderedClientIds: string[]]
+  toggle: [clientId: string]
+  'toggle-all': []
+  'delete-selected': []
+  clear: []
+}>()
 const { t } = useI18n()
+
+// Count only selections still present in the Queue (useQueue drops removed ids, but the
+// label must never go stale).
+const selectedCount = computed(() =>
+  props.items.reduce((n, i) => n + (props.selectedIds.has(i.clientId) ? 1 : 0), 0),
+)
+// Tri-state "select all": checked when every item is, indeterminate for a partial selection.
+const allState = computed<boolean | 'indeterminate'>(() =>
+  selectedCount.value === props.items.length ? true : 'indeterminate',
+)
 
 // Sortable reorders this mirror (same row objects as props.items); re-mirrored when
 // the page changes the id order.
@@ -40,6 +65,19 @@ function costLabel(clientId: string): string {
   if (!estimate) return ''
   return estimate === 'unavailable' ? t('generateNext.cost.unavailable') : formatUsdEstimate(estimate.amountUsd)
 }
+
+// "⋯" menu (Paper "Generálás — Desktop · Sor menü nyitva"). #122 brings only the
+// destructive Clear queue; save/load and the batch helpers join it in #125.
+const moreItems = computed(() => [
+  [{
+    label: t('generateNext.queue.clear'),
+    icon: 'i-lucide-eraser',
+    color: 'error' as const,
+    slot: 'clear' as const,
+    disabled: props.items.length === 0,
+    onSelect: () => emit('clear'),
+  }],
+])
 
 // --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
 const announcement = ref('')
@@ -71,7 +109,50 @@ async function move(index: number, delta: -1 | 1) {
         :label="String(items.length)"
         class="rounded-full px-2 font-mono font-semibold text-highlighted"
       />
+      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
+        <UButton
+          data-test="queue-more"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-ellipsis"
+          :aria-label="t('shell.generate.queue.more')"
+          class="ms-auto size-8 justify-center"
+        />
+        <template #clear-label="{ item }">
+          <span data-test="queue-clear">{{ item.label }}</span>
+        </template>
+        <template #clear-trailing>
+          <span class="font-mono text-xs text-muted">{{ t('shell.generate.queue.itemCount', items.length) }}</span>
+        </template>
+      </UDropdownMenu>
     </header>
+
+    <div v-if="selectedCount > 0" data-test="queue-selection-bar" class="flex shrink-0 px-3 pb-1">
+      <div class="flex h-10 grow items-center gap-3.5 rounded-[10px] bg-elevated pr-1.5 pl-3">
+        <UCheckbox
+          data-test="queue-select-all"
+          :model-value="allState"
+          :aria-label="t('generateNext.queue.selectAll')"
+          class="shrink-0"
+          @update:model-value="emit('toggle-all')"
+        />
+        <p class="text-sm font-semibold text-highlighted">
+          {{ t('generateNext.queue.selectedCount', { count: selectedCount }) }}
+          <span class="font-normal text-muted">/ {{ items.length }}</span>
+        </p>
+        <UButton
+          data-test="queue-delete-selected"
+          color="error"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-trash-2"
+          class="ms-auto"
+          @click="emit('delete-selected')"
+        >
+          {{ t('generateNext.queue.deleteSelected', { count: selectedCount }) }}
+        </UButton>
+      </div>
+    </div>
 
     <p v-if="items.length === 0" data-test="queue-empty" class="px-6 py-4 text-sm text-muted">
       {{ t('generateNext.queue.empty') }}
@@ -83,6 +164,13 @@ async function move(index: number, delta: -1 | 1) {
         data-test="queue-row"
         class="flex gap-3.5 rounded-[10px] px-3 py-3.5 hover:bg-muted/60"
       >
+        <UCheckbox
+          data-test="queue-row-checkbox"
+          :model-value="selectedIds.has(item.clientId)"
+          :aria-label="t('generateNext.queue.selectRow')"
+          class="shrink-0 pt-0.5"
+          @update:model-value="emit('toggle', item.clientId)"
+        />
         <UButton
           data-test="queue-row-handle"
           color="neutral"
@@ -126,6 +214,19 @@ async function move(index: number, delta: -1 | 1) {
         />
       </li>
     </ol>
+    <footer class="mt-auto flex shrink-0 flex-col gap-1 border-t border-default px-6 pt-5 pb-6">
+      <p data-test="queue-cost-label" class="text-sm text-muted">
+        {{ t('shell.generate.queue.cost.label') }} <span v-if="targetCost.selectedCount > 0" class="font-medium text-highlighted">{{ t('shell.generate.queue.cost.selected', { count: targetCost.selectedCount }) }}</span>
+      </p>
+      <p class="flex items-baseline gap-2">
+        <span data-test="queue-total-cost" class="font-mono text-[22px] leading-7 font-semibold tracking-[-0.02em] text-highlighted">
+          {{ formatUsdEstimate(targetCost.totalUsd) }}
+        </span>
+        <span v-if="targetCost.unavailableCount > 0" data-test="queue-unavailable-note" class="text-xs text-muted">
+          {{ t('generateNext.cost.unavailableNote', { count: targetCost.unavailableCount }) }}
+        </span>
+      </p>
+    </footer>
     <p data-test="queue-announcement" role="status" aria-live="polite" class="sr-only">{{ announcement }}</p>
   </aside>
 </template>
