@@ -75,6 +75,11 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     return entries.value[id]!.draft
   }
 
+  /** The saved values a recording's draft started from (null when it has no draft). */
+  function baseFor(id: string): TagDraft | null {
+    return entries.value[id]?.base ?? null
+  }
+
   function isDirty(id: string): boolean {
     const entry = entries.value[id]
     return entry ? entryIsDirty(entry) : false
@@ -113,5 +118,5 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     forget(id)
   }
 
-  return { draftFor, isDirty, dirtyCount, commit, discard }
+  return { draftFor, baseFor, isDirty, dirtyCount, commit, discard }
 }

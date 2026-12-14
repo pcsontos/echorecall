@@ -87,8 +87,13 @@ export interface LibraryColumnPref {
   visible: boolean
 }
 
-/** Toggleable inspector fields (Name is always-on and not in this set). */
+/**
+ * Toggleable inspector fields (Name is always-on and not in this set). `sourceText` is the
+ * read-only spoken text block; only the v2 inspector lets it be switched off (#133), the old
+ * inspector always shows it. `text` is the editable Notes tag.
+ */
 export type InspectorFieldId =
+  | 'sourceText'
   | 'text'
   | 'title'
   | 'artist'
@@ -149,6 +154,7 @@ const LIBRARY_COLUMN_IDS: LibraryColumnId[] = [
   'bitrate',
 ]
 const INSPECTOR_FIELD_IDS: InspectorFieldId[] = [
+  'sourceText',
   'text',
   'title',
   'artist',
@@ -180,6 +186,11 @@ const METADATA_FIELD_IDS: MetadataFieldId[] = [
 /** Every configurable Generate field, visible, in the canonical order (the "Reset" state). */
 export function defaultMetadataFields(): MetadataFieldPref[] {
   return sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+}
+
+/** Every inspector field, visible, in the canonical order (the "Restore defaults" state). */
+export function defaultInspectorFields(): InspectorFieldPref[] {
+  return sanitizeOrdered(undefined, INSPECTOR_FIELD_IDS)
 }
 
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'

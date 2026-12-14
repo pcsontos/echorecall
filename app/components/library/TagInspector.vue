@@ -54,7 +54,9 @@ interface FieldDef {
 
 // The 14 toggleable fields → their label + editable control + Metadata backing
 // (data-model §1). Name is always-on and handled separately (it renames the file).
-const FIELD_DEFS: Record<InspectorFieldId, FieldDef> = {
+// `sourceText` (#133) is switchable only in the v2 inspector; here the source text is always shown.
+type TagFieldId = Exclude<InspectorFieldId, 'sourceText'>
+const FIELD_DEFS: Record<TagFieldId, FieldDef> = {
   text: { labelKey: 'notes', kind: 'textarea', metaKey: 'notes' },
   title: { labelKey: 'title', kind: 'text', metaKey: 'title' },
   artist: { labelKey: 'artist', kind: 'text', metaKey: 'artist' },
@@ -73,7 +75,9 @@ const FIELD_DEFS: Record<InspectorFieldId, FieldDef> = {
 
 /** The visible toggleable fields in preference order (Name is rendered separately). */
 const visibleFields = computed(() =>
-  props.fields.filter((f) => f.visible && FIELD_DEFS[f.id]).map((f) => ({ id: f.id, ...FIELD_DEFS[f.id] })),
+  props.fields
+    .filter((f): f is InspectorFieldPref & { id: TagFieldId } => f.visible && f.id !== 'sourceText')
+    .map((f) => ({ id: f.id, ...FIELD_DEFS[f.id] })),
 )
 
 /** data-test suffix per field (lowercased: encodedBy→encodedby, albumArtist→albumartist). */

@@ -233,7 +233,17 @@ onMounted(async () => {
       <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
     </div>
 
-    <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />
+    <V2VisibleFieldsDialog
+      v-model:open="fieldsOpen"
+      :fields="metadataFields"
+      :defaults="defaultMetadataFields"
+      :label="(id) => t(`generate.metadata.${id}`)"
+      :title="t('shell.generate.fields.title')"
+      :description="t('shell.generate.fields.description')"
+      field-test-prefix="mfield"
+      dialog-test-prefix="metadata-fields"
+      @apply="setMetadataFields"
+    />
 
     <!-- Teleports to <body>, so the page's inert never reaches it. -->
     <V2GenerationDialog

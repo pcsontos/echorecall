@@ -1,23 +1,31 @@
 <script setup lang="ts">
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
+import type { TagDraft } from '../../composables/useTagDrafts'
+import { defaultInspectorFields, type InspectorFieldId } from '../../composables/useViewPreferences'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
 // Search and filter chips, selection, editing, bulk edit and the player bar follow in
-// #133–#138. Dropped from the old /library on purpose (not in Paper): the resizable
+// #134–#138; #133 made the inspector editable. Dropped from the old /library on purpose (not in Paper): the resizable
 // split, the hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
-const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext } = useLibrary()
+const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update } = useLibrary()
+const { inspectorFields, setInspectorFields } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
 
 // Until the first read settles, neither the count, the table nor its empty state shows.
 const loaded = ref(false)
+// The field choice lives in localStorage, which the server cannot read: until the page is
+// mounted, render the default field set, or hydration keeps the server's fields and order.
+const hydrated = ref(false)
+const fields = computed(() => (hydrated.value ? inspectorFields.value : defaultInspectorFields()))
 onMounted(async () => {
+  hydrated.value = true
   await load()
   loaded.value = true
 })
@@ -46,6 +54,73 @@ const activeItem = computed<LibraryItem | null>(
 )
 const canPrev = computed(() => hasPrev(activeId.value))
 const canNext = computed(() => hasNext(activeId.value))
+
+// --- Editing the Tags (#133) ----------------------------------------------------------
+// Staged edits per Recording (as on the old page): switching Recordings keeps them, Save
+// commits the active one through useLibrary.update, Discard drops it.
+const drafts = useTagDrafts({ update })
+// The staged view the inspector edits. Seeded in a watcher, not a computed, so seeding never
+// writes reactive state mid-render; draftFor returns the same object for a Recording that
+// already has edits.
+const activeDraft = ref<TagDraft | null>(null)
+function seedDraft() {
+  const item = activeItem.value
+  activeDraft.value = item ? drafts.draftFor(item.id, item) : null
+}
+watch(activeItem, seedDraft, { immediate: true })
+const activeBase = computed(() => (activeDraft.value && activeItem.value ? drafts.baseFor(activeItem.value.id) : null))
+const activeDirty = computed(() => (activeItem.value ? drafts.isDirty(activeItem.value.id) : false))
+
+const saving = ref(false)
+const saveError = ref<string | null>(null)
+watch(activeId, () => {
+  saveError.value = null
+})
+async function save() {
+  const id = activeItem.value?.id
+  if (!id || !activeDirty.value || saving.value) return
+  saving.value = true
+  saveError.value = null
+  try {
+    const { ok } = await drafts.commit(id)
+    if (ok) {
+      // A saved edit can change the sort order: read the page again (as the old page does).
+      await load()
+    } else {
+      // useLibrary reports the failed PATCH through its shared `error`, which this page
+      // shows as "the Library cannot be read" in place of the table. A failed Save is the
+      // inspector's to show; the table stays.
+      saveError.value = error.value
+      error.value = null
+    }
+  } finally {
+    saving.value = false
+  }
+}
+function discard() {
+  const id = activeItem.value?.id
+  if (!id) return
+  drafts.discard(id)
+  saveError.value = null
+  seedDraft()
+}
+// ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page".
+function onKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
+    event.preventDefault()
+    save()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+// The Visible fields dialog (the inspector's gear): which fields the inspector shows, in
+// what order. The source text block and the Notes tag have their own labels.
+const fieldsOpen = ref(false)
+function fieldLabel(id: InspectorFieldId): string {
+  if (id === 'sourceText') return t('shell.library.inspector.sourceText')
+  return t(`library.inspector.fields.${id === 'text' ? 'notes' : id}`)
+}
 
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
@@ -100,11 +175,32 @@ async function step(go: typeof gotoNext) {
     </div>
 
     <V2TagInspector
+      v-model:draft="activeDraft"
       :item="activeItem"
       :has-prev="canPrev"
       :has-next="canNext"
+      :fields="fields"
+      :base="activeBase"
+      :dirty="activeDirty"
+      :dirty-count="drafts.dirtyCount.value"
+      :saving="saving"
+      :save-error="saveError"
       @prev="step(gotoPrev)"
       @next="step(gotoNext)"
+      @save="save"
+      @discard="discard"
+      @open-fields-dialog="fieldsOpen = true"
+    />
+    <V2VisibleFieldsDialog
+      v-model:open="fieldsOpen"
+      :fields="inspectorFields"
+      :defaults="defaultInspectorFields"
+      :label="fieldLabel"
+      :title="t('shell.library.fields.title')"
+      :description="t('shell.library.fields.description')"
+      field-test-prefix="field"
+      dialog-test-prefix="inspector-fields"
+      @apply="setInspectorFields"
     />
   </div>
 </template>
