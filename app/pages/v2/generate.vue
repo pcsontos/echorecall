@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import type { Format, Metadata, Model } from '#core/client'
+import type { QueueItem } from '../../composables/useQueue'
 import { defaultMetadataFields } from '../../composables/useViewPreferences'
 
 // v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
 // and the Queue panel on the right, wired to a page-owned useQueue. Tags, selection,
 // running the Queue and Recently generated follow in #122–#125. The Tags section (#121)
 // sits below the Composer: it starts from the Defaults, and only its visible fields
-// (Visible fields dialog, persisted per device) reach new Queue items.
+// (Visible fields dialog, persisted per device) reach new Queue items. #123 runs the
+// generate target (selected items, else the Queue) behind the generation dialog, with the
+// page inert meanwhile; a failed item stays queued with an inline Retry.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
 const { catalog, loadCatalog } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
-  items, voiceId, model, format, metadata, queueCost, targetCost, checkedIds,
+  items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
   addItem, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+  applyMetadataToPending, stampDerivedMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
@@ -28,6 +32,37 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, catalog })
+
+// --- Running a Generate (#123) -----------------------------------------------------
+const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
+// "Number from": the first track number of the run (session-only, as on the old page).
+const startTrack = ref(1)
+// The generation dialog shows the run's items and stays open on the summary until the
+// user dismisses it.
+const dialogOpen = ref(false)
+const runItems = ref<QueueItem[]>([])
+
+/** Generate the given Queue items: each success leaves the Queue, failures stay. */
+async function run(target: QueueItem[]) {
+  if (target.length === 0 || generating.value) return
+  // Stamp the Tags onto un-edited items, then derive Title + Track (as the old page does).
+  applyMetadataToPending(target)
+  stampDerivedMetadata(target, startTrack.value)
+  reset()
+  runItems.value = [...target]
+  dialogOpen.value = true
+  await generateAll(target, speed.value, removeItem)
+}
+
+/** Done dialog "Retry": run the last run's failed items again (they are still queued). */
+function retryFailed() {
+  const failed = new Set(progress.value.failed.map((f) => f.clientId))
+  return run(items.value.filter((i) => failed.has(i.clientId)))
+}
+function onDialogDone() {
+  dialogOpen.value = false
+  reset()
+}
 
 onMounted(async () => {
   hydrated.value = true
@@ -47,7 +82,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div data-test="v2-generate" class="flex min-h-0 flex-1">
+  <div data-test="v2-generate" class="flex min-h-0 flex-1" :inert="generating">
     <div class="flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto px-10 pt-9 pb-8">
       <header class="flex flex-col gap-1.5">
         <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.generate') }}</p>
@@ -74,11 +109,24 @@ onMounted(async () => {
 
     <V2VisibleFieldsDialog v-model:open="fieldsOpen" :fields="metadataFields" @apply="setMetadataFields" />
 
+    <!-- Teleports to <body>, so the page's inert never reaches it. -->
+    <V2GenerationDialog
+      :open="dialogOpen"
+      :progress="progress"
+      :items="runItems"
+      @confirm-cancel="requestCancel"
+      @retry-failed="retryFailed"
+      @done="onDialogDone"
+    />
+
     <V2QueuePanel
+      v-model:start-track="startTrack"
       :items="items"
       :cost="queueCost"
       :target-cost="targetCost"
       :selected-ids="checkedIds"
+      @generate="run(generateTarget)"
+      @retry="(id: string) => run(items.filter((i) => i.clientId === id))"
       @remove="removeItem"
       @reorder="reorder"
       @toggle="toggleChecked"

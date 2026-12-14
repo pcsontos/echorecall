@@ -558,7 +558,8 @@
         "handle": "Item {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
         "moved": "Moved to position {position} of {total}.",
         "status": {
-          "queued": "Queued"
+          "queued": "Queued",
+          "failed": "Failed"
         },
         "more": "More actions",
         "itemCount": "{count} item | {count} items",
@@ -566,7 +567,10 @@
           "label": "Estimated cost",
           "selected": "· {count} selected"
         },
-        "selectItem": "Select item {position} of {total}"
+        "selectItem": "Select item {position} of {total}",
+        "numberFrom": "Number from",
+        "generate": "Generate {count} recording | Generate {count} recordings",
+        "retry": "Retry"
       },
       "tags": {
         "title": "Tags",
@@ -583,6 +587,29 @@
         "handle": "{field}, position {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
         "moved": "{field} moved to position {position} of {total}.",
         "close": "Close"
+      },
+      "run": {
+        "title": {
+          "running": "Generating",
+          "completed": "Generation complete",
+          "cancelled": "Generation stopped"
+        },
+        "item": {
+          "waiting": "waiting",
+          "generating": "generating…",
+          "done": "done",
+          "skipped": "skipped"
+        },
+        "stop": "Stop generation",
+        "confirm": {
+          "question": "Stop generating?",
+          "detail": "The current file still finishes; the remaining ones will not be generated.",
+          "decline": "Continue",
+          "accept": "Stop"
+        },
+        "summary": "{succeeded} succeeded · {failed} failed · {skipped} skipped",
+        "retryFailed": "Retry",
+        "done": "Done"
       }
     }
   }
