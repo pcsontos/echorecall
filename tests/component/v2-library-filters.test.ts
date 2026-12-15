@@ -44,11 +44,14 @@ function recording(n: number, extra: { format?: string; metadata?: Record<string
 // The fake Library filters and pages like the real API (newest first).
 let recordings: RecordingFixture[] = []
 let listQueries: Record<string, unknown>[] = []
+// While set, a read searching for "slow" waits for this promise (an answer that comes late).
+let slowRead: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
-  defineEventHandler((event) => {
+  defineEventHandler(async (event) => {
     const q = getQuery(event)
     listQueries.push(q)
+    if (q.q === 'slow' && slowRead) await slowRead
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
     let list = [...recordings]
@@ -79,6 +82,7 @@ beforeEach(() => {
     recording(1, { metadata: { title: 'Banana song' } }),
   ]
   listQueries = []
+  slowRead = null
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -124,6 +128,30 @@ describe('v2 Library search (#134)', () => {
     expect(lastQuery().q).toBe('banana')
   })
 
+  it('searches for the text without the spaces around it', async () => {
+    const w = await mountPage()
+    await w.find('[data-test="library-search"]').setValue('  banana  ')
+    await waitFor(() => rowTitles(w).length === 1)
+    expect(lastQuery().q).toBe('banana')
+  })
+
+  it('shows the answer to the latest search, even when an earlier one answers later', async () => {
+    let answerSlow!: () => void
+    slowRead = new Promise((r) => (answerSlow = r))
+    const w = await mountPage()
+    await w.find('[data-test="library-search"]').setValue('slow')
+    await waitFor(() => lastQuery().q === 'slow')
+
+    await w.find('[data-test="library-search"]').setValue('banana')
+    await waitFor(() => rowTitles(w).length === 1)
+    expect(rowTitles(w)).toEqual(['Banana song'])
+
+    answerSlow()
+    await settle()
+    expect(rowTitles(w)).toEqual(['Banana song'])
+    expect(w.find('[data-test="library-count"]').text()).toBe('1')
+  })
+
   it('reads from page 1 when the search changes', async () => {
     recordings = Array.from({ length: 25 }, (_, i) => recording(i + 1))
     const w = await mountPage()
@@ -158,6 +186,35 @@ describe('v2 Library search (#134)', () => {
     await nextTick()
     expect(document.activeElement).toBe(title)
     expect(typed).toBe(true)
+  })
+
+  it('leaves "/" alone while a chip menu, the Date calendar or the Columns dialog is open', async () => {
+    const w = await mountPage()
+    const search = w.find<HTMLInputElement>('[data-test="library-search"]').element
+
+    await w.find('[data-test="filter-recorded-date"]').trigger('click')
+    await settle()
+    const calendar = w.findAllComponents({ name: 'UCalendar' }).at(-1)!.element as HTMLElement
+    calendar.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(document.activeElement).not.toBe(search)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+
+    await w.find('[data-test="filter-genre"]').trigger('keydown', { key: 'Enter' })
+    await settle()
+    const menu = openMenu(w).element as HTMLElement
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(document.activeElement).not.toBe(search)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+
+    await w.find('[data-test="open-columns-dialog"]').trigger('click')
+    await settle()
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(document.activeElement).not.toBe(search)
   })
 })
 
@@ -252,6 +309,13 @@ describe('v2 Library filter chips (#134)', () => {
     await w.find('[data-test="filter-recorded-date"]').trigger('click')
     await settle()
     const calendar = w.findAllComponents({ name: 'UCalendar' }).at(-1)!
+    // Picking the first day alone does not filter yet: the range is not finished.
+    const reads = listQueries.length
+    calendar.vm.$emit('update:modelValue', { start: new CalendarDate(2026, 11, 1), end: undefined })
+    await settle()
+    expect(listQueries.length).toBe(reads)
+    expect(w.find('[data-test="filter-recorded-date"]').text()).toBe('Dátum')
+
     calendar.vm.$emit('update:modelValue', { start: new CalendarDate(2026, 11, 1), end: new CalendarDate(2026, 11, 15) })
     await settle()
 
@@ -270,7 +334,7 @@ describe('v2 Library filter chips (#134)', () => {
     const w = await mountPage()
     await w.find('[data-test="library-search"]').setValue('no such thing')
     await waitFor(() => rowTitles(w).length === 0)
-    expect(w.find('[data-test="library-empty"]').text()).toContain('Nincs a keresésnek megfelelő felvétel')
+    expect(w.find('[data-test="library-empty"]').text()).toContain('Nincs a szűrésnek megfelelő felvétel')
     expect(w.find('[data-test="filter-format"]').exists()).toBe(true)
   })
 })

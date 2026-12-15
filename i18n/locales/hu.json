@@ -675,7 +675,7 @@
         "clear": "{filter} szűrő törlése",
         "noOptions": "Nincs választható érték"
       },
-      "noMatch": "Nincs a keresésnek megfelelő felvétel.",
+      "noMatch": "Nincs a szűrésnek megfelelő felvétel.",
       "columns": {
         "title": "Táblázat oszlopai",
         "description": "Mely oszlopok látszanak, és milyen sorrendben.",

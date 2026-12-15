@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { h } from 'vue'
 import type { TableColumn, TableRow } from '@nuxt/ui'
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
@@ -27,9 +26,11 @@ const activeId = defineModel<string | null>('activeId', { default: null })
 
 const { t } = useI18n()
 
-// Every column but Title: its width and what its cell shows. (Title, the stretched row
-// button and the sort control, has its own slots below.)
-const PLAIN: Record<Exclude<LibraryColumnId, 'title'>, { width: string; end?: boolean; mono?: boolean; value: (i: LibraryItem) => string }> = {
+// Every column but Title: its width and what its cell shows. These are rendered from the
+// column definitions rather than #<id>-cell slots, as the set and order are the user's
+// choice (a slot per column would list all ten). Title, the stretched row button and the
+// sort control, keeps its own slots below.
+const COLUMN_CELLS: Record<Exclude<LibraryColumnId, 'title'>, { width: string; end?: boolean; mono?: boolean; value: (i: LibraryItem) => string }> = {
   artist: { width: 'w-[150px]', value: (i) => i.metadata?.artist ?? '' },
   album: { width: 'w-[164px]', value: (i) => i.metadata?.album ?? '' },
   year: { width: 'w-[72px]', mono: true, value: (i) => i.metadata?.recordedAt?.slice(0, 4) ?? '' },
@@ -47,13 +48,13 @@ const columns = computed<TableColumn<LibraryItem>[]>(() =>
     .filter((c) => c.visible || c.id === 'title')
     .map((c): TableColumn<LibraryItem> => {
       if (c.id === 'title') return { id: 'title' }
-      const def = PLAIN[c.id]
-      const cls = `${def.width}${def.end ? ' text-right' : ''}`
+      const cell = COLUMN_CELLS[c.id]
+      const widthClass = `${cell.width}${cell.end ? ' text-right' : ''}`
       return {
         id: c.id,
         header: () => t(`library.columns.${c.id}`),
-        cell: ({ row }) => h('span', { class: ['block truncate', def.mono && 'font-mono text-xs'] }, def.value(row.original)),
-        meta: { class: { th: cls, td: cls } },
+        cell: ({ row }) => h('span', { class: ['block truncate', cell.mono && 'font-mono text-xs'] }, cell.value(row.original)),
+        meta: { class: { th: widthClass, td: widthClass } },
       }
     }),
 )

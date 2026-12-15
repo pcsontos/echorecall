@@ -54,7 +54,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch(search, (value) => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
-    const q = value.trim() === '' ? undefined : value
+    const q = value.trim() || undefined
     if (q === query.value.q) return
     onQuery({ ...query.value, q, page: 1 })
   }, SEARCH_DELAY_MS)
@@ -156,13 +156,16 @@ function onKeydown(event: KeyboardEvent) {
     if (!fieldsOpen.value) save()
     return
   }
-  // "/" jumps to the search field (#134), unless it is being typed into a field or a dialog
-  // is open.
+  // "/" jumps to the search field (#134), unless it is being typed into a field, or a
+  // dialog, a chip menu or the Date calendar is open.
   if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event.target)) {
-    if (fieldsOpen.value || columnsOpen.value) return
+    if (fieldsOpen.value || columnsOpen.value || inOverlay(event.target)) return
     event.preventDefault()
     searchInput.value?.inputRef?.focus()
   }
+}
+function inOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="dialog"], [role="menu"]')
 }
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -251,9 +254,9 @@ async function step(go: typeof gotoNext) {
           </UButton>
         </template>
       </UAlert>
-      <p v-if="!error && !loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
+      <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
       <V2LibraryTable
-        v-else-if="!error"
+        v-else
         v-model:active-id="activeId"
         :query="query"
         :items="items"

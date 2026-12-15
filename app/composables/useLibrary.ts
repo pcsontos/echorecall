@@ -61,7 +61,12 @@ export function useLibrary() {
   // pageSize matches the server's so the first load needs no write-back.
   const query = ref<LibraryQuery>({ sort: 'createdAt', order: 'desc', page: 1, pageSize: 20 })
 
+  // Reads can overlap (a search typed on, a filter changed): only the latest one's answer is
+  // kept, so an earlier read that answers late never replaces it.
+  let latestRead = 0
+
   async function load() {
+    const read = ++latestRead
     loading.value = true
     error.value = null
     try {
@@ -71,6 +76,7 @@ export function useLibrary() {
         page: number
         pageSize: number
       }>('/api/generations', { query: toParams(query.value) })
+      if (read !== latestRead) return
       items.value = res.generations
       total.value = res.total
       // If we asked for a page past the end (e.g. after deleting the last item
@@ -83,9 +89,9 @@ export function useLibrary() {
         query.value = { ...query.value, page: lastPage }
       }
     } catch {
-      error.value = t('library.loadError')
+      if (read === latestRead) error.value = t('library.loadError')
     } finally {
-      loading.value = false
+      if (read === latestRead) loading.value = false
     }
   }
 

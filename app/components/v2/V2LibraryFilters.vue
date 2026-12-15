@@ -20,7 +20,7 @@ function patch(part: Partial<LibraryQuery>) {
 type ValueKey = 'format' | 'genre' | 'language'
 interface ValueChip {
   key: ValueKey
-  test: string
+  dataTest: string
   name: string
   /** The value's label while the filter is set, else null. */
   active: string | null
@@ -42,21 +42,21 @@ const formatLabel = (id?: string) => FORMATS.find((f) => f.id === id)?.ext.toUpp
 const chips = computed<ValueChip[]>(() => [
   {
     key: 'format',
-    test: 'filter-format',
+    dataTest: 'filter-format',
     name: t('library.filters.format'),
     active: query.value.format ? formatLabel(query.value.format) : null,
     items: menuItems('format', FORMATS.map((f) => ({ value: f.id, label: f.ext.toUpperCase() }))),
   },
   {
     key: 'genre',
-    test: 'filter-genre',
+    dataTest: 'filter-genre',
     name: t('library.filters.genre'),
     active: query.value.genre ?? null,
     items: menuItems('genre', props.genres.map((g) => ({ value: g, label: g }))),
   },
   {
     key: 'language',
-    test: 'filter-language',
+    dataTest: 'filter-language',
     name: t('library.filters.language'),
     active: query.value.language ?? null,
     items: menuItems('language', props.languages.map((l) => ({ value: l, label: l }))),
@@ -65,7 +65,8 @@ const chips = computed<ValueChip[]>(() => [
 
 // --- Date: the recording date tag, as a range --------------------------------------
 // Date-only `YYYY-MM-DD` bounds, both inclusive, either one alone an open-ended range; no
-// trip through a UTC Date, so no day shift in any timezone (as on the old page).
+// trip through a UTC Date, so no day shift in any timezone (as on the old page). The tag
+// filter only takes a finished range.
 type DateRange = { start: CalendarDate | undefined; end: CalendarDate | undefined }
 function toDateOnly(d: CalendarDate): string {
   return `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`
@@ -81,11 +82,15 @@ const dateRange = computed<DateRange | undefined>({
     const end = toCalendar(query.value.recordedTo)
     return start || end ? { start, end } : undefined
   },
-  set: (value) =>
+  set: (value) => {
+    // The calendar reports the first day on its own before the second is picked: filter
+    // only once the range is finished (or cleared).
+    if (value?.start && !value.end) return
     patch({
       recordedFrom: value?.start ? toDateOnly(value.start) : undefined,
       recordedTo: value?.end ? toDateOnly(value.end) : undefined,
-    }),
+    })
+  },
 })
 const dateName = computed(() => t('shell.library.filters.date'))
 const dateActive = computed(() => {
@@ -111,7 +116,7 @@ const chipButton = 'h-8 rounded-full ps-3 pe-2.5 text-[13px] font-medium'
     >
       <UDropdownMenu :items="chip.items" :content="{ align: 'start' }" :ui="{ content: 'max-h-72 min-w-40' }">
         <UButton
-          :data-test="chip.test"
+          :data-test="chip.dataTest"
           color="neutral"
           :variant="chip.active ? 'solid' : 'outline'"
           :trailing-icon="chip.active ? undefined : 'i-lucide-chevron-down'"
@@ -123,7 +128,7 @@ const chipButton = 'h-8 rounded-full ps-3 pe-2.5 text-[13px] font-medium'
       </UDropdownMenu>
       <UButton
         v-if="chip.active"
-        :data-test="`${chip.test}-clear`"
+        :data-test="`${chip.dataTest}-clear`"
         color="neutral"
         variant="solid"
         size="xs"
