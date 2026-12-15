@@ -5,6 +5,7 @@ import { defineEventHandler, getQuery, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import V2LibraryPage from '~/pages/v2/library.vue'
+import V2Layout from '~/layouts/v2.vue'
 
 // #135: selecting Recordings in the v2 Library and deleting them, one or many, tested at the
 // page seam (#113): mount /v2/library and fake only the HTTP API.
@@ -339,5 +340,32 @@ describe('v2 Library: deleting, edge cases (#135)', () => {
   it('names the Recording on each row checkbox', async () => {
     const w = await mountPage()
     expect(w.find('[data-test="row-select-r02"]').attributes('aria-label')).toBe('Lesson 2 kijelölése')
+  })
+})
+
+describe('v2 Library: the sidebar count after deleting (#135)', () => {
+  // The page inside the v2 shell, as the app renders it.
+  const Shell = defineComponent({
+    setup: () => () => h(UApp, null, { default: () => h(V2Layout, null, { default: () => h(V2LibraryPage) }) }),
+  })
+  const navCount = (w: VueWrapper) => w.find('[data-test="v2-nav-library-count"]').text()
+
+  it('updates the sidebar Library count after a bulk delete and an inspector delete', async () => {
+    wrapper = await mountSuspended(Shell, { attachTo: document.body })
+    await settle()
+    const w = wrapper
+    expect(navCount(w)).toBe('3')
+
+    await check(w, 'r03')
+    await w.find('[data-test="bulk-delete"]').trigger('click')
+    await settle()
+    await clickDialog(w, 'confirm-ok')
+    expect(navCount(w)).toBe('2')
+
+    await openRow(w, 0)
+    await w.find('[data-test="delete-item"]').trigger('click')
+    await settle()
+    await clickDialog(w, 'confirm-ok')
+    expect(navCount(w)).toBe('1')
   })
 })

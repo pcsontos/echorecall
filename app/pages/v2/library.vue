@@ -254,6 +254,8 @@ async function confirmDelete() {
 
 function afterDelete(deleted: string[]) {
   if (deleted.length === 0) return
+  // The sidebar's Library count follows.
+  refreshLibraryTotal()
   const gone = new Set(deleted)
   selectedIds.value = new Set([...selectedIds.value].filter((id) => !gone.has(id)))
   for (const id of deleted) drafts.discard(id)
