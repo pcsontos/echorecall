@@ -9,16 +9,19 @@ import {
   type LibraryColumnId,
 } from '../../composables/useViewPreferences'
 import { recordingTitle } from '../../utils/recordingTitle'
+import type { BulkChange } from '../../components/v2/V2BulkTagDialog.vue'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
 // Search and filter chips, selection, editing, bulk edit and the player bar follow in
-// #134–#138; #133 made the inspector editable, #135 added selecting and deleting. Dropped from the old /library on purpose (not in Paper): the resizable
+// #134–#138; #133 made the inspector editable, #135 added selecting and deleting, #136
+// bulk tagging. Dropped from the old /library on purpose (not in Paper): the resizable
 // split, the hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
-const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany } = useLibrary()
+const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany, bulkRetagFields } =
+  useLibrary()
 const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
@@ -155,7 +158,7 @@ function discard() {
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value && !deleteOpen.value) save()
+    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
@@ -265,6 +268,48 @@ function afterDelete(deleted: string[]) {
   if (items.value.length === 0 && total.value > 0) load()
 }
 
+// --- Bulk tagging (#136) --------------------------------------------------------------
+// "Tömeges címkézés" in the selection bar changes several Tags across the selection. The
+// Recordings it writes are fixed when the dialog opens. The preview shows the first selected
+// one, read by its id when it is not on the loaded page. Apply writes one update per
+// Recording, then reads the page again, so the table shows what was saved; the dialog stays
+// open with the succeeded / failed summary.
+const bulkOpen = ref(false)
+const bulkIds = ref<string[]>([])
+const bulkPreview = ref<LibraryItem | null>(null)
+const bulkPreviewLoading = ref(false)
+const bulkResult = ref<{ succeeded: number; failed: string[] } | null>(null)
+const bulkApplying = ref(false)
+async function openBulkTag() {
+  bulkIds.value = [...selectedIds.value]
+  bulkResult.value = null
+  bulkOpen.value = true
+  const first = bulkIds.value[0]
+  bulkPreview.value = items.value.find((i) => i.id === first) ?? null
+  if (bulkPreview.value || !first) return
+  bulkPreviewLoading.value = true
+  try {
+    bulkPreview.value = await $fetch<LibraryItem>(`/api/generations/${first}`)
+  } catch {
+    bulkPreview.value = null
+  } finally {
+    bulkPreviewLoading.value = false
+  }
+}
+async function applyBulkTag(changes: BulkChange[]) {
+  if (bulkApplying.value) return
+  bulkApplying.value = true
+  try {
+    const result = await bulkRetagFields(bulkIds.value, changes)
+    // A failed update is the dialog's to report; useLibrary's shared `error` (shown in place
+    // of the table) is cleared by the reload, which keeps a failed read of its own.
+    await load()
+    bulkResult.value = result
+  } finally {
+    bulkApplying.value = false
+  }
+}
+
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
   heldItem.value = activeItem.value
@@ -355,7 +400,21 @@ async function step(go: typeof gotoNext) {
         :columns="columns"
         @update:query="onQuery"
         @bulk-delete="askBulkDelete"
-      />
+      >
+        <template #selection-actions>
+          <UButton
+            data-test="open-bulk-tag-edit"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            icon="i-lucide-tag"
+            class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
+            @click="openBulkTag"
+          >
+            {{ t('shell.library.bulkTag.open') }}
+          </UButton>
+        </template>
+      </V2LibraryTable>
     </div>
 
     <V2TagInspector
@@ -386,6 +445,16 @@ async function step(go: typeof gotoNext) {
       tone="error"
       @confirm="confirmDelete"
       @cancel="deleteOpen = false"
+    />
+    <V2BulkTagDialog
+      :open="bulkOpen"
+      :count="bulkIds.length"
+      :preview="bulkPreview"
+      :preview-loading="bulkPreviewLoading"
+      :result="bulkResult"
+      :applying="bulkApplying"
+      @apply="applyBulkTag"
+      @close="bulkOpen = false"
     />
     <V2VisibleFieldsDialog
       v-model:open="fieldsOpen"

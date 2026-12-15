@@ -195,11 +195,24 @@ export function useLibrary() {
   }
 
   /**
-   * 006 · R-BULK — overwrite one editable tag field across the selection, reusing the
-   * existing per-item retag (`update`). Runs SEQUENTIALLY (keeps the single-writer
-   * behaviour + deterministic reporting), merging the field over each row's current
-   * metadata so other tags are preserved. Returns succeeded count + the ids that
-   * failed (surface them, leave the rest applied).
+   * 006 · R-BULK — overwrite one editable tag field across the selection (the old
+   * /library dialog); a one-change call of `bulkRetagFields`.
+   */
+  function bulkRetag(
+    ids: string[],
+    field: keyof Metadata,
+    value: unknown,
+  ): Promise<{ succeeded: number; failed: string[] }> {
+    return bulkRetagFields(ids, [{ field, value }])
+  }
+
+  /**
+   * Overwrite several tag fields across the selection (006 · R-BULK, extended to many
+   * fields in #136), reusing the per-item retag (`update`): ONE update per Recording
+   * carrying every change. Runs SEQUENTIALLY (keeps the single-writer behaviour +
+   * deterministic reporting), merging the changes over each row's current metadata so
+   * other tags are preserved. An empty value clears its field. Returns succeeded count +
+   * the ids that failed (surface them, leave the rest applied).
    *
    * The retag is a WHOLESALE metadata replace, so it must carry the row's CURRENT
    * tags. `selectedIds` persists across pages, so a selected row may not be on the
@@ -207,14 +220,12 @@ export function useLibrary() {
    * row is reported failed and skipped rather than overwritten with a partial set
    * (which would silently wipe its other tags — a real data-loss bug).
    */
-  async function bulkRetag(
+  async function bulkRetagFields(
     ids: string[],
-    field: keyof Metadata,
-    value: unknown,
+    changes: { field: keyof Metadata; value: unknown }[],
   ): Promise<{ succeeded: number; failed: string[] }> {
     let succeeded = 0
     const failed: string[] = []
-    const clearing = value === '' || value === null || value === undefined
     for (const id of ids) {
       const loaded = items.value.find((i) => i.id === id)
       let current: Metadata
@@ -228,10 +239,13 @@ export function useLibrary() {
           continue
         }
       }
-      // Clearing omits the key; otherwise overwrite it (other tags preserved).
-      const metadata: Metadata = clearing
-        ? (Object.fromEntries(Object.entries(current).filter(([k]) => k !== field)) as Metadata)
-        : { ...current, [field]: value }
+      const metadata = changes.reduce<Metadata>((acc, { field, value }) => {
+        const clearing = value === '' || value === null || value === undefined
+        // Clearing omits the key; otherwise overwrite it (other tags preserved).
+        return clearing
+          ? (Object.fromEntries(Object.entries(acc).filter(([k]) => k !== field)) as Metadata)
+          : { ...acc, [field]: value }
+      }, current)
       const result = await update(id, { metadata })
       if (result) succeeded++
       else failed.push(id)
@@ -299,6 +313,7 @@ export function useLibrary() {
     bulkClean,
     removeMany,
     bulkRetag,
+    bulkRetagFields,
     hasPrev,
     hasNext,
     gotoNext,

@@ -697,6 +697,21 @@
         "button": "Felvétel törlése",
         "failed": "{n} felvételt nem sikerült törölni; kijelölve maradt, újrapróbálhatod. | {n} felvételt nem sikerült törölni; kijelölve maradtak, újrapróbálhatod.",
         "oneFailed": "Nem sikerült törölni a felvételt. Próbáld újra."
+      },
+      "bulkTag": {
+        "title": "Tömeges címkézés",
+        "description": "{n} kijelölt felvételre · a többi címke változatlan marad",
+        "field": "Mező",
+        "value": "Új {field}",
+        "remove": "{field} eltávolítása",
+        "add": "Mező hozzáadása",
+        "preview": "Előnézet",
+        "more": "+ még {n} felvétel",
+        "result": "{succeeded} frissítve, {failed} sikertelen.",
+        "cancel": "Mégse",
+        "close": "Bezárás",
+        "apply": "Alkalmazás {n} felvételre",
+        "open": "Tömeges címkézés"
       }
     }
   }
