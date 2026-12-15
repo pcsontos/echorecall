@@ -13,10 +13,11 @@ import type { BulkChange } from '../../components/v2/V2BulkTagDialog.vue'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
-// Search and filter chips, selection, editing, bulk edit and the player bar follow in
-// #134–#138; #133 made the inspector editable, #135 added selecting and deleting, #136
-// bulk tagging. Dropped from the old /library on purpose (not in Paper): the resizable
-// split, the hide-inspector toggle, the status bar and the inspector's Play button.
+// #133 made the inspector editable, #134 added search and filter chips, #135 selecting and
+// deleting, #136 bulk tagging, #137 the player bar under both for the active Recording;
+// library cleanup from the header menu follows in #138.
+// Dropped from the old /library on purpose (not in Paper): the resizable split, the
+// hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
@@ -337,117 +338,120 @@ async function step(go: typeof gotoNext) {
 </script>
 
 <template>
-  <div data-test="v2-library" class="flex min-h-0 flex-1">
-    <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
-      <header class="flex items-end justify-between gap-6">
-        <div class="flex flex-col gap-1.5">
-          <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.library') }}</p>
-          <h1 class="flex items-baseline gap-2.5">
-            <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
-              {{ t('shell.library.title') }}
-            </span>
-            <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
-          </h1>
-        </div>
-        <UInput
-          ref="searchInput"
-          v-model="search"
-          data-test="library-search"
-          type="search"
-          icon="i-lucide-search"
-          :placeholder="t('shell.library.search.placeholder')"
-          :aria-label="t('shell.library.search.label')"
-          aria-keyshortcuts="/"
-          class="w-[300px] shrink-0"
-          :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
-        >
-          <template #trailing>
-            <UKbd value="/" variant="outline" />
-          </template>
-        </UInput>
-      </header>
-
-      <V2LibraryFilters
-        :query="query"
-        :genres="genreOptions"
-        :languages="languageOptions"
-        @update:query="onQuery"
-        @open-columns-dialog="columnsOpen = true"
-      />
-
-      <UAlert
-        v-if="deleteError"
-        data-test="delete-error"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-        :title="deleteError"
-        close
-        @update:open="deleteError = null"
-      />
-      <UAlert
-        v-if="error"
-        data-test="library-error"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-        :title="error"
-      >
-        <template #actions>
-          <UButton data-test="library-retry" color="error" variant="outline" size="xs" @click="load">
-            {{ t('shell.library.retry') }}
-          </UButton>
-        </template>
-      </UAlert>
-      <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
-      <V2LibraryTable
-        v-else
-        v-model:active-id="activeId"
-        v-model:selected-ids="selectedIds"
-        :query="query"
-        :items="items"
-        :total="total"
-        :filtered="filtered"
-        :columns="columns"
-        @update:query="onQuery"
-        @bulk-delete="askBulkDelete"
-      >
-        <template #selection-actions>
-          <UButton
-            data-test="open-bulk-tag-edit"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="i-lucide-tag"
-            class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
-            @click="openBulkTag"
+  <div data-test="v2-library" class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 flex-1">
+      <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
+        <header class="flex items-end justify-between gap-6">
+          <div class="flex flex-col gap-1.5">
+            <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.library') }}</p>
+            <h1 class="flex items-baseline gap-2.5">
+              <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
+                {{ t('shell.library.title') }}
+              </span>
+              <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
+            </h1>
+          </div>
+          <UInput
+            ref="searchInput"
+            v-model="search"
+            data-test="library-search"
+            type="search"
+            icon="i-lucide-search"
+            :placeholder="t('shell.library.search.placeholder')"
+            :aria-label="t('shell.library.search.label')"
+            aria-keyshortcuts="/"
+            class="w-[300px] shrink-0"
+            :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
           >
-            {{ t('shell.library.bulkTag.open') }}
-          </UButton>
-        </template>
-      </V2LibraryTable>
-    </div>
+            <template #trailing>
+              <UKbd value="/" variant="outline" />
+            </template>
+          </UInput>
+        </header>
 
-    <V2TagInspector
-      v-model:draft="activeDraft"
-      :item="activeItem"
-      :has-prev="canPrev"
-      :has-next="canNext"
-      :fields="fields"
-      :base="activeBase"
-      :dirty="activeDirty"
-      :dirty-count="drafts.dirtyCount.value"
-      :saving="saving"
-      :save-error="saveError"
-      @prev="step(gotoPrev)"
-      @next="step(gotoNext)"
-      @save="save"
-      @discard="discard"
-      @delete="askDeleteOne"
-      @open-fields-dialog="fieldsOpen = true"
-    />
+        <V2LibraryFilters
+          :query="query"
+          :genres="genreOptions"
+          :languages="languageOptions"
+          @update:query="onQuery"
+          @open-columns-dialog="columnsOpen = true"
+        />
+
+        <UAlert
+          v-if="deleteError"
+          data-test="delete-error"
+          role="alert"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          :title="deleteError"
+          close
+          @update:open="deleteError = null"
+        />
+        <UAlert
+          v-if="error"
+          data-test="library-error"
+          role="alert"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          :title="error"
+        >
+          <template #actions>
+            <UButton data-test="library-retry" color="error" variant="outline" size="xs" @click="load">
+              {{ t('shell.library.retry') }}
+            </UButton>
+          </template>
+        </UAlert>
+        <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
+        <V2LibraryTable
+          v-else
+          v-model:active-id="activeId"
+          v-model:selected-ids="selectedIds"
+          :query="query"
+          :items="items"
+          :total="total"
+          :filtered="filtered"
+          :columns="columns"
+          @update:query="onQuery"
+          @bulk-delete="askBulkDelete"
+        >
+          <template #selection-actions>
+            <UButton
+              data-test="open-bulk-tag-edit"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-tag"
+              class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
+              @click="openBulkTag"
+            >
+              {{ t('shell.library.bulkTag.open') }}
+            </UButton>
+          </template>
+        </V2LibraryTable>
+      </div>
+
+      <V2TagInspector
+        v-model:draft="activeDraft"
+        :item="activeItem"
+        :has-prev="canPrev"
+        :has-next="canNext"
+        :fields="fields"
+        :base="activeBase"
+        :dirty="activeDirty"
+        :dirty-count="drafts.dirtyCount.value"
+        :saving="saving"
+        :save-error="saveError"
+        @prev="step(gotoPrev)"
+        @next="step(gotoNext)"
+        @save="save"
+        @discard="discard"
+        @delete="askDeleteOne"
+        @open-fields-dialog="fieldsOpen = true"
+      />
+    </div>
+    <V2PlayerBar v-if="activeItem" :src="activeItem.audioUrl" :title="recordingTitle(activeItem)" />
     <V2ConfirmDialog
       :open="deleteOpen"
       :title="deleteDialog.title"

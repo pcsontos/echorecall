@@ -646,6 +646,15 @@
     },
     "library": {
       "title": "Felvételek",
+      "player": {
+        "label": "Lejátszó",
+        "play": "Lejátszás",
+        "pause": "Szünet",
+        "loop": "Szakasz",
+        "loopHint": "Csak a kijelölt szakasz ismétlése",
+        "zoom": "Nagyítás",
+        "unavailable": "Ennek a felvételnek a hangja nem játszható le."
+      },
       "sorted": {
         "asc": "növekvő sorrend",
         "desc": "csökkenő sorrend"
