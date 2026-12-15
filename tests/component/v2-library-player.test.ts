@@ -91,6 +91,7 @@ describe('v2 Library player bar (#137)', () => {
     expect(wavesurferState.instance!.load).toHaveBeenCalledWith('/api/generations/r1/audio')
     expect(bar(w).text()).toContain('Lesson 1')
   })
+
   it('plays and pauses once the audio is ready, and shows the current time against the length', async () => {
     const w = await mountPage()
     await selectRow(w, 0)
@@ -115,6 +116,7 @@ describe('v2 Library player bar (#137)', () => {
     await settle()
     expect(play().attributes('aria-label')).toBe('Lejátszás')
   })
+
   it('says the audio is unavailable when it cannot load, and plays the next Recording normally', async () => {
     const w = await mountPage()
     await selectRow(w, 0)
@@ -142,6 +144,7 @@ describe('v2 Library player bar (#137)', () => {
     await settle()
     expect(bar(w).find('[data-test="waveform-unavailable"]').exists()).toBe(false)
   })
+
   describe('Szakasz (the loop section)', () => {
     async function readyBar() {
       const w = await mountPage()
@@ -151,6 +154,10 @@ describe('v2 Library player bar (#137)', () => {
       return w
     }
     const loopToggle = (w: VueWrapper) => bar(w).find('[data-test="waveform-loop-toggle"]')
+    function playingAt(at: number) {
+      wavesurferState.instance!.isPlaying.mockReturnValue(true)
+      wavesurferState.instance!.getCurrentTime.mockReturnValue(at)
+    }
 
     it('marks a draggable section over the middle of the clip and repeats only that part', async () => {
       const w = await readyBar()
@@ -164,7 +171,35 @@ describe('v2 Library player bar (#137)', () => {
       const section = wavesurferState.lastRegion!
 
       // Playback reaching the end of the section starts it again.
+      playingAt(30.05)
       wavesurferState.regions!.emit('region-out', section)
+      expect(section.play).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets the playhead be moved out of the section without starting or pulling it back', async () => {
+      const w = await readyBar()
+      await loopToggle(w).trigger('click')
+      const section = wavesurferState.lastRegion!
+      const ws = wavesurferState.instance!
+
+      // Clicking the waveform outside the section while paused…
+      ws.getCurrentTime.mockReturnValue(35)
+      wavesurferState.regions!.emit('region-out', section)
+      // …and while playing, before it and far past it.
+      playingAt(4)
+      wavesurferState.regions!.emit('region-out', section)
+      playingAt(36)
+      wavesurferState.regions!.emit('region-out', section)
+      expect(section.play).not.toHaveBeenCalled()
+    })
+
+    it('repeats a section that reaches the end of the clip', async () => {
+      const w = await readyBar()
+      await loopToggle(w).trigger('click')
+      const section = wavesurferState.lastRegion!
+
+      // A section ending with the clip is never left: playback finishes instead.
+      wavesurferState.instance!.emit('finish')
       expect(section.play).toHaveBeenCalledTimes(1)
     })
 
@@ -197,6 +232,7 @@ describe('v2 Library player bar (#137)', () => {
       expect(loopToggle(w).attributes('aria-pressed')).toBe('false')
     })
   })
+
   it('changes the waveform scale with the zoom control, starting fitted for each Recording', async () => {
     const w = await mountPage()
     await selectRow(w, 0)
@@ -204,6 +240,8 @@ describe('v2 Library player bar (#137)', () => {
     await settle()
     const zoom = () => w.findAllComponents({ name: 'USlider' }).find((c) => c.find('[data-test="waveform-zoom"]').exists())!
     expect(zoom().props('modelValue')).toBe(0)
+    // Its focusable thumb carries the control's name (USlider would call it "Thumb").
+    expect(bar(w).find('[role="slider"]').attributes('aria-label')).toBe('Nagyítás')
 
     zoom().vm.$emit('update:modelValue', 120)
     await settle()

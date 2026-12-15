@@ -18,7 +18,7 @@ const currentTime = ref(0)
 const duration = ref(0)
 const unavailable = ref(false)
 // Szakasz: while on, a section of the clip (draggable and resizable) repeats on its own.
-const loop = ref(false)
+const sectionOn = ref(false)
 // Pixels per second of audio; 0 fits the whole clip into the bar.
 const zoom = ref(0)
 
@@ -28,6 +28,10 @@ function clock(seconds: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 const time = computed(() => `${clock(currentTime.value)} / ${clock(duration.value)}`)
+
+// How far past the section's end one step of playback can carry the playhead (wavesurfer
+// reports the time a few times a second); a jump further than this is the user moving it.
+const RUN_OUT_S = 0.5
 
 let ws: WaveSurfer | null = null
 let regions: RegionsPlugin | null = null
@@ -47,7 +51,7 @@ function build(src: string) {
   currentTime.value = 0
   duration.value = 0
   unavailable.value = false
-  loop.value = false
+  sectionOn.value = false
   zoom.value = 0
   const container = waveformEl.value
   if (!container) return
@@ -67,11 +71,16 @@ function build(src: string) {
     cursorWidth: 2,
   })
   const regionsPlugin = instance.registerPlugin(RegionsPlugin.create())
-  // Leaving the section replays it from its start. `play()` without a stop-at-end: `play(true)`
-  // would make wavesurfer pause at the end right after the restart, as `region-out` fires
-  // once the playhead is already past it.
+  // Playback running past the end of the section replays it from its start. `region-out`
+  // also fires when the playhead is moved out of the section (a click on the waveform, paused
+  // or not), and that must neither start playback nor pull the playhead back: only a playing
+  // player just past the section's end is repeated. `play()` without a stop-at-end:
+  // `play(true)` would make wavesurfer pause at the end right after the restart, as
+  // `region-out` fires once the playhead is already past it.
   regionsPlugin.on('region-out', (region: Region) => {
-    if (loop.value && region === section) region.play()
+    if (!sectionOn.value || region !== section || !instance.isPlaying()) return
+    const past = instance.getCurrentTime() - region.end
+    if (past >= 0 && past < RUN_OUT_S) region.play()
   })
   instance.on('ready', (length: number) => {
     ready.value = true
@@ -85,6 +94,8 @@ function build(src: string) {
   })
   instance.on('finish', () => {
     playing.value = false
+    // A section that ends with the clip is never left, so it is repeated from here.
+    if (sectionOn.value && section) void section.play()
   })
   instance.on('timeupdate', (at: number) => {
     currentTime.value = at
@@ -116,12 +127,21 @@ function onZoom(value: number | undefined) {
   if (ready.value) ws?.zoom(zoom.value)
 }
 
-function toggleLoop() {
+// USlider names its focusable thumb "Thumb" and offers no prop for it: give it the control's
+// name, again whenever the slider is rendered anew or the language changes.
+const zoomControl = ref<HTMLElement | null>(null)
+watch(
+  [zoomControl, () => t('shell.library.player.zoom')],
+  ([el, label]) => el?.querySelector('[role="slider"]')?.setAttribute('aria-label', label),
+  { flush: 'post' },
+)
+
+function toggleSection() {
   if (!ws || !regions) return
-  if (loop.value) {
+  if (sectionOn.value) {
     section?.remove()
     section = null
-    loop.value = false
+    sectionOn.value = false
     return
   }
   const length = duration.value || ws.getDuration()
@@ -133,7 +153,7 @@ function toggleLoop() {
     // A region is a DOM element, so unlike the canvas it can take the theme variable.
     color: 'color-mix(in srgb, var(--er-accent) 18%, transparent)',
   })
-  loop.value = true
+  sectionOn.value = true
 }
 
 onMounted(() => build(props.src))
@@ -169,24 +189,25 @@ onBeforeUnmount(teardown)
     </p>
     <div class="flex-1" />
     <template v-if="!unavailable">
-      <UButton
-        data-test="waveform-loop-toggle"
-        color="neutral"
-        variant="ghost"
-        icon="i-lucide-repeat-2"
-        :disabled="!ready"
-        :aria-pressed="loop"
-        :title="t('shell.library.player.loopHint')"
-        class="h-8 gap-1.5 rounded-full px-2.5 text-sm font-semibold"
-        :class="loop
-          ? 'bg-[color-mix(in_srgb,var(--er-accent)_18%,transparent)] text-(--er-accent) hover:bg-[color-mix(in_srgb,var(--er-accent)_26%,transparent)]'
-          : 'text-white/60 hover:bg-white/10 hover:text-white'"
-        :ui="{ leadingIcon: 'size-3.5' }"
-        @click="toggleLoop"
-      >
-        {{ t('shell.library.player.loop') }}
-      </UButton>
-      <div class="flex shrink-0 items-center gap-2">
+      <UTooltip :text="t('shell.library.player.loopHint')">
+        <UButton
+          data-test="waveform-loop-toggle"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-repeat-2"
+          :disabled="!ready"
+          :aria-pressed="sectionOn"
+          class="h-8 gap-1.5 rounded-full px-2.5 text-sm font-semibold"
+          :class="sectionOn
+            ? 'bg-[color-mix(in_srgb,var(--er-accent)_18%,transparent)] text-(--er-accent) hover:bg-[color-mix(in_srgb,var(--er-accent)_26%,transparent)]'
+            : 'text-white/60 hover:bg-white/10 hover:text-white'"
+          :ui="{ leadingIcon: 'size-3.5' }"
+          @click="toggleSection"
+        >
+          {{ t('shell.library.player.loop') }}
+        </UButton>
+      </UTooltip>
+      <div ref="zoomControl" class="flex shrink-0 items-center gap-2">
         <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0 text-white/60" aria-hidden="true" />
         <USlider
           data-test="waveform-zoom"

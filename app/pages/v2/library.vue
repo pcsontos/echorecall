@@ -13,10 +13,11 @@ import type { BulkChange } from '../../components/v2/V2BulkTagDialog.vue'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
-// Search and filter chips, selection, editing, bulk edit and the player bar follow in
-// #134–#138; #133 made the inspector editable, #135 added selecting and deleting, #136
-// bulk tagging, #137 the player bar for the active Recording. Dropped from the old /library on purpose (not in Paper): the resizable
-// split, the hide-inspector toggle, the status bar and the inspector's Play button.
+// #133 made the inspector editable, #134 added search and filter chips, #135 selecting and
+// deleting, #136 bulk tagging, #137 the player bar under both for the active Recording;
+// library cleanup from the header menu follows in #138.
+// Dropped from the old /library on purpose (not in Paper): the resizable split, the
+// hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
