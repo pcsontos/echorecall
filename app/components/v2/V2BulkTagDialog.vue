@@ -40,6 +40,23 @@ const FIELDS: BulkField[] = [
   'notes',
 ]
 
+// The field a new row starts with: the first free one in this order. The fields set across
+// many Recordings at once come first; Title, rarely shared, comes last, so a row left empty
+// does not clear every selected Recording's title by default.
+const NEW_ROW_ORDER: BulkField[] = [
+  'album',
+  'genre',
+  'artist',
+  'albumArtist',
+  'composer',
+  'comment',
+  'recordedAt',
+  'track',
+  'encodedBy',
+  'notes',
+  'title',
+]
+
 const props = defineProps<{
   open: boolean
   count: number
@@ -61,7 +78,7 @@ const label = (f: BulkField) => t(`library.inspector.fields.${f === 'recordedAt'
 let nextKey = 0
 type Row = BulkChange & { key: number }
 const rows = ref<Row[]>([])
-const firstFree = () => FIELDS.find((f) => !rows.value.some((r) => r.field === f))
+const firstFree = () => NEW_ROW_ORDER.find((f) => !rows.value.some((r) => r.field === f))
 function addRow() {
   const field = firstFree()
   if (field) rows.value = [...rows.value, { key: nextKey++, field, value: '' }]
@@ -161,7 +178,7 @@ function apply() {
               :search-input="false"
               :aria-label="t('shell.library.bulkTag.field')"
               class="h-10 w-[130px] shrink-0"
-              :ui="{ base: 'h-10 rounded-sm bg-elevated ring-0 font-medium' }"
+              :ui="{ base: 'h-10 rounded-sm bg-elevated ring-0 font-medium', content: 'min-w-48' }"
             />
             <UInput
               v-model="row.value"

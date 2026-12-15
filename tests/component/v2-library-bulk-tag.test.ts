@@ -219,6 +219,16 @@ describe('v2 Library bulk tag edit (#136)', () => {
     expect(menus[1]!.props('modelValue')).not.toBe('album')
   })
 
+  it('a new row starts with a field often shared (Album, then Genre, then Artist), never Title first', async () => {
+    const w = await mountPage()
+    await check(w, 'r03')
+    await openDialog(w)
+    await click(w, 'bulk-add-field')
+    await click(w, 'bulk-add-field')
+    const menus = w.findAllComponents({ name: 'USelectMenu' }).filter((c) => c.find('[data-test="bulk-field"]').exists())
+    expect(menus.map((m) => m.props('modelValue'))).toEqual(['album', 'genre', 'artist'])
+  })
+
   it('reports a partial failure, and the table shows what was saved', async () => {
     failPatches = new Set(['r02'])
     const w = await mountPage()
