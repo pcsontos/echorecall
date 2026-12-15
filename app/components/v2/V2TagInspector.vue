@@ -12,6 +12,7 @@ import { splitFilename } from '../../utils/splitFilename'
 // `draft` in place (the page's useTagDrafts buffer), so they survive switching Recordings;
 // a field that differs from the saved `base` gets an accent dot next to its label. The
 // footer counts the Recordings with unsaved edits and offers Discard / Save (⌘S on the page).
+// The header's trash icon (#135) asks the page to delete the active Recording.
 const props = defineProps<{
   item: LibraryItem | null
   hasPrev: boolean
@@ -31,7 +32,7 @@ const props = defineProps<{
 // The page's staged editable view for the active Recording. Only nested fields are
 // written, so the page's buffer (the same object) stays the single source of truth.
 const draft = defineModel<TagDraft | null>('draft', { default: null })
-const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; 'open-fields-dialog': [] }>()
+const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; delete: []; 'open-fields-dialog': [] }>()
 
 const { t } = useI18n()
 
@@ -180,6 +181,17 @@ function onInput(f: Field, raw: unknown) {
           {{ t('shell.library.inspector.title') }}
         </p>
         <div class="flex gap-1">
+          <UButton
+            v-if="item"
+            data-test="delete-item"
+            color="error"
+            variant="outline"
+            size="xs"
+            icon="i-lucide-trash-2"
+            class="size-7 justify-center ring-default"
+            :aria-label="t('shell.library.delete.button')"
+            @click="emit('delete')"
+          />
           <UButton
             data-test="inspector-fields-gear"
             color="neutral"

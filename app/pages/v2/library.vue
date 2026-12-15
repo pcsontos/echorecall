@@ -8,16 +8,17 @@ import {
   type InspectorFieldId,
   type LibraryColumnId,
 } from '../../composables/useViewPreferences'
+import { recordingTitle } from '../../utils/recordingTitle'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
 // Search and filter chips, selection, editing, bulk edit and the player bar follow in
-// #134–#138; #133 made the inspector editable. Dropped from the old /library on purpose (not in Paper): the resizable
+// #134–#138; #133 made the inspector editable, #135 added selecting and deleting. Dropped from the old /library on purpose (not in Paper): the resizable
 // split, the hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
-const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update } = useLibrary()
+const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany } = useLibrary()
 const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
@@ -148,12 +149,13 @@ function discard() {
   seedDraft()
 }
 // ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page";
-// not while the Visible fields dialog covers the inspector. (The filename field stages a
-// name being typed before this runs, or stops the event when the name is empty.)
+// not while the Visible fields dialog covers the inspector or a delete is being confirmed.
+// (The filename field stages a name being typed before this runs, or stops the event when
+// the name is empty.)
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value) save()
+    if (!fieldsOpen.value && !bulkDeleteOpen.value && !deleteOneOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
@@ -186,6 +188,65 @@ function fieldLabel(id: InspectorFieldId): string {
 // The Columns dialog (#134, the column chooser above the table): which columns the table
 // shows, in what order; Title is always shown.
 const columnLabel = (id: LibraryColumnId) => t(`library.columns.${id}`)
+
+// --- Selecting and deleting (#135) ----------------------------------------------------
+// The selection is kept across pages and reads; Törlés in the selection bar deletes it after
+// the confirmation. A deleted Recording's unsaved Tags edits are dropped with it; the ones
+// that could not be deleted stay selected, and the message above the table says how many.
+const selectedIds = ref(new Set<string>())
+const deleteError = ref<string | null>(null)
+const bulkDeleteOpen = ref(false)
+// The count is fixed while the dialog is open (the selection cannot change behind it).
+const bulkDeleteCount = ref(0)
+function askBulkDelete() {
+  bulkDeleteCount.value = selectedIds.value.size
+  bulkDeleteOpen.value = true
+}
+async function confirmBulkDelete() {
+  bulkDeleteOpen.value = false
+  deleteError.value = null
+  const { succeeded, failed } = await removeMany([...selectedIds.value])
+  afterDelete(succeeded)
+  selectedIds.value = new Set(failed)
+  if (failed.length > 0) {
+    // useLibrary reports the failure through its shared `error`, which this page shows as
+    // "the Library cannot be read" in place of the table; here the table stays.
+    error.value = null
+    deleteError.value = t('shell.library.delete.failed', failed.length)
+  }
+}
+
+// The inspector's trash icon deletes the active Recording, after its own confirmation.
+const deleteOneOpen = ref(false)
+const deleteOneTitle = ref('')
+function askDeleteOne() {
+  if (!activeItem.value) return
+  deleteOneTitle.value = recordingTitle(activeItem.value)
+  deleteOneOpen.value = true
+}
+async function confirmDeleteOne() {
+  deleteOneOpen.value = false
+  const id = activeId.value
+  if (!id) return
+  deleteError.value = null
+  await remove(id)
+  if (error.value) {
+    // As above: the failure is the delete's to report; the table stays.
+    error.value = null
+    deleteError.value = t('shell.library.delete.oneFailed')
+    return
+  }
+  if (selectedIds.value.has(id)) selectedIds.value = new Set([...selectedIds.value].filter((s) => s !== id))
+  afterDelete([id])
+}
+
+function afterDelete(deleted: string[]) {
+  for (const id of deleted) drafts.discard(id)
+  if (activeId.value && deleted.includes(activeId.value)) activeId.value = null
+  // Deleting the last page's Recordings leaves a page past the end: useLibrary then moves
+  // the query to the last page, but (with no watcher on `query` here) does not read it.
+  if (items.value.length === 0 && total.value > 0) load()
+}
 
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
@@ -240,6 +301,17 @@ async function step(go: typeof gotoNext) {
       />
 
       <UAlert
+        v-if="deleteError"
+        data-test="delete-error"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :title="deleteError"
+        close
+        @update:open="deleteError = null"
+      />
+      <UAlert
         v-if="error"
         data-test="library-error"
         role="alert"
@@ -258,12 +330,14 @@ async function step(go: typeof gotoNext) {
       <V2LibraryTable
         v-else
         v-model:active-id="activeId"
+        v-model:selected-ids="selectedIds"
         :query="query"
         :items="items"
         :total="total"
         :filtered="filtered"
         :columns="columns"
         @update:query="onQuery"
+        @bulk-delete="askBulkDelete"
       />
     </div>
 
@@ -282,7 +356,24 @@ async function step(go: typeof gotoNext) {
       @next="step(gotoNext)"
       @save="save"
       @discard="discard"
+      @delete="askDeleteOne"
       @open-fields-dialog="fieldsOpen = true"
+    />
+    <V2DeleteDialog
+      :open="bulkDeleteOpen"
+      :title="t('shell.library.delete.manyTitle', bulkDeleteCount)"
+      :message="t('shell.library.delete.manyMessage')"
+      :confirm-label="t('shell.library.delete.manyConfirm', bulkDeleteCount)"
+      @confirm="confirmBulkDelete"
+      @cancel="bulkDeleteOpen = false"
+    />
+    <V2DeleteDialog
+      :open="deleteOneOpen"
+      :title="t('shell.library.delete.oneTitle')"
+      :message="t('shell.library.delete.oneMessage', { title: deleteOneTitle })"
+      :confirm-label="t('shell.library.delete.oneConfirm')"
+      @confirm="confirmDeleteOne"
+      @cancel="deleteOneOpen = false"
     />
     <V2VisibleFieldsDialog
       v-model:open="fieldsOpen"

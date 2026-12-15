@@ -339,7 +339,9 @@ describe('v2 Library filter chips (#134)', () => {
   })
 })
 
-const headers = (w: VueWrapper) => w.findAll('[data-test="v2-library-table"] th').map((th) => th.text())
+// The data columns' headers, without the selection checkbox's (#135).
+const headers = (w: VueWrapper) =>
+  w.findAll('[data-test="v2-library-table"] th').filter((th) => !th.find('[data-test="select-all"]').exists()).map((th) => th.text())
 // The dialog teleports to <body>; each test unmounts its page, so only its own dialog is there.
 const el = (dataTest: string) => {
   const found = document.body.querySelector<HTMLElement>(`[data-test="${dataTest}"]`)
