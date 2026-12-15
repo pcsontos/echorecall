@@ -680,6 +680,23 @@
         "title": "Table columns",
         "description": "Which columns show, and in what order.",
         "alwaysVisible": "Always visible"
+      },
+      "selection": {
+        "count": "{n} selected",
+        "delete": "Delete",
+        "row": "Select {title}"
+      },
+      "delete": {
+        "cancel": "Cancel",
+        "manyTitle": "Delete the selected recording? | Delete the {n} selected recordings?",
+        "manyMessage": "The recordings and their audio files are deleted permanently. This can’t be undone.",
+        "manyConfirm": "Delete {n} recording | Delete {n} recordings",
+        "oneTitle": "Delete this recording?",
+        "oneMessage": "“{title}” and its audio file are deleted permanently. This can’t be undone.",
+        "oneConfirm": "Delete",
+        "button": "Delete recording",
+        "failed": "{n} recording could not be deleted; it stays selected so you can try again. | {n} recordings could not be deleted; they stay selected so you can try again.",
+        "oneFailed": "Could not delete the recording. Please try again."
       }
     }
   }

@@ -134,15 +134,19 @@ export function useLibrary() {
   /**
    * Permanently delete an entry (FR-032) and reload so `total` and pagination
    * stay correct. The caller is responsible for confirming the action first.
+   * Returns whether the entry was deleted: `error` then tells a failed delete
+   * (false) from a failed reload after it (true).
    */
-  async function remove(id: string) {
+  async function remove(id: string): Promise<boolean> {
     error.value = null
     try {
       await $fetch(`/api/generations/${id}`, { method: 'DELETE' })
-      await load()
     } catch {
       error.value = t('library.errors.delete')
+      return false
     }
+    await load()
+    return true
   }
 
   /**
@@ -183,9 +187,10 @@ export function useLibrary() {
         failed.push(id)
       }
     }
-    // After the reload (load() clears `error` as it starts), surface any failure.
+    // After the reload (load() clears `error` as it starts), surface any failure, unless
+    // the reload itself failed: that error must stay visible.
     await load()
-    if (failed.length > 0) error.value = t('library.errors.delete')
+    if (failed.length > 0 && !error.value) error.value = t('library.errors.delete')
     return { succeeded, failed }
   }
 

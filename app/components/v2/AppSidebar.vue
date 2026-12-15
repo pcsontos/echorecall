@@ -9,12 +9,7 @@ const { open: settingsOpen } = useSettingsModal()
 const { state: gatewayState } = useGatewayStatus()
 
 // Recording count for the Library item; a missing count is simply not shown.
-const { data: libraryTotal } = await useFetch('/api/generations', {
-  query: { pageSize: 1 },
-  transform: (res: { total?: number }) => (typeof res?.total === 'number' ? res.total : null),
-  server: false,
-  default: () => null,
-})
+const { data: libraryTotal } = await useLibraryTotal()
 
 const nav = computed(() => [
   { key: 'generate', to: '/v2/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
