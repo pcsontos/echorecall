@@ -11,6 +11,7 @@ import { resolveArchiveEntries } from '../batch/archive'
 import { tagAudio } from '../tagging/tag-audio'
 import type { AudioTagger } from '../tagging/tagger'
 import type { BulkCleanFilter, GenerationRepository, LibraryListResult } from './repository'
+import { hasBulkCleanFilter } from './bulk-clean-filter'
 import type { FileAudioStore } from './audio-store'
 
 /** Input for persisting a successful generation. */
@@ -306,7 +307,7 @@ export class LibraryService {
    * best-effort per row: a missing/locked file never aborts cleaning the rest.
    */
   async bulkClean(filter: BulkCleanFilter): Promise<{ deleted: number; ids: string[] }> {
-    if (!filter.from && !filter.to && !filter.voiceId) {
+    if (!hasBulkCleanFilter(filter)) {
       throw new DomainError(
         'EMPTY_INPUT',
         'At least one filter (date range or voice) is required to clean the library.',

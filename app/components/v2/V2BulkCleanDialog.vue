@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BulkCleanFilter } from '#core/client'
+import { hasBulkCleanFilter, type BulkCleanFilter } from '#core/client'
 import { CalendarDate } from '@internationalized/date'
 
 // v2 library cleanup (#138, Paper "Dialógusok" › "Könyvtár tömeges takarítása"): pick a voice
@@ -33,7 +33,9 @@ const voiceId = computed({
 
 // The range filters the creation time: the first day from local midnight, the last to the
 // end of its local day, as UTC instants (as the old dialog did), so the days match the
-// calendar the user sees.
+// calendar the user sees. The calendar reports the first day on its own before the second
+// is picked: the filter takes the range only once it is finished (or cleared), so a half
+// range never counts, or deletes, everything from one day on.
 type DateRange = { start: CalendarDate | undefined; end: CalendarDate | undefined }
 function toCalendar(iso?: string): CalendarDate | undefined {
   if (!iso) return undefined
@@ -47,6 +49,7 @@ const range = computed<DateRange | undefined>({
     return start || end ? { start, end } : undefined
   },
   set: (value) => {
+    if (value?.start && !value.end) return
     const s = value?.start
     const e = value?.end
     filter.value = {
@@ -62,7 +65,7 @@ const rangeLabel = computed(() =>
   range.value ? `${dateOnly(range.value.start)} – ${dateOnly(range.value.end)}` : t('shell.library.cleanup.anyDate'),
 )
 
-const hasFilter = computed(() => !!(filter.value.voiceId || filter.value.from || filter.value.to))
+const hasFilter = computed(() => hasBulkCleanFilter(filter.value))
 const canDelete = computed(() => hasFilter.value && !!props.count && !props.cleaning)
 </script>
 
@@ -84,6 +87,7 @@ const canDelete = computed(() => hasFilter.value && !!props.count && !props.clea
             <p class="text-sm leading-[19px] text-muted">{{ t('shell.library.cleanup.description') }}</p>
           </div>
           <UButton
+            data-test="bulk-close"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -101,6 +105,7 @@ const canDelete = computed(() => hasFilter.value && !!props.count && !props.clea
               value-key="id"
               label-key="label"
               :items="voiceItems"
+              :disabled="cleaning"
               :search-input="{ placeholder: t('shell.library.cleanup.searchVoice') }"
               class="w-full"
               :ui="{ base: 'h-10 rounded-sm' }"
@@ -113,6 +118,7 @@ const canDelete = computed(() => hasFilter.value && !!props.count && !props.clea
                 color="neutral"
                 variant="outline"
                 trailing-icon="i-lucide-calendar"
+                :disabled="cleaning"
                 class="h-10 w-full justify-between rounded-sm font-normal"
                 :class="range ? 'font-mono text-xs' : 'text-sm text-muted'"
                 :ui="{ trailingIcon: 'size-3.5 text-muted' }"

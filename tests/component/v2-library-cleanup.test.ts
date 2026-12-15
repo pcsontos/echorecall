@@ -51,6 +51,8 @@ const matches = (r: RecordingFixture, f: Filter) =>
 let recordings: RecordingFixture[] = []
 let cleans: Filter[] = []
 let failClean = false
+// When set, a bulk-clean waits for this promise (the test decides when it finishes).
+let cleanGate: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
   defineEventHandler((event) => {
@@ -74,6 +76,7 @@ registerEndpoint('/api/library/bulk-clean', {
   handler: defineEventHandler(async (event) => {
     const filter = (await readBody<Filter>(event)) ?? {}
     cleans.push(filter)
+    if (cleanGate) await cleanGate
     if (failClean || (!filter.voiceId && !filter.from && !filter.to)) {
       setResponseStatus(event, failClean ? 500 : 400)
       return { error: { code: failClean ? 'UNKNOWN' : 'EMPTY_INPUT', message: 'no' } }
@@ -96,6 +99,7 @@ beforeEach(() => {
   ]
   cleans = []
   failClean = false
+  cleanGate = null
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -267,5 +271,59 @@ describe('v2 Library cleanup (#138)', () => {
       'Válassz hangot és/vagy dátumtartományt.',
     )
     expect(confirmButton()?.disabled).toBe(true)
+  })
+
+  it('a half-picked date range (first day only) neither counts nor deletes', async () => {
+    const w = await mountPage()
+    await openCleanup(w)
+    document.body.querySelector<HTMLElement>('[data-test="bulk-range"]')!.click()
+    await settle()
+    const calendar = w.findAllComponents({ name: 'UCalendar' }).at(-1)!
+    calendar.vm.$emit('update:modelValue', { start: new CalendarDate(2026, 11, 3), end: undefined })
+    await settle()
+
+    expect(count()).toBeUndefined()
+    expect(impact()).toBe('Válassz hangot és/vagy dátumtartományt.')
+    expect(confirmButton()?.disabled).toBe(true)
+
+    calendar.vm.$emit('update:modelValue', { start: new CalendarDate(2026, 11, 3), end: new CalendarDate(2026, 11, 3) })
+    await settle()
+    expect(count()).toBe('1')
+  })
+
+  it('Escape and ✕ close the dialog without deleting anything', async () => {
+    const w = await mountPage()
+    await openCleanup(w)
+    await pickVoice(w, 'robot')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+    expect(dialog()).toBeNull()
+
+    await openCleanup(w)
+    await pickVoice(w, 'robot')
+    await click('bulk-close')
+    expect(dialog()).toBeNull()
+
+    expect(cleans).toEqual([])
+    expect(w.find('[data-test="library-count"]').text()).toBe('5')
+  })
+
+  it('locks the filters while the cleanup runs', async () => {
+    let finish!: () => void
+    cleanGate = new Promise((resolve) => (finish = resolve))
+    const w = await mountPage()
+    await openCleanup(w)
+    await pickVoice(w, 'robot')
+    await click('bulk-confirm')
+
+    const voice = w.findAllComponents({ name: 'USelectMenu' }).find((c) => c.find('[data-test="bulk-voice"]').exists())!
+    expect(voice.props('disabled')).toBe(true)
+    expect(document.body.querySelector<HTMLButtonElement>('[data-test="bulk-range"]')?.disabled).toBe(true)
+    expect(count()).toBe('3')
+
+    finish()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(w.find('[data-test="library-count"]').text()).toBe('2')
   })
 })

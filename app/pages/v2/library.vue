@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BulkCleanFilter, LibraryQuery } from '#core/client'
+import { hasBulkCleanFilter, type BulkCleanFilter, type LibraryQuery } from '#core/client'
 import type { BulkResult, LibraryItem } from '../../composables/useLibrary'
 import type { TagDraft } from '../../composables/useTagDrafts'
 import {
@@ -353,20 +353,21 @@ const cleanCountError = ref(false)
 const cleaning = ref(false)
 // The voices on offer: the Generate catalog (built-in and gateway voices), read on first open.
 const { catalog, loadCatalog } = useSpeechCatalog()
-let catalogRead = false
+let catalogRequested = false
 const cleanVoices = computed(() => catalog.value.voices.map((v) => ({ id: v.id, label: v.label })))
-let latestCount = 0
+// Bumped by every count read: an answer is kept only if no later read has started.
+let countReadSeq = 0
 async function readCleanCount() {
-  const read = ++latestCount
+  const read = ++countReadSeq
   cleanCount.value = null
   cleanCountError.value = false
   const filter = cleanFilter.value
-  if (!filter.voiceId && !filter.from && !filter.to) return
+  if (!hasBulkCleanFilter(filter)) return
   try {
     const n = await countMatching(filter)
-    if (read === latestCount) cleanCount.value = n
+    if (read === countReadSeq) cleanCount.value = n
   } catch {
-    if (read === latestCount) cleanCountError.value = true
+    if (read === countReadSeq) cleanCountError.value = true
   }
 }
 watch(cleanFilter, () => {
@@ -376,14 +377,14 @@ function openCleanup() {
   cleanFilter.value = {}
   cleanOpen.value = true
   readCleanCount()
-  if (!catalogRead) {
-    catalogRead = true
+  if (!catalogRequested) {
+    catalogRequested = true
     loadCatalog()
   }
 }
 async function confirmCleanup() {
   const filter = cleanFilter.value
-  if (cleaning.value || !cleanCount.value || (!filter.voiceId && !filter.from && !filter.to)) return
+  if (cleaning.value || !cleanCount.value || !hasBulkCleanFilter(filter)) return
   cleaning.value = true
   deleteError.value = null
   try {
