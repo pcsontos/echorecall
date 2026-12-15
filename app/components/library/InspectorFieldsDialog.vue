@@ -88,7 +88,13 @@ function cancel() {
   emit('update:open', false)
 }
 function apply() {
-  emit('apply', working.value.map((f) => ({ ...f })))
+  const next = working.value.map((f) => ({ ...f }))
+  // `sourceText` (#133) is switchable only in the v2 inspector and not listed here: keep
+  // its entry where it was, so applying on this page does not undo the v2 choice.
+  props.fields.forEach((f, index) => {
+    if (f.id === 'sourceText') next.splice(index, 0, { ...f })
+  })
+  emit('apply', next)
   emit('update:open', false)
 }
 </script>

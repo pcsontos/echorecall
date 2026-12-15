@@ -653,9 +653,18 @@
       "inspector": {
         "title": "Címkék · ID3v2.4",
         "sourceText": "Forrásszöveg",
-        "empty": "Válassz egy felvételt a címkéi megtekintéséhez."
+        "empty": "Válassz egy felvételt a címkéi megtekintéséhez.",
+        "edited": "Módosítva",
+        "unsaved": "{n} nem mentett módosítás",
+        "discard": "Elvetés",
+        "rename": "Fájl átnevezése",
+        "filenameEmpty": "A fájlnév nem lehet üres."
       },
-      "retry": "Újra"
+      "retry": "Újra",
+      "fields": {
+        "title": "Szerkesztő mezői",
+        "description": "Mely címkék jelenjenek meg a jobb oldali címkeszerkesztőben."
+      }
     }
   }
 }

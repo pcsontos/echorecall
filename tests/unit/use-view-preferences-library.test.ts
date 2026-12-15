@@ -49,7 +49,9 @@ const LIBRARY_IDS = [
   'duration',
   'bitrate',
 ]
+// #133 adds `sourceText` (the read-only source text block, switchable in the v2 inspector).
 const INSPECTOR_IDS = [
+  'sourceText',
   'text',
   'title',
   'artist',
@@ -107,7 +109,7 @@ describe('useViewPreferences – library columns (R-COLUMNS)', () => {
 })
 
 describe('useViewPreferences – inspector fields (R-FIELDS)', () => {
-  it('exposes the 14 toggleable inspector fields as an ordered array, all visible by default', () => {
+  it('exposes the 15 toggleable inspector fields as an ordered array, all visible by default', () => {
     const { inspectorFields } = useViewPreferences()
     expect(inspectorFields.value.map((f) => f.id)).toEqual(INSPECTOR_IDS)
     expect(inspectorFields.value.every((f) => f.visible)).toBe(true)
@@ -126,6 +128,20 @@ describe('useViewPreferences – inspector fields (R-FIELDS)', () => {
     ])
     const fresh = useViewPreferences()
     expect(fresh.inspectorFields.value[0]).toEqual({ id: 'rating', visible: false })
+  })
+
+  it('puts the source text first for a choice saved before it existed (#133), keeping the rest', () => {
+    ;(g.localStorage as MemoryStorage).setItem('echorecall:viewprefs:inspectorFields', JSON.stringify([
+      { id: 'title', visible: true },
+      { id: 'text', visible: false },
+    ]))
+    const { inspectorFields } = useViewPreferences()
+    expect(inspectorFields.value.slice(0, 3)).toEqual([
+      { id: 'sourceText', visible: true },
+      { id: 'title', visible: true },
+      { id: 'text', visible: false },
+    ])
+    expect(inspectorFields.value).toHaveLength(INSPECTOR_IDS.length)
   })
 
   it('refuses a commit that would hide every field (not-all-hidden guard)', () => {

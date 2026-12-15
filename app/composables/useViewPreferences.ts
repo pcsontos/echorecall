@@ -87,8 +87,13 @@ export interface LibraryColumnPref {
   visible: boolean
 }
 
-/** Toggleable inspector fields (Name is always-on and not in this set). */
+/**
+ * Toggleable inspector fields (Name is always-on and not in this set). `sourceText` is the
+ * read-only spoken text block; only the v2 inspector lets it be switched off (#133), the old
+ * inspector always shows it. `text` is the editable Notes tag.
+ */
 export type InspectorFieldId =
+  | 'sourceText'
   | 'text'
   | 'title'
   | 'artist'
@@ -149,6 +154,7 @@ const LIBRARY_COLUMN_IDS: LibraryColumnId[] = [
   'bitrate',
 ]
 const INSPECTOR_FIELD_IDS: InspectorFieldId[] = [
+  'sourceText',
   'text',
   'title',
   'artist',
@@ -180,6 +186,11 @@ const METADATA_FIELD_IDS: MetadataFieldId[] = [
 /** Every configurable Generate field, visible, in the canonical order (the "Reset" state). */
 export function defaultMetadataFields(): MetadataFieldPref[] {
   return sanitizeOrdered(undefined, METADATA_FIELD_IDS)
+}
+
+/** Every inspector field, visible, in the canonical order (the "Restore defaults" state). */
+export function defaultInspectorFields(): InspectorFieldPref[] {
+  return sanitizeOrdered(undefined, INSPECTOR_FIELD_IDS)
 }
 
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
@@ -264,6 +275,23 @@ function readOrdered<T extends string>(key: string, ids: readonly T[]): { id: T;
   }
 }
 
+/**
+ * The stored inspector field set. A choice saved before #133 has no `sourceText`: it goes
+ * first (its canonical place, as in Paper), not last where sanitizeOrdered adds new ids.
+ */
+function readInspectorFields(): InspectorFieldPref[] {
+  const fields = readOrdered(INSPECTOR_FIELDS_KEY, INSPECTOR_FIELD_IDS)
+  let stored: unknown
+  try {
+    stored = JSON.parse(storage()?.getItem(INSPECTOR_FIELDS_KEY) ?? 'null')
+  } catch {
+    return fields
+  }
+  const hadSource = Array.isArray(stored) && stored.some((f) => (f as { id?: unknown } | null)?.id === 'sourceText')
+  if (!Array.isArray(stored) || hadSource) return fields
+  return [{ id: 'sourceText', visible: true }, ...fields.filter((f) => f.id !== 'sourceText')]
+}
+
 function persistRaw(key: string, value: unknown): void {
   try {
     storage()?.setItem(key, JSON.stringify(value))
@@ -293,7 +321,7 @@ export function useViewPreferences() {
 
   // 006 — ordered, toggleable Library column + inspector field sets.
   const libraryColumns = ref<LibraryColumnPref[]>(readOrdered(LIBRARY_COLUMNS_KEY, LIBRARY_COLUMN_IDS))
-  const inspectorFields = ref<InspectorFieldPref[]>(readOrdered(INSPECTOR_FIELDS_KEY, INSPECTOR_FIELD_IDS))
+  const inspectorFields = ref<InspectorFieldPref[]>(readInspectorFields())
   watch(libraryColumns, (v) => persistRaw(LIBRARY_COLUMNS_KEY, v), { deep: true, flush: 'sync' })
   watch(inspectorFields, (v) => persistRaw(INSPECTOR_FIELDS_KEY, v), { deep: true, flush: 'sync' })
 

@@ -653,9 +653,18 @@
       "inspector": {
         "title": "Tags · ID3v2.4",
         "sourceText": "Source text",
-        "empty": "Select a recording to see its tags."
+        "empty": "Select a recording to see its tags.",
+        "edited": "Edited",
+        "unsaved": "{n} unsaved change | {n} unsaved changes",
+        "discard": "Discard",
+        "rename": "Rename file",
+        "filenameEmpty": "The filename cannot be empty."
       },
-      "retry": "Try again"
+      "retry": "Try again",
+      "fields": {
+        "title": "Editor fields",
+        "description": "Which tags show in the tag editor on the right."
+      }
     }
   }
 }
