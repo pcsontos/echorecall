@@ -2,26 +2,62 @@
 import type { TableColumn, TableRow } from '@nuxt/ui'
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
+import type { LibraryColumnId, LibraryColumnPref } from '../../composables/useViewPreferences'
 import { formatDuration } from '../../utils/formatDuration'
 import { recordingTitle } from '../../utils/recordingTitle'
 
 // v2 Library table (#132, Paper "Könyvtár" › Table): title and filename in one cell,
-// Album and Duration; sortable by Title, paged with ‹ 1 / 7 ›. Sort and page changes
+// then the columns chosen in the Columns dialog (#134; by default Album and Duration), in
+// the chosen order; sortable by Title, paged with ‹ 1 / 7 ›. Sort and page changes
 // flow through v-model:query (the server sorts and pages). Clicking a row makes it the
 // active Recording (v-model:active-id). The row's title button is stretched over the whole
 // row (an ::after overlay), so the row is one click target and one tab stop; UTable's own
 // @select is not used, as it would make every <tr> a second role="button" around it.
-const props = defineProps<{ items: LibraryItem[]; total: number }>()
+const props = defineProps<{
+  items: LibraryItem[]
+  total: number
+  /** The table shows a narrowed Library: its empty state says nothing matched. */
+  filtered?: boolean
+  /** The column set, in order; hidden ones are skipped. Title is always shown. */
+  columns: LibraryColumnPref[]
+}>()
 const query = defineModel<LibraryQuery>('query', { required: true })
 const activeId = defineModel<string | null>('activeId', { default: null })
 
 const { t } = useI18n()
 
-const columns: TableColumn<LibraryItem>[] = [
-  { id: 'title' },
-  { id: 'album', meta: { class: { th: 'w-[164px]', td: 'w-[164px]' } } },
-  { id: 'duration', meta: { class: { th: 'w-[72px] text-right', td: 'w-[72px] text-right' } } },
-]
+// Every column but Title: its width and what its cell shows. These are rendered from the
+// column definitions rather than #<id>-cell slots, as the set and order are the user's
+// choice (a slot per column would list all ten). Title, the stretched row button and the
+// sort control, keeps its own slots below.
+const COLUMN_CELLS: Record<Exclude<LibraryColumnId, 'title'>, { width: string; end?: boolean; mono?: boolean; value: (i: LibraryItem) => string }> = {
+  artist: { width: 'w-[150px]', value: (i) => i.metadata?.artist ?? '' },
+  album: { width: 'w-[164px]', value: (i) => i.metadata?.album ?? '' },
+  year: { width: 'w-[72px]', mono: true, value: (i) => i.metadata?.recordedAt?.slice(0, 4) ?? '' },
+  track: { width: 'w-[88px]', end: true, mono: true, value: (i) => (i.metadata?.track === undefined ? '' : String(i.metadata.track)) },
+  genre: { width: 'w-[130px]', value: (i) => i.metadata?.genre ?? '' },
+  comment: { width: 'w-[180px]', value: (i) => i.metadata?.comment ?? '' },
+  date: { width: 'w-[112px]', mono: true, value: (i) => i.metadata?.recordedAt ?? '' },
+  composer: { width: 'w-[150px]', value: (i) => i.metadata?.composer ?? '' },
+  duration: { width: 'w-[72px]', end: true, mono: true, value: (i) => formatDuration(i.audioProperties?.duration) },
+  bitrate: { width: 'w-[96px]', end: true, mono: true, value: (i) => (i.audioProperties?.bitrate ? `${i.audioProperties.bitrate} kbps` : '') },
+}
+
+const columns = computed<TableColumn<LibraryItem>[]>(() =>
+  props.columns
+    .filter((c) => c.visible || c.id === 'title')
+    .map((c): TableColumn<LibraryItem> => {
+      if (c.id === 'title') return { id: 'title' }
+      const cell = COLUMN_CELLS[c.id]
+      const widthClass = `${cell.width}${cell.end ? ' text-right' : ''}`
+      return {
+        id: c.id,
+        header: () => t(`library.columns.${c.id}`),
+        cell: ({ row }) => h('span', { class: ['block truncate', cell.mono && 'font-mono text-xs'] }, cell.value(row.original)),
+        meta: { class: { th: widthClass, td: widthClass } },
+      }
+    }),
+)
 
 function rowClass(row: TableRow<LibraryItem>): string {
   return activeId.value === row.original.id
@@ -53,7 +89,7 @@ function goToPage(page: number) {
       data-test="library-empty"
       variant="outline"
       icon="i-lucide-library"
-      :description="t('library.empty')"
+      :description="filtered ? t('shell.library.noMatch') : t('library.empty')"
       class="bg-default"
     />
 
@@ -87,8 +123,6 @@ function goToPage(page: number) {
           <span v-if="titleSort" class="sr-only">{{ t(`shell.library.sorted.${titleSort}`) }}</span>
         </UButton>
       </template>
-      <template #album-header>{{ t('library.columns.album') }}</template>
-      <template #duration-header>{{ t('library.columns.duration') }}</template>
 
       <template #title-cell="{ row }">
         <UButton
@@ -104,12 +138,6 @@ function goToPage(page: number) {
           </span>
           <span class="w-full truncate font-mono text-xs font-normal text-muted">{{ row.original.filename }}</span>
         </UButton>
-      </template>
-      <template #album-cell="{ row }">
-        <span class="block truncate">{{ row.original.metadata?.album }}</span>
-      </template>
-      <template #duration-cell="{ row }">
-        <span class="font-mono text-xs">{{ formatDuration(row.original.audioProperties?.duration) }}</span>
       </template>
     </UTable>
 

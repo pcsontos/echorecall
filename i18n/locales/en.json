@@ -664,6 +664,22 @@
       "fields": {
         "title": "Editor fields",
         "description": "Which tags show in the tag editor on the right."
+      },
+      "search": {
+        "placeholder": "Search title, text, tags…",
+        "label": "Search the Library"
+      },
+      "filters": {
+        "date": "Date",
+        "active": "{filter}: {value}",
+        "clear": "Clear the {filter} filter",
+        "noOptions": "No values to choose from"
+      },
+      "noMatch": "No Recordings match the filters.",
+      "columns": {
+        "title": "Table columns",
+        "description": "Which columns show, and in what order.",
+        "alwaysVisible": "Always visible"
       }
     }
   }

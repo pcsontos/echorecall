@@ -2,7 +2,12 @@
 import type { LibraryQuery } from '#core/client'
 import type { LibraryItem } from '../../composables/useLibrary'
 import type { TagDraft } from '../../composables/useTagDrafts'
-import { defaultInspectorFields, type InspectorFieldId } from '../../composables/useViewPreferences'
+import {
+  defaultInspectorFields,
+  defaultV2LibraryColumns,
+  type InspectorFieldId,
+  type LibraryColumnId,
+} from '../../composables/useViewPreferences'
 
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
@@ -13,7 +18,7 @@ definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
 const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update } = useLibrary()
-const { inspectorFields, setInspectorFields } = useViewPreferences()
+const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
@@ -24,6 +29,7 @@ const loaded = ref(false)
 // mounted, render the default field set, or hydration keeps the server's fields and order.
 const hydrated = ref(false)
 const fields = computed(() => (hydrated.value ? inspectorFields.value : defaultInspectorFields()))
+const columns = computed(() => (hydrated.value ? v2LibraryColumns.value : defaultV2LibraryColumns()))
 onMounted(async () => {
   hydrated.value = true
   await load()
@@ -37,6 +43,43 @@ function onQuery(next: LibraryQuery) {
   query.value = next
   load()
 }
+
+// --- Search (#134) --------------------------------------------------------------------
+// The field shows what is typed at once; the Library is read again after a short pause in
+// typing, from page 1, so every keystroke does not start a read of its own.
+const searchInput = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
+const SEARCH_DELAY_MS = 250
+const search = ref(query.value.q ?? '')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    const q = value.trim() || undefined
+    if (q === query.value.q) return
+    onQuery({ ...query.value, q, page: 1 })
+  }, SEARCH_DELAY_MS)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+// --- Filter chips (#134) --------------------------------------------------------------
+// Genre and Language offer every value seen on a page read so far (the API has no list of
+// them), so narrowing the table does not take the other values off the menu.
+const seenGenres = ref(new Set<string>())
+const seenLanguages = ref(new Set<string>())
+watch(items, (list) => {
+  for (const i of list) {
+    if (i.metadata?.genre) seenGenres.value.add(i.metadata.genre)
+    for (const l of i.metadata?.languages ?? []) seenLanguages.value.add(l)
+  }
+})
+const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b))
+const genreOptions = computed(() => sorted(seenGenres.value))
+const languageOptions = computed(() => sorted(seenLanguages.value))
+// Whether the table shows a narrowed Library (its empty state then says nothing matched).
+const filtered = computed(() => {
+  const q = query.value
+  return !!(q.q || q.format || q.genre || q.language || q.recordedFrom || q.recordedTo)
+})
 
 // A reload can drop the active Recording from the loaded page: the inspector then empties.
 // Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
@@ -111,7 +154,22 @@ function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
     if (!fieldsOpen.value) save()
+    return
   }
+  // "/" jumps to the search field (#134), unless it is being typed into a field, or a
+  // dialog, a chip menu or the Date calendar is open.
+  if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event.target)) {
+    if (fieldsOpen.value || columnsOpen.value || inOverlay(event.target)) return
+    event.preventDefault()
+    searchInput.value?.inputRef?.focus()
+  }
+}
+function inOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="dialog"], [role="menu"]')
+}
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
@@ -119,10 +177,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 // The Visible fields dialog (the inspector's gear): which fields the inspector shows, in
 // what order. The source text block and the Notes tag have their own labels.
 const fieldsOpen = ref(false)
+const columnsOpen = ref(false)
 function fieldLabel(id: InspectorFieldId): string {
   if (id === 'sourceText') return t('shell.library.inspector.sourceText')
   return t(`library.inspector.fields.${id === 'text' ? 'notes' : id}`)
 }
+
+// The Columns dialog (#134, the column chooser above the table): which columns the table
+// shows, in what order; Title is always shown.
+const columnLabel = (id: LibraryColumnId) => t(`library.columns.${id}`)
 
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
@@ -140,15 +203,41 @@ async function step(go: typeof gotoNext) {
 <template>
   <div data-test="v2-library" class="flex min-h-0 flex-1">
     <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
-      <header class="flex flex-col gap-1.5">
-        <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.library') }}</p>
-        <h1 class="flex items-baseline gap-2.5">
-          <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
-            {{ t('shell.library.title') }}
-          </span>
-          <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
-        </h1>
+      <header class="flex items-end justify-between gap-6">
+        <div class="flex flex-col gap-1.5">
+          <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.library') }}</p>
+          <h1 class="flex items-baseline gap-2.5">
+            <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
+              {{ t('shell.library.title') }}
+            </span>
+            <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
+          </h1>
+        </div>
+        <UInput
+          ref="searchInput"
+          v-model="search"
+          data-test="library-search"
+          type="search"
+          icon="i-lucide-search"
+          :placeholder="t('shell.library.search.placeholder')"
+          :aria-label="t('shell.library.search.label')"
+          aria-keyshortcuts="/"
+          class="w-[300px] shrink-0"
+          :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
+        >
+          <template #trailing>
+            <UKbd value="/" variant="outline" />
+          </template>
+        </UInput>
       </header>
+
+      <V2LibraryFilters
+        :query="query"
+        :genres="genreOptions"
+        :languages="languageOptions"
+        @update:query="onQuery"
+        @open-columns-dialog="columnsOpen = true"
+      />
 
       <UAlert
         v-if="error"
@@ -172,6 +261,8 @@ async function step(go: typeof gotoNext) {
         :query="query"
         :items="items"
         :total="total"
+        :filtered="filtered"
+        :columns="columns"
         @update:query="onQuery"
       />
     </div>
@@ -203,6 +294,19 @@ async function step(go: typeof gotoNext) {
       field-test-prefix="field"
       dialog-test-prefix="inspector-fields"
       @apply="setInspectorFields"
+    />
+    <V2VisibleFieldsDialog
+      v-model:open="columnsOpen"
+      :fields="v2LibraryColumns"
+      :defaults="defaultV2LibraryColumns"
+      :label="columnLabel"
+      :locked="['title']"
+      :locked-label="t('shell.library.columns.alwaysVisible')"
+      :title="t('shell.library.columns.title')"
+      :description="t('shell.library.columns.description')"
+      field-test-prefix="column"
+      dialog-test-prefix="columns"
+      @apply="setV2LibraryColumns"
     />
   </div>
 </template>

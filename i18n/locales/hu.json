@@ -664,6 +664,22 @@
       "fields": {
         "title": "Szerkesztő mezői",
         "description": "Mely címkék jelenjenek meg a jobb oldali címkeszerkesztőben."
+      },
+      "search": {
+        "placeholder": "Keresés cím, szöveg, címke…",
+        "label": "Keresés a könyvtárban"
+      },
+      "filters": {
+        "date": "Dátum",
+        "active": "{filter}: {value}",
+        "clear": "{filter} szűrő törlése",
+        "noOptions": "Nincs választható érték"
+      },
+      "noMatch": "Nincs a szűrésnek megfelelő felvétel.",
+      "columns": {
+        "title": "Táblázat oszlopai",
+        "description": "Mely oszlopok látszanak, és milyen sorrendben.",
+        "alwaysVisible": "Mindig látható"
       }
     }
   }
