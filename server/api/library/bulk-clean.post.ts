@@ -5,7 +5,7 @@ import { respondError } from '../../utils/errors'
 // POST /api/library/bulk-clean — remove a batch of saved items by date and/or
 // voice (FR-037). At least one filter is required; the service rejects an empty
 // filter with a 400 so this can never wipe the whole library. Returns the number
-// of rows + audio files removed. The UI confirms before calling.
+// of rows + audio files removed and their ids. The UI confirms before calling.
 export default defineEventHandler(async (event) => {
   try {
     const body = await readBody<BulkCleanFilter>(event)

@@ -45,6 +45,9 @@ export { MAX_INPUT_LENGTH, normalizeSpeed } from './tts/generate'
 export { MODEL_PRICING, estimateItemCost, inputCostPerCharacter } from './tts/pricing'
 export type { CostEstimate } from './tts/pricing'
 
+// Bulk-clean: whether a filter narrows anything (the UI and the service share the rule).
+export { hasBulkCleanFilter } from './library/bulk-clean-filter'
+
 // Naming rules (slug) — shared so the client preview matches the server result.
 export { slugify } from './naming/slug'
 

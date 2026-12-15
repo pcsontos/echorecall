@@ -157,21 +157,36 @@ export function useLibrary() {
 
   /**
    * Bulk-clean the library by date and/or voice (FR-037): remove every matching
-   * item and its audio, then reload. Returns how many were removed (undefined on
-   * failure). The caller confirms first. An empty filter is rejected server-side.
+   * item and its audio, then reload. Returns how many were removed and their ids
+   * (undefined on failure: `error` then says so). The caller confirms first. An
+   * empty filter is rejected server-side.
    */
-  async function bulkClean(filter: BulkCleanFilter): Promise<number | undefined> {
+  async function bulkClean(filter: BulkCleanFilter): Promise<{ deleted: number; ids: string[] } | undefined> {
     error.value = null
+    let res: { deleted: number; ids: string[] }
     try {
-      const res = await $fetch<{ deleted: number }>('/api/library/bulk-clean', {
+      res = await $fetch<{ deleted: number; ids: string[] }>('/api/library/bulk-clean', {
         method: 'POST',
         body: filter,
       })
-      await load()
-      return res.deleted
     } catch {
       error.value = t('library.errors.bulkClean')
+      return
     }
+    await load()
+    return res
+  }
+
+  /**
+   * How many Recordings a bulk-clean with this filter would delete: the list's `total`
+   * for the same voice / created_at filter (the server builds both from one WHERE).
+   * Throws on failure.
+   */
+  async function countMatching(filter: BulkCleanFilter): Promise<number> {
+    const res = await $fetch<{ total: number }>('/api/generations', {
+      query: toParams({ voiceId: filter.voiceId, from: filter.from, to: filter.to, pageSize: 1 }),
+    })
+    return res.total
   }
 
   /**
@@ -322,6 +337,7 @@ export function useLibrary() {
     update,
     remove,
     bulkClean,
+    countMatching,
     removeMany,
     bulkRetag,
     bulkRetagFields,

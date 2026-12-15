@@ -723,6 +723,26 @@
         "open": "Tömeges címkézés",
         "cleared": "törlődik",
         "unsaved": "{n} kijelölt felvételnek mentetlen címkemódosítása van; ha később mented, felülírja ezt a változtatást."
+      },
+      "cleanup": {
+        "menu": "További műveletek",
+        "open": "Könyvtár takarítása",
+        "title": "Könyvtár takarítása",
+        "description": "Minden felvétel törlődik, ami megfelel a szűrőknek, a hangfájljaikkal együtt.",
+        "voice": "Hang",
+        "anyVoice": "Bármely hang",
+        "searchVoice": "Hang keresése…",
+        "dateRange": "Dátumtartomány",
+        "anyDate": "Bármely dátum",
+        "clearDates": "Dátumok törlése",
+        "needFilter": "Válassz hangot és/vagy dátumtartományt.",
+        "counting": "Találatok számolása…",
+        "countFailed": "Nem sikerült megszámolni a megfelelő felvételeket.",
+        "matches": "felvétel felel meg a szűrőknek. A törlés nem vonható vissza.",
+        "cancel": "Mégse",
+        "close": "Bezárás",
+        "confirm": "Felvételek törlése | {n} felvétel törlése | {n} felvétel törlése",
+        "failed": "Nem sikerült a könyvtár takarítása. Próbáld újra."
       }
     }
   }

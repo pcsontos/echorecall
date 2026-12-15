@@ -46,7 +46,7 @@ function serviceAt(when: string) {
 }
 
 describe('LibraryService.bulkClean', () => {
-  it('removes matching rows and their audio files, returning the deleted count', async () => {
+  it('removes matching rows and their audio files, returning the deleted count and ids', async () => {
     const a = await serviceAt('2026-06-15T09:00:00.000Z').save(
       { text: 'a', voiceId: 'alloy' },
       Buffer.from('A'),
@@ -62,7 +62,8 @@ describe('LibraryService.bulkClean', () => {
 
     const result = await service.bulkClean({ voiceId: 'alloy' })
 
-    expect(result).toEqual({ deleted: 2 })
+    expect(result.deleted).toBe(2)
+    expect([...result.ids].sort()).toEqual([a.id, c.id].sort())
     expect(await audio.existsAt(a.path)).toBe(false)
     expect(await audio.existsAt(c.path)).toBe(false)
     // The non-matching row and its file survive.
@@ -82,7 +83,7 @@ describe('LibraryService.bulkClean', () => {
 
     const result = await service.bulkClean({ from: '2026-06-16T00:00:00.000Z' })
 
-    expect(result).toEqual({ deleted: 1 })
+    expect(result).toEqual({ deleted: 1, ids: [b.id] })
     expect(await audio.existsAt(b.path)).toBe(false)
     expect(await audio.existsAt(a.path)).toBe(true)
   })
@@ -92,7 +93,7 @@ describe('LibraryService.bulkClean', () => {
       { text: 'a', voiceId: 'alloy' },
       Buffer.from('A'),
     )
-    expect(await service.bulkClean({ voiceId: 'nobody' })).toEqual({ deleted: 0 })
+    expect(await service.bulkClean({ voiceId: 'nobody' })).toEqual({ deleted: 0, ids: [] })
     expect(service.list().total).toBe(1)
   })
 

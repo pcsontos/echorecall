@@ -11,6 +11,7 @@ import { resolveArchiveEntries } from '../batch/archive'
 import { tagAudio } from '../tagging/tag-audio'
 import type { AudioTagger } from '../tagging/tagger'
 import type { BulkCleanFilter, GenerationRepository, LibraryListResult } from './repository'
+import { hasBulkCleanFilter } from './bulk-clean-filter'
 import type { FileAudioStore } from './audio-store'
 
 /** Input for persisting a successful generation. */
@@ -299,13 +300,14 @@ export class LibraryService {
 
   /**
    * Bulk-clean the library by date and/or voice (FR-037): remove every matching
-   * row and its stored audio, returning how many were deleted. At least one
+   * row and its stored audio, returning how many were deleted and their ids (so a
+   * client can drop them from its selection and unsaved edits). At least one
    * filter is required — an empty filter is rejected so this can never wipe the
    * whole library (the UI also confirms before calling). File deletion is
    * best-effort per row: a missing/locked file never aborts cleaning the rest.
    */
-  async bulkClean(filter: BulkCleanFilter): Promise<{ deleted: number }> {
-    if (!filter.from && !filter.to && !filter.voiceId) {
+  async bulkClean(filter: BulkCleanFilter): Promise<{ deleted: number; ids: string[] }> {
+    if (!hasBulkCleanFilter(filter)) {
       throw new DomainError(
         'EMPTY_INPUT',
         'At least one filter (date range or voice) is required to clean the library.',
@@ -320,6 +322,6 @@ export class LibraryService {
         // not stop us cleaning the remaining matches.
       }
     }
-    return { deleted: removed.length }
+    return { deleted: removed.length, ids: removed.map((g) => g.id) }
   }
 }
