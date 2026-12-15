@@ -14,6 +14,12 @@ export interface LibraryItem extends Omit<Generation, 'path'> {
   audioProperties?: AudioProperties
 }
 
+/** The outcome of a bulk update: how many Recordings were updated, and the ids that failed. */
+export interface BulkResult {
+  succeeded: number
+  failed: string[]
+}
+
 /** Pull the stable domain error code out of an `$fetch` failure, if any. */
 function errorCode(err: unknown): string | undefined {
   const data = (err as { data?: { error?: { code?: string } } })?.data
@@ -194,12 +200,30 @@ export function useLibrary() {
     return { succeeded, failed }
   }
 
+  /** Read one Library entry by id (it may be on a page that is not loaded); throws on failure. */
+  function getOne(id: string): Promise<LibraryItem> {
+    return $fetch<LibraryItem>(`/api/generations/${id}`)
+  }
+
   /**
-   * 006 · R-BULK — overwrite one editable tag field across the selection, reusing the
-   * existing per-item retag (`update`). Runs SEQUENTIALLY (keeps the single-writer
-   * behaviour + deterministic reporting), merging the field over each row's current
-   * metadata so other tags are preserved. Returns succeeded count + the ids that
-   * failed (surface them, leave the rest applied).
+   * 006 · R-BULK — overwrite one editable tag field across the selection (the old
+   * /library dialog); a one-change call of `bulkRetagFields`.
+   */
+  function bulkRetag(
+    ids: string[],
+    field: keyof Metadata,
+    value: unknown,
+  ): Promise<BulkResult> {
+    return bulkRetagFields(ids, [{ field, value }])
+  }
+
+  /**
+   * Overwrite several tag fields across the selection (006 · R-BULK, extended to many
+   * fields in #136), reusing the per-item retag (`update`): ONE update per Recording
+   * carrying every change. Runs SEQUENTIALLY (keeps the single-writer behaviour +
+   * deterministic reporting), merging the changes over each row's current metadata so
+   * other tags are preserved. An empty value clears its field. Returns succeeded count +
+   * the ids that failed (surface them, leave the rest applied).
    *
    * The retag is a WHOLESALE metadata replace, so it must carry the row's CURRENT
    * tags. `selectedIds` persists across pages, so a selected row may not be on the
@@ -207,14 +231,12 @@ export function useLibrary() {
    * row is reported failed and skipped rather than overwritten with a partial set
    * (which would silently wipe its other tags — a real data-loss bug).
    */
-  async function bulkRetag(
+  async function bulkRetagFields(
     ids: string[],
-    field: keyof Metadata,
-    value: unknown,
-  ): Promise<{ succeeded: number; failed: string[] }> {
+    changes: { field: keyof Metadata; value: unknown }[],
+  ): Promise<BulkResult> {
     let succeeded = 0
     const failed: string[] = []
-    const clearing = value === '' || value === null || value === undefined
     for (const id of ids) {
       const loaded = items.value.find((i) => i.id === id)
       let current: Metadata
@@ -222,16 +244,19 @@ export function useLibrary() {
         current = loaded.metadata ?? {}
       } else {
         try {
-          current = (await $fetch<LibraryItem>(`/api/generations/${id}`)).metadata ?? {}
+          current = (await getOne(id)).metadata ?? {}
         } catch {
           failed.push(id)
           continue
         }
       }
-      // Clearing omits the key; otherwise overwrite it (other tags preserved).
-      const metadata: Metadata = clearing
-        ? (Object.fromEntries(Object.entries(current).filter(([k]) => k !== field)) as Metadata)
-        : { ...current, [field]: value }
+      const metadata = changes.reduce<Metadata>((acc, { field, value }) => {
+        const clearing = value === '' || value === null || value === undefined
+        // Clearing omits the key; otherwise overwrite it (other tags preserved).
+        return clearing
+          ? (Object.fromEntries(Object.entries(acc).filter(([k]) => k !== field)) as Metadata)
+          : { ...acc, [field]: value }
+      }, current)
       const result = await update(id, { metadata })
       if (result) succeeded++
       else failed.push(id)
@@ -299,6 +324,8 @@ export function useLibrary() {
     bulkClean,
     removeMany,
     bulkRetag,
+    bulkRetagFields,
+    getOne,
     hasPrev,
     hasNext,
     gotoNext,

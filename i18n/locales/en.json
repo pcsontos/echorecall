@@ -697,6 +697,23 @@
         "button": "Delete recording",
         "failed": "{n} recording could not be deleted; it stays selected so you can try again. | {n} recordings could not be deleted; they stay selected so you can try again.",
         "oneFailed": "Could not delete the recording. Please try again."
+      },
+      "bulkTag": {
+        "title": "Bulk tagging",
+        "description": "{n} selected recording · other tags stay unchanged | {n} selected recordings · other tags stay unchanged",
+        "field": "Field",
+        "value": "New {field}",
+        "remove": "Remove {field}",
+        "add": "Add field",
+        "preview": "Preview",
+        "more": "+ {n} more recording | + {n} more recordings",
+        "result": "{succeeded} updated, {failed} failed.",
+        "cancel": "Cancel",
+        "close": "Close",
+        "apply": "Apply to {n} recording | Apply to {n} recordings",
+        "open": "Bulk tagging",
+        "cleared": "cleared",
+        "unsaved": "{n} selected recording has unsaved tag edits; saving them later overwrites this change. | {n} selected recordings have unsaved tag edits; saving them later overwrites this change."
       }
     }
   }
