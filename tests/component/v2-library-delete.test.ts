@@ -43,10 +43,18 @@ function makeRecording(n: number): RecordingFixture {
 let recordings: RecordingFixture[] = []
 let deletes: string[] = []
 let failDeletes = new Set<string>()
+// When set, list reads fail (the Library cannot be read).
+let failReads = false
+// When set, a DELETE waits for this promise (the test decides when it finishes).
+let deleteGate: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
   defineEventHandler((event) => {
     const q = getQuery(event)
+    if (failReads) {
+      setResponseStatus(event, 500)
+      return { error: { code: 'READ_FAILED', message: 'read failed' } }
+    }
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
     return { generations: recordings.slice((page - 1) * pageSize, page * pageSize), total: recordings.length, page, pageSize }
@@ -56,8 +64,9 @@ for (let n = 1; n <= 25; n++) {
   const id = `r${String(n).padStart(2, '0')}`
   registerEndpoint(`/api/generations/${id}`, {
     method: 'DELETE',
-    handler: defineEventHandler((event) => {
+    handler: defineEventHandler(async (event) => {
       deletes.push(id)
+      if (deleteGate) await deleteGate
       if (failDeletes.has(id)) {
         setResponseStatus(event, 500)
         return { error: { code: 'DELETE_FAILED', message: 'delete failed' } }
@@ -74,6 +83,8 @@ beforeEach(() => {
   recordings = [makeRecording(3), makeRecording(2), makeRecording(1)]
   deletes = []
   failDeletes = new Set()
+  failReads = false
+  deleteGate = null
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -151,7 +162,7 @@ describe('v2 Library bulk delete (#135)', () => {
     await check(w, 'r02')
     await w.find('[data-test="bulk-delete"]').trigger('click')
     await settle()
-    expect(dialog()?.textContent).toContain('Törlöd a 2 kijelölt felvételt?')
+    expect(dialog()?.textContent).toContain('Törlöd a kijelölt 2 felvételt?')
     expect(dialog()?.textContent).toContain('2 felvétel törlése')
 
     await clickDialog(w, 'confirm-cancel')
@@ -191,7 +202,7 @@ describe('v2 Library bulk delete (#135)', () => {
     expect(w.find('[data-test="library-count"]').text()).toBe('2')
     expect(selectionBar(w).text()).toContain('1 kijelölve')
     expect(w.find('[data-test="row-select-r02"]').attributes('aria-checked')).toBe('true')
-    expect(w.find('[data-test="delete-error"]').text()).toContain('1 felvételt nem sikerült törölni')
+    expect(w.find('[data-test="delete-error"]').text()).toContain('1 felvételt nem sikerült törölni; kijelölve maradt,')
     // The table stays: a failed delete is not "the Library cannot be read".
     expect(w.find('[data-test="library-error"]').exists()).toBe(false)
     expect(w.findAll('[data-test="library-row"]')).toHaveLength(2)
@@ -276,5 +287,57 @@ describe('v2 Library: deleting from the inspector (#135)', () => {
     await settle()
     await clickDialog(w, 'confirm-ok')
     expect(w.find('[data-test="inspector-dirty"]').text()).toBe('1 nem mentett módosítás')
+  })
+})
+
+describe('v2 Library: deleting, edge cases (#135)', () => {
+  it('shows a failed read after a successful delete as the Library error, not as a failed delete', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    await w.find('[data-test="delete-item"]').trigger('click')
+    await settle()
+    failReads = true
+    await clickDialog(w, 'confirm-ok')
+
+    expect(deletes).toEqual(['r03'])
+    expect(w.find('[data-test="delete-error"]').exists()).toBe(false)
+    expect(w.find('[data-test="library-error"]').text()).toContain('Nem sikerült betölteni a könyvtárat')
+  })
+
+  it('empties the inspector and drops the edits when the active Recording is deleted with the selection', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    await w.find('[data-test="field-title"]').setValue('Lesson 3 (draft)')
+    await settle()
+    await check(w, 'r03')
+    await w.find('[data-test="bulk-delete"]').trigger('click')
+    await settle()
+    await clickDialog(w, 'confirm-ok')
+
+    expect(w.find('[data-test="tags-empty"]').exists()).toBe(true)
+    expect(w.find('[data-test="inspector-dirty"]').exists()).toBe(false)
+  })
+
+  it('keeps a Recording selected while the deletes run selected afterwards', async () => {
+    let open!: () => void
+    deleteGate = new Promise((resolve) => (open = resolve))
+    const w = await mountPage()
+    await check(w, 'r03')
+    await w.find('[data-test="bulk-delete"]').trigger('click')
+    await settle()
+    await clickDialog(w, 'confirm-ok')
+    // The delete is still running: select another Recording meanwhile.
+    await check(w, 'r01')
+    open()
+    await settle()
+
+    expect(deletes).toEqual(['r03'])
+    expect(selectionBar(w).text()).toContain('1 kijelölve')
+    expect(w.find('[data-test="row-select-r01"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('names the Recording on each row checkbox', async () => {
+    const w = await mountPage()
+    expect(w.find('[data-test="row-select-r02"]').attributes('aria-label')).toBe('Lesson 2 kijelölése')
   })
 })

@@ -155,7 +155,7 @@ function discard() {
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value && !bulkDeleteOpen.value && !deleteOneOpen.value) save()
+    if (!fieldsOpen.value && !deleteOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
@@ -190,59 +190,74 @@ function fieldLabel(id: InspectorFieldId): string {
 const columnLabel = (id: LibraryColumnId) => t(`library.columns.${id}`)
 
 // --- Selecting and deleting (#135) ----------------------------------------------------
-// The selection is kept across pages and reads; Törlés in the selection bar deletes it after
-// the confirmation. A deleted Recording's unsaved Tags edits are dropped with it; the ones
-// that could not be deleted stay selected, and the message above the table says how many.
+// The selection is kept across pages and reads; Törlés in the selection bar deletes it, the
+// inspector's trash icon deletes the active Recording, each after its confirmation. What is
+// deleted is fixed when the dialog opens, so neither a selection change nor ↑/↓ finishing
+// behind it changes it. A deleted Recording leaves the selection and loses its unsaved Tags
+// edits; the ones that could not be deleted stay selected, and the message above the table
+// says so.
 const selectedIds = ref(new Set<string>())
 const deleteError = ref<string | null>(null)
-const bulkDeleteOpen = ref(false)
-// The count is fixed while the dialog is open (the selection cannot change behind it).
-const bulkDeleteCount = ref(0)
+type PendingDelete = { kind: 'selection'; ids: string[] } | { kind: 'one'; id: string; title: string }
+// Kept after the dialog closes, so its texts do not change while it fades out.
+const pendingDelete = ref<PendingDelete | null>(null)
+const deleteOpen = ref(false)
 function askBulkDelete() {
-  bulkDeleteCount.value = selectedIds.value.size
-  bulkDeleteOpen.value = true
+  pendingDelete.value = { kind: 'selection', ids: [...selectedIds.value] }
+  deleteOpen.value = true
 }
-async function confirmBulkDelete() {
-  bulkDeleteOpen.value = false
+function askDeleteOne() {
+  if (!activeItem.value) return
+  pendingDelete.value = { kind: 'one', id: activeItem.value.id, title: recordingTitle(activeItem.value) }
+  deleteOpen.value = true
+}
+const deleteDialog = computed(() => {
+  const pending = pendingDelete.value
+  if (pending?.kind === 'one') {
+    return {
+      title: t('shell.library.delete.oneTitle'),
+      message: t('shell.library.delete.oneMessage', { title: pending.title }),
+      confirm: t('shell.library.delete.oneConfirm'),
+    }
+  }
+  const n = pending?.ids.length ?? 0
+  return {
+    title: t('shell.library.delete.manyTitle', n),
+    message: t('shell.library.delete.manyMessage'),
+    confirm: t('shell.library.delete.manyConfirm', n),
+  }
+})
+async function confirmDelete() {
+  const pending = pendingDelete.value
+  deleteOpen.value = false
+  if (!pending) return
   deleteError.value = null
-  const { succeeded, failed } = await removeMany([...selectedIds.value])
+  if (pending.kind === 'one') {
+    if (await remove(pending.id)) {
+      afterDelete([pending.id])
+    } else {
+      // useLibrary reports a failed delete through its shared `error`, which this page shows
+      // as "the Library cannot be read" in place of the table; a failed delete keeps the table.
+      error.value = null
+      deleteError.value = t('shell.library.delete.oneFailed')
+    }
+    return
+  }
+  const { succeeded, failed } = await removeMany(pending.ids)
   afterDelete(succeeded)
-  selectedIds.value = new Set(failed)
   if (failed.length > 0) {
-    // useLibrary reports the failure through its shared `error`, which this page shows as
-    // "the Library cannot be read" in place of the table; here the table stays.
-    error.value = null
+    // As above; but a failed reload after the deletes is the Library's error, and stays.
+    if (error.value === t('library.errors.delete')) error.value = null
     deleteError.value = t('shell.library.delete.failed', failed.length)
   }
 }
 
-// The inspector's trash icon deletes the active Recording, after its own confirmation.
-const deleteOneOpen = ref(false)
-const deleteOneTitle = ref('')
-function askDeleteOne() {
-  if (!activeItem.value) return
-  deleteOneTitle.value = recordingTitle(activeItem.value)
-  deleteOneOpen.value = true
-}
-async function confirmDeleteOne() {
-  deleteOneOpen.value = false
-  const id = activeId.value
-  if (!id) return
-  deleteError.value = null
-  await remove(id)
-  if (error.value) {
-    // As above: the failure is the delete's to report; the table stays.
-    error.value = null
-    deleteError.value = t('shell.library.delete.oneFailed')
-    return
-  }
-  if (selectedIds.value.has(id)) selectedIds.value = new Set([...selectedIds.value].filter((s) => s !== id))
-  afterDelete([id])
-}
-
 function afterDelete(deleted: string[]) {
+  if (deleted.length === 0) return
+  const gone = new Set(deleted)
+  selectedIds.value = new Set([...selectedIds.value].filter((id) => !gone.has(id)))
   for (const id of deleted) drafts.discard(id)
-  if (activeId.value && deleted.includes(activeId.value)) activeId.value = null
+  if (activeId.value && gone.has(activeId.value)) activeId.value = null
   // Deleting the last page's Recordings leaves a page past the end: useLibrary then moves
   // the query to the last page, but (with no watcher on `query` here) does not read it.
   if (items.value.length === 0 && total.value > 0) load()
@@ -359,21 +374,16 @@ async function step(go: typeof gotoNext) {
       @delete="askDeleteOne"
       @open-fields-dialog="fieldsOpen = true"
     />
-    <V2DeleteDialog
-      :open="bulkDeleteOpen"
-      :title="t('shell.library.delete.manyTitle', bulkDeleteCount)"
-      :message="t('shell.library.delete.manyMessage')"
-      :confirm-label="t('shell.library.delete.manyConfirm', bulkDeleteCount)"
-      @confirm="confirmBulkDelete"
-      @cancel="bulkDeleteOpen = false"
-    />
-    <V2DeleteDialog
-      :open="deleteOneOpen"
-      :title="t('shell.library.delete.oneTitle')"
-      :message="t('shell.library.delete.oneMessage', { title: deleteOneTitle })"
-      :confirm-label="t('shell.library.delete.oneConfirm')"
-      @confirm="confirmDeleteOne"
-      @cancel="deleteOneOpen = false"
+    <V2ConfirmDialog
+      :open="deleteOpen"
+      :title="deleteDialog.title"
+      :message="deleteDialog.message"
+      :confirm-label="deleteDialog.confirm"
+      :cancel-label="t('shell.library.delete.cancel')"
+      icon="i-lucide-trash-2"
+      tone="error"
+      @confirm="confirmDelete"
+      @cancel="deleteOpen = false"
     />
     <V2VisibleFieldsDialog
       v-model:open="fieldsOpen"

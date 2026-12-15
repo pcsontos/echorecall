@@ -683,18 +683,19 @@
       },
       "selection": {
         "count": "{n} kijelölve",
-        "delete": "Törlés"
+        "delete": "Törlés",
+        "row": "{title} kijelölése"
       },
       "delete": {
         "cancel": "Mégse",
-        "manyTitle": "Törlöd a {n} kijelölt felvételt?",
+        "manyTitle": "Törlöd a kijelölt felvételt? | Törlöd a kijelölt {n} felvételt?",
         "manyMessage": "A felvételek és a hangfájljaik véglegesen törlődnek. Ez nem vonható vissza.",
         "manyConfirm": "{n} felvétel törlése",
         "oneTitle": "Törlöd ezt a felvételt?",
         "oneMessage": "A „{title}” és a hangfájlja véglegesen törlődik. Ez nem vonható vissza.",
         "oneConfirm": "Törlés",
         "button": "Felvétel törlése",
-        "failed": "{n} felvételt nem sikerült törölni; kijelölve maradtak, újrapróbálhatod.",
+        "failed": "{n} felvételt nem sikerült törölni; kijelölve maradt, újrapróbálhatod. | {n} felvételt nem sikerült törölni; kijelölve maradtak, újrapróbálhatod.",
         "oneFailed": "Nem sikerült törölni a felvételt. Próbáld újra."
       }
     }

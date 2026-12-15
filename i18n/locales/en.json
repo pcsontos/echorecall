@@ -683,7 +683,8 @@
       },
       "selection": {
         "count": "{n} selected",
-        "delete": "Delete"
+        "delete": "Delete",
+        "row": "Select {title}"
       },
       "delete": {
         "cancel": "Cancel",

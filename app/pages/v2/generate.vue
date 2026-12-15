@@ -306,9 +306,13 @@ onMounted(async () => {
       @cancel="onCancelBatchImport"
     />
 
-    <V2ReplaceQueueDialog
+    <V2ConfirmDialog
       :open="pendingDoc !== null"
-      :count="items.length"
+      :title="t('shell.generate.replaceQueue.title')"
+      :message="t('shell.generate.replaceQueue.message', items.length)"
+      :confirm-label="t('shell.generate.replaceQueue.confirm')"
+      :cancel-label="t('shell.generate.replaceQueue.cancel')"
+      icon="i-lucide-repeat"
       @confirm="onConfirmReplace"
       @cancel="pendingDoc = null"
     />

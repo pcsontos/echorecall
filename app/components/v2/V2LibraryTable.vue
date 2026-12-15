@@ -75,18 +75,12 @@ const pageSelection = computed<boolean | 'indeterminate'>(() => {
   if (selected === 0) return false
   return selected === props.items.length ? true : 'indeterminate'
 })
-function selectPage(value: boolean) {
+function select(ids: string[], value: boolean) {
   const next = new Set(selectedIds.value)
-  for (const i of props.items) {
-    if (value) next.add(i.id)
-    else next.delete(i.id)
+  for (const id of ids) {
+    if (value) next.add(id)
+    else next.delete(id)
   }
-  selectedIds.value = next
-}
-function selectRow(id: string, value: boolean) {
-  const next = new Set(selectedIds.value)
-  if (value) next.add(id)
-  else next.delete(id)
   selectedIds.value = next
 }
 
@@ -145,7 +139,7 @@ function goToPage(page: number) {
           color="neutral"
           :model-value="pageSelection"
           :aria-label="t('library.selectAll')"
-          @update:model-value="(v) => selectPage(v === true)"
+          @update:model-value="(v) => select(items.map((i) => i.id), v === true)"
         />
       </template>
       <!-- The checkbox sits above the title button's row-wide overlay, so it stays clickable. -->
@@ -155,8 +149,8 @@ function goToPage(page: number) {
           color="neutral"
           class="relative z-[1]"
           :model-value="selectedIds.has(row.original.id)"
-          :aria-label="t('library.selectRow')"
-          @update:model-value="(v) => selectRow(row.original.id, v === true)"
+          :aria-label="t('shell.library.selection.row', { title: recordingTitle(row.original) })"
+          @update:model-value="(v) => select([row.original.id], v === true)"
         />
       </template>
 
@@ -193,7 +187,7 @@ function goToPage(page: number) {
       </template>
     </UTable>
 
-    <div v-if="items.length > 0 || selectedIds.size > 0" class="flex items-center justify-between gap-4 px-1">
+    <div v-if="items.length > 0 || selectedIds.size > 0" class="flex items-center gap-4 px-1">
       <div v-if="selectedIds.size > 0" data-test="selection-bar" class="flex items-center gap-1.5">
         <span data-test="selection-count" class="pr-2 text-sm font-semibold text-highlighted" aria-live="polite">
           {{ t('shell.library.selection.count', { n: selectedIds.size }) }}
@@ -211,8 +205,7 @@ function goToPage(page: number) {
           {{ t('shell.library.selection.delete') }}
         </UButton>
       </div>
-      <span v-else />
-      <div v-if="items.length > 0" class="flex items-center gap-1">
+      <div v-if="items.length > 0" class="ml-auto flex items-center gap-1">
         <UButton
           data-test="page-prev"
           color="neutral"
