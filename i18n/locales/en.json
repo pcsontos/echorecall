@@ -646,6 +646,15 @@
     },
     "library": {
       "title": "Recordings",
+      "player": {
+        "label": "Player",
+        "play": "Play",
+        "pause": "Pause",
+        "loop": "Section",
+        "loopHint": "Repeat only the marked section",
+        "zoom": "Zoom",
+        "unavailable": "The audio of this recording cannot be played."
+      },
       "sorted": {
         "asc": "sorted ascending",
         "desc": "sorted descending"
