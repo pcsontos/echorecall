@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LibraryQuery } from '#core/client'
+import type { BulkCleanFilter, LibraryQuery } from '#core/client'
 import type { BulkResult, LibraryItem } from '../../composables/useLibrary'
 import type { TagDraft } from '../../composables/useTagDrafts'
 import {
@@ -14,15 +14,31 @@ import type { BulkChange } from '../../components/v2/V2BulkTagDialog.vue'
 // v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
 // left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
 // #133 made the inspector editable, #134 added search and filter chips, #135 selecting and
-// deleting, #136 bulk tagging, #137 the player bar under both for the active Recording;
-// library cleanup from the header menu follows in #138.
+// deleting, #136 bulk tagging, #137 the player bar under both for the active Recording,
+// #138 library cleanup from the header's ⋯ menu.
 // Dropped from the old /library on purpose (not in Paper): the resizable split, the
 // hide-inspector toggle, the status bar and the inspector's Play button.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
-const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany, bulkRetagFields, getOne } =
-  useLibrary()
+const {
+  items,
+  total,
+  error,
+  query,
+  load,
+  hasPrev,
+  hasNext,
+  gotoPrev,
+  gotoNext,
+  update,
+  remove,
+  removeMany,
+  bulkRetagFields,
+  getOne,
+  bulkClean,
+  countMatching,
+} = useLibrary()
 const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
@@ -159,7 +175,7 @@ function discard() {
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value) save()
+    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value && !cleanOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
@@ -324,6 +340,71 @@ async function applyBulkTag(changes: BulkChange[]) {
   }
 }
 
+// --- Library cleanup (#138) ------------------------------------------------------------
+// "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
+// and/or creation date range. The count comes from the list API with the same filter (the
+// server builds both from one WHERE); only the latest read's answer is kept. Bulk-clean
+// reports the deleted ids, which then leave the selection, the unsaved edits and the
+// inspector as after any delete.
+const cleanOpen = ref(false)
+const cleanFilter = ref<BulkCleanFilter>({})
+const cleanCount = ref<number | null>(null)
+const cleanCountError = ref(false)
+const cleaning = ref(false)
+// The voices on offer: the Generate catalog (built-in and gateway voices), read on first open.
+const { catalog, loadCatalog } = useSpeechCatalog()
+let catalogRead = false
+const cleanVoices = computed(() => catalog.value.voices.map((v) => ({ id: v.id, label: v.label })))
+let latestCount = 0
+async function readCleanCount() {
+  const read = ++latestCount
+  cleanCount.value = null
+  cleanCountError.value = false
+  const filter = cleanFilter.value
+  if (!filter.voiceId && !filter.from && !filter.to) return
+  try {
+    const n = await countMatching(filter)
+    if (read === latestCount) cleanCount.value = n
+  } catch {
+    if (read === latestCount) cleanCountError.value = true
+  }
+}
+watch(cleanFilter, () => {
+  if (cleanOpen.value) readCleanCount()
+})
+function openCleanup() {
+  cleanFilter.value = {}
+  cleanOpen.value = true
+  readCleanCount()
+  if (!catalogRead) {
+    catalogRead = true
+    loadCatalog()
+  }
+}
+async function confirmCleanup() {
+  const filter = cleanFilter.value
+  if (cleaning.value || !cleanCount.value || (!filter.voiceId && !filter.from && !filter.to)) return
+  cleaning.value = true
+  deleteError.value = null
+  try {
+    const result = await bulkClean(filter)
+    if (result) {
+      afterDelete(result.ids)
+    } else {
+      // useLibrary reports the failure through its shared `error`, shown in place of the
+      // table; a failed cleanup keeps the table and says so above it.
+      error.value = null
+      deleteError.value = t('shell.library.cleanup.failed')
+    }
+    cleanOpen.value = false
+  } finally {
+    cleaning.value = false
+  }
+}
+const headerMenu = computed(() => [
+  { label: t('shell.library.cleanup.open'), icon: 'i-lucide-trash-2', onSelect: openCleanup },
+])
+
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
   heldItem.value = activeItem.value
@@ -351,22 +432,34 @@ async function step(go: typeof gotoNext) {
               <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
             </h1>
           </div>
-          <UInput
-            ref="searchInput"
-            v-model="search"
-            data-test="library-search"
-            type="search"
-            icon="i-lucide-search"
-            :placeholder="t('shell.library.search.placeholder')"
-            :aria-label="t('shell.library.search.label')"
-            aria-keyshortcuts="/"
-            class="w-[300px] shrink-0"
-            :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
-          >
-            <template #trailing>
-              <UKbd value="/" variant="outline" />
-            </template>
-          </UInput>
+          <div class="flex shrink-0 items-center gap-2">
+            <UInput
+              ref="searchInput"
+              v-model="search"
+              data-test="library-search"
+              type="search"
+              icon="i-lucide-search"
+              :placeholder="t('shell.library.search.placeholder')"
+              :aria-label="t('shell.library.search.label')"
+              aria-keyshortcuts="/"
+              class="w-[300px] shrink-0"
+              :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
+            >
+              <template #trailing>
+                <UKbd value="/" variant="outline" />
+              </template>
+            </UInput>
+            <UDropdownMenu :items="headerMenu" :content="{ align: 'end' }">
+              <UButton
+                data-test="library-menu"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-ellipsis"
+                :aria-label="t('shell.library.cleanup.menu')"
+                class="size-10 justify-center rounded-[10px]"
+              />
+            </UDropdownMenu>
+          </div>
         </header>
 
         <V2LibraryFilters
@@ -473,6 +566,16 @@ async function step(go: typeof gotoNext) {
       :unsaved="bulkUnsaved"
       @apply="applyBulkTag"
       @close="bulkOpen = false"
+    />
+    <V2BulkCleanDialog
+      v-model:filter="cleanFilter"
+      :open="cleanOpen"
+      :voices="cleanVoices"
+      :count="cleanCount"
+      :count-error="cleanCountError"
+      :cleaning="cleaning"
+      @confirm="confirmCleanup"
+      @close="cleanOpen = false"
     />
     <V2VisibleFieldsDialog
       v-model:open="fieldsOpen"

@@ -723,6 +723,26 @@
         "open": "Bulk tagging",
         "cleared": "cleared",
         "unsaved": "{n} selected recording has unsaved tag edits; saving them later overwrites this change. | {n} selected recordings have unsaved tag edits; saving them later overwrites this change."
+      },
+      "cleanup": {
+        "menu": "More actions",
+        "open": "Clean up library",
+        "title": "Clean up library",
+        "description": "Every recording that matches the filters is deleted, along with its audio file.",
+        "voice": "Voice",
+        "anyVoice": "Any voice",
+        "searchVoice": "Search voices…",
+        "dateRange": "Date range",
+        "anyDate": "Any date",
+        "clearDates": "Clear dates",
+        "needFilter": "Pick a voice and/or a date range.",
+        "counting": "Counting matches…",
+        "countFailed": "Could not count the matching recordings.",
+        "matches": "recording matches the filters. This can’t be undone. | recordings match the filters. This can’t be undone.",
+        "cancel": "Cancel",
+        "close": "Close",
+        "confirm": "Delete recordings | Delete {n} recording | Delete {n} recordings",
+        "failed": "Could not clean up the library. Please try again."
       }
     }
   }
