@@ -4,9 +4,11 @@ import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 
 // v2 Visible fields dialog (#121 for the Generate Tags section, Paper "Dialógusok" ›
 // Látható mezők (Generálás); generalised in #133 for the Library inspector, › Látható mezők
-// (Címkeszerkesztő)). Edits a local working copy of a field set: a switch per field,
-// reorder by dragging the handle or Alt+↑ / Alt+↓ on it. The last visible field cannot be
-// switched off. Only Apply commits (the page persists it); Cancel, ✕ and Escape discard;
+// (Címkeszerkesztő); #134 for the Library columns, › Oszlopok beállítása (Könyvtár)). Edits
+// a local working copy of a field set: a switch per field, reorder by dragging the handle or
+// Alt+↑ / Alt+↓ on it. The last visible field cannot be switched off, nor can a `locked` one
+// (the Library's Title column), which shows `lockedLabel` in place of its switch but still
+// moves. Only Apply commits (the page persists it); Cancel, ✕ and Escape discard;
 // "Restore defaults" refills the working copy from `defaults`.
 interface FieldPref {
   id: T
@@ -24,6 +26,9 @@ const props = defineProps<{
   fieldTestPrefix: string
   /** data-test prefix of the dialog itself: `<prefix>-dialog` (the list), `-close`, `-reset`, `-cancel`, `-apply`. */
   dialogTestPrefix: string
+  /** Fields that are always visible: no switch, `lockedLabel` in its place. */
+  locked?: T[]
+  lockedLabel?: string
 }>()
 const emit = defineEmits<{ apply: [FieldPref[]] }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -127,7 +132,9 @@ function apply() {
           <span :id="`${fieldTestPrefix}-label-${field.id}`" class="flex-1 text-sm font-medium" :class="field.visible ? 'text-highlighted' : 'text-muted'">
             {{ props.label(field.id) }}
           </span>
+          <span v-if="locked?.includes(field.id)" class="text-xs text-muted">{{ lockedLabel }}</span>
           <USwitch
+            v-else
             :data-test="`${fieldTestPrefix}-toggle-${field.id}`"
             :model-value="field.visible"
             :disabled="field.visible && visibleCount <= 1"

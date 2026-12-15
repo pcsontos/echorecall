@@ -194,6 +194,38 @@ export function defaultInspectorFields(): InspectorFieldPref[] {
 }
 
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
+// The v2 Library's own column choice (#134), apart from the old /library's: there Title can
+// be hidden and every column shows by default.
+const V2_LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:v2LibraryColumns'
+/** v2 Library columns shown by default, as in Paper's table; the rest start hidden. */
+const V2_LIBRARY_DEFAULT_VISIBLE = new Set<LibraryColumnId>(['title', 'album', 'duration'])
+
+/**
+ * The v2 Library column set (#134): every column in the stored order, Title always visible.
+ * A column the stored choice lacks takes its default visibility, at its canonical end place.
+ */
+function sanitizeV2LibraryColumns(input: unknown): LibraryColumnPref[] {
+  const stored = Array.isArray(input) ? input : []
+  const storedIds = new Set(stored.map((e) => (e as { id?: unknown } | null)?.id))
+  return sanitizeOrdered(input, LIBRARY_COLUMN_IDS).map((c) => ({
+    id: c.id,
+    visible: c.id === 'title' || (storedIds.has(c.id) ? c.visible : V2_LIBRARY_DEFAULT_VISIBLE.has(c.id)),
+  }))
+}
+
+/** The v2 Library's starting column set (the dialog's "Restore defaults" state). */
+export function defaultV2LibraryColumns(): LibraryColumnPref[] {
+  return sanitizeV2LibraryColumns(undefined)
+}
+
+function readV2LibraryColumns(): LibraryColumnPref[] {
+  try {
+    const raw = storage()?.getItem(V2_LIBRARY_COLUMNS_KEY)
+    return sanitizeV2LibraryColumns(raw ? JSON.parse(raw) : undefined)
+  } catch {
+    return defaultV2LibraryColumns()
+  }
+}
 const INSPECTOR_FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
 const METADATA_FIELDS_KEY = 'echorecall:viewprefs:metadataFields'
 
@@ -335,6 +367,13 @@ export function useViewPreferences() {
     libraryColumns.value = sanitizeOrdered(undefined, LIBRARY_COLUMN_IDS)
   }
 
+  // #134 — the v2 Library's ordered column set (Title always visible).
+  const v2LibraryColumns = ref<LibraryColumnPref[]>(readV2LibraryColumns())
+  watch(v2LibraryColumns, (v) => persistRaw(V2_LIBRARY_COLUMNS_KEY, v), { deep: true, flush: 'sync' })
+  function setV2LibraryColumns(next: LibraryColumnPref[]): void {
+    v2LibraryColumns.value = sanitizeV2LibraryColumns(next)
+  }
+
   /** Commit a (possibly reordered + retoggled) inspector field set; refuses to hide all. */
   function setInspectorFields(next: InspectorFieldPref[]): void {
     const clean = sanitizeOrdered(next, INSPECTOR_FIELD_IDS)
@@ -382,6 +421,8 @@ export function useViewPreferences() {
     libraryColumns,
     setLibraryColumns,
     resetLibraryColumns,
+    v2LibraryColumns,
+    setV2LibraryColumns,
     inspectorFields,
     setInspectorFields,
     resetInspectorFields,
