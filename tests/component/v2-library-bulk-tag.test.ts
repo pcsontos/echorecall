@@ -44,10 +44,16 @@ function makeRecording(n: number): RecordingFixture {
 let recordings: RecordingFixture[] = []
 let patches: { id: string; body: { metadata?: Record<string, unknown> } }[] = []
 let failPatches = new Set<string>()
+// When set, the PATCH of `heldId` waits for this promise (the test decides when it finishes).
+let heldId: string | null = null
+// When set, list reads wait for this promise.
+let readGate: Promise<void> | null = null
+let patchGate: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
-  defineEventHandler((event) => {
+  defineEventHandler(async (event) => {
     const q = getQuery(event)
+    if (readGate) await readGate
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
     return { generations: recordings.slice((page - 1) * pageSize, page * pageSize), total: recordings.length, page, pageSize }
@@ -61,6 +67,7 @@ for (let n = 1; n <= 25; n++) {
       if (event.method === 'GET') return recordings.find((r) => r.id === id)
       const body = (await readBody<{ metadata?: Record<string, unknown> }>(event)) ?? {}
       patches.push({ id, body })
+      if (patchGate && id === heldId) await patchGate
       if (failPatches.has(id)) {
         setResponseStatus(event, 502)
         return { error: { code: 'TAGGING_FAILED', message: 'tagging failed' } }
@@ -76,6 +83,9 @@ beforeEach(() => {
   recordings = [makeRecording(3), makeRecording(2), makeRecording(1)]
   patches = []
   failPatches = new Set()
+  heldId = null
+  readGate = null
+  patchGate = null
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -143,7 +153,8 @@ describe('v2 Library bulk tag edit (#136)', () => {
     await setField(w, 0, 'album')
     await setValue(w, 0, 'Magyar B1')
     // The first one selected, whatever the table order.
-    expect(preview()).toContain('lesson-2.mp3')
+    expect(preview()).toContain('lesson-2')
+    expect(preview()).not.toContain('lesson-2.mp3')
     expect(preview()).toMatch(/Hungarian lessons\s*→\s*Magyar B1/)
     expect(preview()).toContain('+ még 2 felvétel')
     // Nothing is written before Apply.
@@ -187,7 +198,7 @@ describe('v2 Library bulk tag edit (#136)', () => {
     // ✕ on the first row (genre) removes it.
     await click(w, 'bulk-remove-field', 0)
     expect(rowCount()).toBe(1)
-    expect(preview()).toMatch(/Hungarian lessons\s*→\s*—/)
+    expect(preview()).toMatch(/Hungarian lessons\s*→\s*törlődik/)
 
     await click(w, 'bulk-apply')
 
@@ -240,7 +251,7 @@ describe('v2 Library bulk tag edit (#136)', () => {
     await setField(w, 0, 'album')
     await setValue(w, 0, 'Magyar B1')
 
-    expect(preview()).toContain('lesson-2.mp3')
+    expect(preview()).toContain('lesson-2')
     expect(preview()).toContain('+ még 1 felvétel')
   })
 
@@ -252,5 +263,53 @@ describe('v2 Library bulk tag edit (#136)', () => {
     await click(w, 'bulk-cancel')
     expect(dialog()).toBeNull()
     expect(patches).toEqual([])
+  })
+
+  it('keeps the table when the last update fails, while the page is read again', async () => {
+    failPatches = new Set(['r03'])
+    let release!: () => void
+    const w = await mountPage()
+    await check(w, 'r02')
+    await check(w, 'r03')
+    await openDialog(w)
+    await setValue(w, 0, 'Magyar B1')
+    // r02 is written, r03 (the last) fails, and the reload after them has not answered yet.
+    readGate = new Promise((r) => (release = r))
+    await click(w, 'bulk-apply')
+    expect(patches.map((p) => p.id)).toEqual(['r02', 'r03'])
+    expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+    expect(w.find('[data-test="v2-library-table"]').exists()).toBe(true)
+    release()
+    await settle()
+    expect(document.body.querySelector('[data-test="bulk-result"]')?.textContent).toContain('1 frissítve, 1 sikertelen')
+    expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+  })
+
+  it('after Apply, the preview starts from the saved values', async () => {
+    const w = await mountPage()
+    await check(w, 'r03')
+    await openDialog(w)
+    await setValue(w, 0, 'Magyar B1')
+    await click(w, 'bulk-apply')
+    expect(preview()).toMatch(/Magyar B1\s*→\s*Magyar B1/)
+  })
+
+  it('warns when a selected Recording has unsaved Tags edits', async () => {
+    const w = await mountPage()
+    await w.findAll('[data-test="library-row"]')[0]!.trigger('click')
+    await settle()
+    await w.find('[data-test="field-album"]').setValue('Draft album')
+    await settle()
+    await check(w, 'r03')
+    await check(w, 'r02')
+    await openDialog(w)
+    expect(document.body.querySelector('[data-test="bulk-unsaved"]')?.textContent).toContain('1 kijelölt felvételnek')
+  })
+
+  it('no warning when no selected Recording has unsaved edits', async () => {
+    const w = await mountPage()
+    await check(w, 'r03')
+    await openDialog(w)
+    expect(document.body.querySelector('[data-test="bulk-unsaved"]')).toBeNull()
   })
 })

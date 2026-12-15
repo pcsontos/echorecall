@@ -14,6 +14,12 @@ export interface LibraryItem extends Omit<Generation, 'path'> {
   audioProperties?: AudioProperties
 }
 
+/** The outcome of a bulk update: how many Recordings were updated, and the ids that failed. */
+export interface BulkResult {
+  succeeded: number
+  failed: string[]
+}
+
 /** Pull the stable domain error code out of an `$fetch` failure, if any. */
 function errorCode(err: unknown): string | undefined {
   const data = (err as { data?: { error?: { code?: string } } })?.data
@@ -194,6 +200,11 @@ export function useLibrary() {
     return { succeeded, failed }
   }
 
+  /** Read one Library entry by id (it may be on a page that is not loaded); throws on failure. */
+  function getOne(id: string): Promise<LibraryItem> {
+    return $fetch<LibraryItem>(`/api/generations/${id}`)
+  }
+
   /**
    * 006 · R-BULK — overwrite one editable tag field across the selection (the old
    * /library dialog); a one-change call of `bulkRetagFields`.
@@ -202,7 +213,7 @@ export function useLibrary() {
     ids: string[],
     field: keyof Metadata,
     value: unknown,
-  ): Promise<{ succeeded: number; failed: string[] }> {
+  ): Promise<BulkResult> {
     return bulkRetagFields(ids, [{ field, value }])
   }
 
@@ -223,7 +234,7 @@ export function useLibrary() {
   async function bulkRetagFields(
     ids: string[],
     changes: { field: keyof Metadata; value: unknown }[],
-  ): Promise<{ succeeded: number; failed: string[] }> {
+  ): Promise<BulkResult> {
     let succeeded = 0
     const failed: string[] = []
     for (const id of ids) {
@@ -233,7 +244,7 @@ export function useLibrary() {
         current = loaded.metadata ?? {}
       } else {
         try {
-          current = (await $fetch<LibraryItem>(`/api/generations/${id}`)).metadata ?? {}
+          current = (await getOne(id)).metadata ?? {}
         } catch {
           failed.push(id)
           continue
@@ -314,6 +325,7 @@ export function useLibrary() {
     removeMany,
     bulkRetag,
     bulkRetagFields,
+    getOne,
     hasPrev,
     hasNext,
     gotoNext,

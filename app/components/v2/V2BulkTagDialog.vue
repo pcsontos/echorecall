@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Metadata } from '#core/client'
+import type { BulkResult } from '../../composables/useLibrary'
+import { splitFilename } from '../../utils/splitFilename'
 
 // The "Tömeges címkézés" dialog of the v2 Library (#136; Paper "Dialógusok" › "Tömeges
 // címkeszerkesztés"): rows of field + value change several Tags across the selected
@@ -45,8 +47,10 @@ const props = defineProps<{
   preview: { filename: string; metadata?: Metadata } | null
   /** Whether the first selected Recording is still being read. */
   previewLoading?: boolean
-  result?: { succeeded: number; failed: string[] } | null
+  result?: BulkResult | null
   applying?: boolean
+  /** How many of the selected Recordings have unsaved Tags edits in the inspector. */
+  unsaved?: number
 }>()
 const emit = defineEmits<{ apply: [BulkChange[]]; close: [] }>()
 const { t } = useI18n()
@@ -83,10 +87,21 @@ watch(
   { immediate: true },
 )
 
-const show = (v: unknown) => (v === undefined || v === null || v === '' ? '—' : String(v))
+const isEmpty = (v: unknown) => v === undefined || v === null || v === ''
+// An empty current value reads "—"; an empty new value clears the field, and says so.
 const previewLines = computed(() =>
-  rows.value.map((r) => ({ key: r.key, label: label(r.field), from: show(props.preview?.metadata?.[r.field]), to: show(r.value) })),
+  rows.value.map((r) => {
+    const from = props.preview?.metadata?.[r.field]
+    return {
+      key: r.key,
+      label: label(r.field),
+      from: isEmpty(from) ? '—' : String(from),
+      to: isEmpty(r.value) ? t('shell.library.bulkTag.cleared') : r.value,
+    }
+  }),
 )
+// Paper shows the filename without its extension.
+const previewName = computed(() => (props.preview ? splitFilename(props.preview.filename).base : ''))
 
 function apply() {
   emit(
@@ -105,8 +120,10 @@ function apply() {
     @update:open="(v) => { if (!v) emit('close') }"
   >
     <template #content>
-      <div data-test="bulk-tag-edit-dialog" class="flex flex-col">
-        <div class="flex items-start justify-between px-7 pt-6 pb-5">
+      <!-- #content (not #body) keeps Paper's own head and the full-width preview band; the
+           middle part scrolls on its own, so up to eleven rows are never cut off. -->
+      <div data-test="bulk-tag-edit-dialog" class="flex max-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex shrink-0 items-start justify-between px-7 pt-6 pb-5">
           <div class="flex flex-col gap-1">
             <h2 class="text-lg leading-[22px] font-bold tracking-[-0.015em] text-highlighted">
               {{ t('shell.library.bulkTag.title') }}
@@ -123,6 +140,16 @@ function apply() {
           />
         </div>
 
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <UAlert
+          v-if="unsaved"
+          data-test="bulk-unsaved"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="t('shell.library.bulkTag.unsaved', unsaved)"
+          class="mx-7 mb-4 w-auto"
+        />
         <div class="flex flex-col gap-2.5 px-7 pb-5">
           <div v-for="row in rows" :key="row.key" class="flex items-center gap-2">
             <USelectMenu
@@ -173,7 +200,7 @@ function apply() {
         <div data-test="bulk-preview" class="flex flex-col gap-2 border-y border-default bg-elevated/50 px-7 py-4">
           <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('shell.library.bulkTag.preview') }}</p>
           <div v-if="preview" class="flex flex-col gap-[3px]">
-            <p class="truncate font-mono text-xs text-muted">{{ preview.filename }}</p>
+            <p class="truncate font-mono text-xs text-muted">{{ previewName }}</p>
             <p v-for="line in previewLines" :key="line.key" class="text-sm break-words text-muted">
               <span class="sr-only">{{ line.label }}: </span>{{ line.from }}&nbsp;&nbsp;→&nbsp;&nbsp;<span
                 class="font-semibold text-highlighted"
@@ -187,8 +214,9 @@ function apply() {
         <p v-if="result" data-test="bulk-result" role="status" class="px-7 pt-4 text-sm text-highlighted">
           {{ t('shell.library.bulkTag.result', { succeeded: result.succeeded, failed: result.failed.length }) }}
         </p>
+        </div>
 
-        <div class="flex justify-end gap-2 px-7 pt-4 pb-6">
+        <div class="flex shrink-0 justify-end gap-2 px-7 pt-4 pb-6">
           <UButton data-test="bulk-cancel" color="neutral" variant="outline" size="lg" @click="emit('close')">
             {{ result ? t('shell.library.bulkTag.close') : t('shell.library.bulkTag.cancel') }}
           </UButton>
@@ -197,7 +225,6 @@ function apply() {
             color="neutral"
             size="lg"
             :loading="applying"
-            :disabled="rows.length === 0"
             @click="apply"
           >
             {{ t('shell.library.bulkTag.apply', { n: count }) }}

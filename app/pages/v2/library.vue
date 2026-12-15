@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LibraryQuery } from '#core/client'
-import type { LibraryItem } from '../../composables/useLibrary'
+import type { BulkResult, LibraryItem } from '../../composables/useLibrary'
 import type { TagDraft } from '../../composables/useTagDrafts'
 import {
   defaultInspectorFields,
@@ -20,7 +20,7 @@ import type { BulkChange } from '../../components/v2/V2BulkTagDialog.vue'
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 
-const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany, bulkRetagFields } =
+const { items, total, error, query, load, hasPrev, hasNext, gotoPrev, gotoNext, update, remove, removeMany, bulkRetagFields, getOne } =
   useLibrary()
 const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
@@ -278,33 +278,46 @@ const bulkOpen = ref(false)
 const bulkIds = ref<string[]>([])
 const bulkPreview = ref<LibraryItem | null>(null)
 const bulkPreviewLoading = ref(false)
-const bulkResult = ref<{ succeeded: number; failed: string[] } | null>(null)
+const bulkResult = ref<BulkResult | null>(null)
 const bulkApplying = ref(false)
-async function openBulkTag() {
-  bulkIds.value = [...selectedIds.value]
-  bulkResult.value = null
-  bulkOpen.value = true
+// Unsaved inspector edits of a selected Recording would, once saved, write back the Tags
+// they started from: the dialog says how many there are.
+const bulkUnsaved = computed(() => bulkIds.value.filter((id) => drafts.isDirty(id)).length)
+async function readBulkPreview() {
   const first = bulkIds.value[0]
-  bulkPreview.value = items.value.find((i) => i.id === first) ?? null
-  if (bulkPreview.value || !first) return
+  const loadedItem = items.value.find((i) => i.id === first)
+  if (loadedItem || !first) {
+    bulkPreview.value = loadedItem ?? null
+    return
+  }
   bulkPreviewLoading.value = true
   try {
-    bulkPreview.value = await $fetch<LibraryItem>(`/api/generations/${first}`)
+    bulkPreview.value = await getOne(first)
   } catch {
     bulkPreview.value = null
   } finally {
     bulkPreviewLoading.value = false
   }
 }
+function openBulkTag() {
+  bulkIds.value = [...selectedIds.value]
+  bulkResult.value = null
+  bulkPreview.value = null
+  bulkOpen.value = true
+  readBulkPreview()
+}
 async function applyBulkTag(changes: BulkChange[]) {
   if (bulkApplying.value) return
   bulkApplying.value = true
   try {
     const result = await bulkRetagFields(bulkIds.value, changes)
-    // A failed update is the dialog's to report; useLibrary's shared `error` (shown in place
-    // of the table) is cleared by the reload, which keeps a failed read of its own.
+    // A failed update is the dialog's to report: useLibrary's shared `error` (shown in place of
+    // the table) is cleared as the next update or the reload starts, and the reload keeps a
+    // failed read of its own.
     await load()
     bulkResult.value = result
+    // The preview's current values are now the saved ones.
+    await readBulkPreview()
   } finally {
     bulkApplying.value = false
   }
@@ -453,6 +466,7 @@ async function step(go: typeof gotoNext) {
       :preview-loading="bulkPreviewLoading"
       :result="bulkResult"
       :applying="bulkApplying"
+      :unsaved="bulkUnsaved"
       @apply="applyBulkTag"
       @close="bulkOpen = false"
     />

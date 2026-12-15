@@ -711,7 +711,9 @@
         "cancel": "Mégse",
         "close": "Bezárás",
         "apply": "Alkalmazás {n} felvételre",
-        "open": "Tömeges címkézés"
+        "open": "Tömeges címkézés",
+        "cleared": "törlődik",
+        "unsaved": "{n} kijelölt felvételnek mentetlen címkemódosítása van; ha később mented, felülírja ezt a változtatást."
       }
     }
   }

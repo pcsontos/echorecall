@@ -711,7 +711,9 @@
         "cancel": "Cancel",
         "close": "Close",
         "apply": "Apply to {n} recording | Apply to {n} recordings",
-        "open": "Bulk tagging"
+        "open": "Bulk tagging",
+        "cleared": "cleared",
+        "unsaved": "{n} selected recording has unsaved tag edits; saving them later overwrites this change. | {n} selected recordings have unsaved tag edits; saving them later overwrites this change."
       }
     }
   }
