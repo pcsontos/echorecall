@@ -752,7 +752,29 @@
       "connection": {
         "nav": "Connection",
         "title": "Connection",
-        "description": "OpenAI key and optional OpenAI-compatible gateway. The key is stored encrypted."
+        "description": "OpenAI key and optional OpenAI-compatible gateway. The key is stored encrypted.",
+        "apiKey": "API key",
+        "keyNotSet": "No key set",
+        "keyInputLabel": "New API key",
+        "replace": "Replace",
+        "set": "Set key",
+        "remove": "Remove",
+        "storageDisabled": "Key storage is disabled: set NUXT_APP_SECRET on the server.",
+        "removeConfirm": {
+          "title": "Remove the API key?",
+          "message": "A removed key cannot be recovered; you will have to type it again. The environment key takes its place, if there is one.",
+          "confirm": "Remove",
+          "cancel": "Cancel"
+        },
+        "gatewayUrl": "Gateway URL",
+        "status": {
+          "ok": "Connection works",
+          "notChecked": "Not checked yet",
+          "checkedNow": "checked just now",
+          "checkedMinutes": "checked {n} minute ago | checked {n} minutes ago",
+          "checkedHours": "checked {n} hour ago | checked {n} hours ago",
+          "retest": "Retest"
+        }
       },
       "defaults": {
         "nav": "Defaults",

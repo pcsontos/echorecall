@@ -1,11 +1,14 @@
 import { readonly, ref } from 'vue'
+import type { ConnectionTestCode } from '#core/client'
 
 /**
- * Last known state of the speech **Gateway** (#114), shown as the sidebar dot.
+ * Last known state of the speech **Gateway** (#114), shown as the sidebar dot and on the
+ * Settings status line (#147): the state, when it was learned and, after a failure, why.
  *
  * There is deliberately no polling: the state only moves when something the user
  * already did tells us about the Gateway — a connection test in Settings, or a
- * generation request. `unknown` until then.
+ * generation request. `unknown` (never checked) until then; memory only, so a reload
+ * starts over.
  *
  * A module-level ref rather than `useState`: reports only happen in the browser
  * (user actions), so the server copy never leaves `unknown`, and the plain-Node
@@ -13,15 +16,31 @@ import { readonly, ref } from 'vue'
  */
 export type GatewayState = 'unknown' | 'ok' | 'error'
 
-/** Generation error codes that mean the Gateway itself is unusable (not the input). */
-const GATEWAY_ERROR_CODES = new Set(['NO_API_KEY', 'PROVIDER_UNAVAILABLE'])
+/**
+ * Generation error codes that mean the Gateway itself is unusable (not the input),
+ * each with the connection-test reason that says the same thing.
+ */
+const GATEWAY_ERROR_REASONS: Record<string, ConnectionTestCode> = {
+  NO_API_KEY: 'NO_KEY',
+  PROVIDER_UNAVAILABLE: 'UNREACHABLE',
+}
 
 const state = ref<GatewayState>('unknown')
+/** Epoch ms of the last test or generation that told us the state; null before any. */
+const checkedAt = ref<number | null>(null)
+/** Why the last check failed, as a connection-test code; null unless state is `error`. */
+const reason = ref<ConnectionTestCode | null>(null)
+
+function record(ok: boolean, failure: ConnectionTestCode | null) {
+  state.value = ok ? 'ok' : 'error'
+  reason.value = ok ? null : failure
+  checkedAt.value = Date.now()
+}
 
 export function useGatewayStatus() {
-  /** Record the outcome of a connection test. */
-  function reportTest(ok: boolean) {
-    state.value = ok ? 'ok' : 'error'
+  /** Record the outcome of a connection test (its failure code, if it failed). */
+  function reportTest(ok: boolean, code?: ConnectionTestCode) {
+    record(ok, code ?? 'UNKNOWN')
   }
 
   /**
@@ -29,9 +48,17 @@ export function useGatewayStatus() {
    * when its error code blames the Gateway; validation errors leave it unchanged.
    */
   function reportGeneration(result: { ok: true } | { ok: false; code?: string }) {
-    if (result.ok) state.value = 'ok'
-    else if (result.code && GATEWAY_ERROR_CODES.has(result.code)) state.value = 'error'
+    if (result.ok) record(true, null)
+    else if (result.code && Object.hasOwn(GATEWAY_ERROR_REASONS, result.code)) {
+      record(false, GATEWAY_ERROR_REASONS[result.code]!)
+    }
   }
 
-  return { state: readonly(state), reportTest, reportGeneration }
+  return {
+    state: readonly(state),
+    checkedAt: readonly(checkedAt),
+    reason: readonly(reason),
+    reportTest,
+    reportGeneration,
+  }
 }

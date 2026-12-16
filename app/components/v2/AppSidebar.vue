@@ -18,11 +18,7 @@ const nav = computed(() => [
 ])
 
 const gatewayLabel = computed(() => t(`shell.gateway.${gatewayState.value}`))
-const dotClass = computed(() => ({
-  ok: 'bg-success',
-  error: 'bg-error',
-  unknown: 'bg-(--ui-color-neutral-400)',
-}[gatewayState.value]))
+const dotClass = computed(() => GATEWAY_DOT_CLASS[gatewayState.value])
 </script>
 
 <template>

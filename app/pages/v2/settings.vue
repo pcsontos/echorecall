@@ -96,7 +96,9 @@ function select(id: string) {
         id="connection"
         :title="t('shell.settings.connection.title')"
         :description="t('shell.settings.connection.description')"
-      />
+      >
+        <V2SettingsConnection />
+      </V2SettingsSection>
       <V2SettingsSection
         id="defaults"
         :title="t('shell.settings.defaults.title')"

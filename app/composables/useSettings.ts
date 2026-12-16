@@ -165,7 +165,8 @@ export function useSettings() {
     } catch {
       testResult.value = { ok: false, code: 'UNKNOWN' }
     } finally {
-      gateway.reportTest(testResult.value?.ok === true)
+      const result = testResult.value
+      gateway.reportTest(result?.ok === true, result && !result.ok ? result.code : undefined)
       testing.value = false
     }
   }
