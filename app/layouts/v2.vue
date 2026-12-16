@@ -4,9 +4,6 @@
 // this layout, leaving old pages on their original look.
 useHead({ htmlAttrs: { class: 'v2-theme' } })
 
-// Settings is still the shared modal until /v2/settings exists (#117).
-const { open: settingsOpen } = useSettingsModal()
-
 // Interim fix while v2 pages live under /v2/* (remove at cutover): @nuxtjs/color-mode
 // writes its cookie without a path, so on /v2/* it lands on path=/v2 next to the
 // path=/ one, and its reader then sees two cookies, gives up and falls back to
@@ -36,6 +33,5 @@ watch(
     <main class="flex min-w-0 flex-1 flex-col overflow-y-auto">
       <slot />
     </main>
-    <SettingsModal v-model:open="settingsOpen" />
   </div>
 </template>

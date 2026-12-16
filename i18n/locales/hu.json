@@ -744,6 +744,32 @@
         "confirm": "Felvételek törlése | {n} felvétel törlése | {n} felvétel törlése",
         "failed": "Nem sikerült a könyvtár takarítása. Próbáld újra."
       }
+    },
+    "settings": {
+      "eyebrow": "Alkalmazás",
+      "title": "Beállítások",
+      "navLabel": "Beállítások szakaszai",
+      "connection": {
+        "nav": "Kapcsolat",
+        "title": "Kapcsolat",
+        "description": "OpenAI-kulcs és opcionális OpenAI-kompatibilis átjáró. A kulcsot titkosítva tároljuk."
+      },
+      "defaults": {
+        "nav": "Alapértékek",
+        "title": "Alapértékek új felvételekhez",
+        "description": "Ezek töltődnek ki minden új felvételnél. A legutóbb használt hang, modell és formátum elsőbbséget élvez. A címnek nincs alapértéke."
+      },
+      "appearance": {
+        "nav": "Megjelenés",
+        "title": "Megjelenés",
+        "theme": "Téma",
+        "language": "Nyelv"
+      },
+      "save": {
+        "saved": "Automatikusan mentve",
+        "saving": "Mentés…",
+        "error": "Nem sikerült menteni"
+      }
     }
   }
 }
