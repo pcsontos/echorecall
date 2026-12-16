@@ -756,8 +756,8 @@
       },
       "defaults": {
         "nav": "Alapértékek",
-        "title": "Alapértékek új felvételekhez",
-        "description": "Ezek töltődnek ki minden új felvételnél. A legutóbb használt hang, modell és formátum elsőbbséget élvez. A címnek nincs alapértéke."
+        "title": "Alapértékek új tételekhez",
+        "description": "Ezek töltődnek ki minden új tételnél. A legutóbb használt hang, modell és formátum elsőbbséget élvez. A címnek nincs alapértéke."
       },
       "appearance": {
         "nav": "Megjelenés",

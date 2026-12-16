@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { nextTick, reactive } from 'vue'
-import { useNuxtApp } from '#imports'
+import { useNuxtApp, useRouter } from '#imports'
 import V2SettingsPage from '~/pages/v2/settings.vue'
 
 // #146: the v2 Settings tracer bullet — /v2/settings with the section nav, the
@@ -32,8 +32,22 @@ beforeEach(async () => {
   useColorModeMock.mockReturnValue(colorMode)
   await resetLocale()
 })
+// happy-dom has no scrollIntoView: record the sections brought into view, and put the
+// prototype back as it was afterwards.
+const hadScrollIntoView = 'scrollIntoView' in Element.prototype
+function recordScrolls(): string[] {
+  const scrolled: string[] = []
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this.id)
+  }
+  return scrolled
+}
+const originalScrollIntoView = Element.prototype.scrollIntoView
+
 afterEach(async () => {
   vi.restoreAllMocks()
+  if (hadScrollIntoView) Element.prototype.scrollIntoView = originalScrollIntoView
+  else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   await resetLocale()
 })
 
@@ -86,11 +100,7 @@ describe('v2 Settings page (#146)', () => {
   })
 
   it('scrolls to a section when its nav item is clicked and marks it current', async () => {
-    const scrolled: string[] = []
-    Element.prototype.scrollIntoView ??= () => {}
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
-      scrolled.push(this.id)
-    })
+    const scrolled = recordScrolls()
     const wrapper = await mountPage()
     expect(navItem(wrapper, 'connection').attributes('aria-current')).toBe('location')
     expect(navItem(wrapper, 'appearance').attributes('aria-current')).toBeUndefined()
@@ -147,16 +157,25 @@ describe('v2 Settings page (#146)', () => {
   })
 
   it('opens at the section named in the address (the sidebar Gateway dot links to #connection)', async () => {
-    const scrolled: string[] = []
-    Element.prototype.scrollIntoView ??= () => {}
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
-      scrolled.push(this.id)
-    })
+    const scrolled = recordScrolls()
     const wrapper = await mountPage('/v2/settings#defaults')
     await waitFor(() => scrolled.includes('defaults'))
 
     expect(scrolled).toContain('defaults')
     expect(navItem(wrapper, 'defaults').attributes('aria-current')).toBe('location')
+    wrapper.unmount()
+  })
+
+  it('scrolls back to Connection when the address already names it (the Gateway dot after scrolling away)', async () => {
+    const scrolled = recordScrolls()
+    const wrapper = await mountPage('/v2/settings#connection')
+    await waitFor(() => scrolled.includes('connection'))
+    scrolled.length = 0
+
+    await useRouter().push('/v2/settings#connection')
+    await waitFor(() => scrolled.includes('connection'))
+
+    expect(scrolled).toContain('connection')
     wrapper.unmount()
   })
 })

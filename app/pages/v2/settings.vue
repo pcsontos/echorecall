@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SettingsSaveState } from '../../composables/useSettingsSaveStatus'
+
 // v2 Settings as a full page (#117; this is the #146 tracer bullet, Paper "Beállítások —
 // Desktop"): header and section nav on the left with the "Saved automatically" indicator,
 // the sections on the right. Appearance works here; Connection and Defaults are only
@@ -14,21 +16,19 @@ const sections = computed(() => [
   { id: 'appearance', label: t('shell.settings.appearance.nav') },
 ])
 
-const saveLabel = computed(() => {
-  if (saveState.value === 'saving') return t('shell.settings.save.saving')
-  if (saveState.value === 'error') return t('shell.settings.save.error')
-  return t('shell.settings.save.saved')
-})
-const saveIcon = computed(() => {
-  if (saveState.value === 'saving') return { name: 'i-lucide-loader-circle', class: 'animate-spin text-muted' }
-  if (saveState.value === 'error') return { name: 'i-lucide-circle-alert', class: 'text-error' }
-  return { name: 'i-lucide-check', class: 'text-success' }
-})
+// What the indicator shows per state; idle reads like saved (as in Paper).
+const SAVE_DISPLAY: Record<SettingsSaveState, { label: string; icon: string; iconClass: string }> = {
+  idle: { label: 'shell.settings.save.saved', icon: 'i-lucide-check', iconClass: 'text-success' },
+  saved: { label: 'shell.settings.save.saved', icon: 'i-lucide-check', iconClass: 'text-success' },
+  saving: { label: 'shell.settings.save.saving', icon: 'i-lucide-loader-circle', iconClass: 'animate-spin text-muted' },
+  error: { label: 'shell.settings.save.error', icon: 'i-lucide-circle-alert', iconClass: 'text-error' },
+}
+const saveDisplay = computed(() => SAVE_DISPLAY[saveState.value])
 
 // The address hash names the current section (#connection by default), so the sidebar
 // Gateway dot can link straight to /v2/settings#connection. The page scrolls inside the
 // layout's <main>, which the router's own hash scrolling (window only) does not reach,
-// so the section is brought into view here, on load and on every hash change.
+// so the section is brought into view here, on load and after each navigation to it.
 const route = useRoute()
 const router = useRouter()
 const root = useTemplateRef<HTMLElement>('root')
@@ -40,12 +40,16 @@ function scrollToHash() {
   if (route.hash) root.value?.querySelector(`#${current.value}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 onMounted(scrollToHash)
-watch(() => route.hash, () => nextTick(scrollToHash))
+// After every navigation onto this page, also one to the address it already shows (the
+// router reports it as a duplicate but still runs afterEach): the Gateway dot after
+// scrolling away, or a second click on the current section, must scroll back.
+const pagePath = route.path
+onScopeDispose(router.afterEach((to) => {
+  if (to.path === pagePath) void nextTick(scrollToHash)
+}))
 // Replace, not push: moving between sections is not a step worth a Back press.
-// Clicking the section already in the address changes no hash, so scroll directly.
 function select(id: string) {
-  if (route.hash === `#${id}`) scrollToHash()
-  else void router.replace({ hash: `#${id}` })
+  void router.replace({ hash: `#${id}` })
 }
 </script>
 
@@ -82,32 +86,25 @@ function select(id: string) {
         role="status"
         class="flex items-center gap-2 text-[13px] leading-4 text-muted data-[state=error]:text-error"
       >
-        <UIcon :name="saveIcon.name" class="size-3.5 shrink-0" :class="saveIcon.class" />
-        {{ saveLabel }}
+        <UIcon :name="saveDisplay.icon" class="size-3.5 shrink-0" :class="saveDisplay.iconClass" />
+        {{ t(saveDisplay.label) }}
       </p>
     </div>
 
-    <div class="flex max-w-180 min-w-0 flex-1 flex-col gap-10 pt-[62px] [&>section]:scroll-mt-9">
-      <section id="connection" aria-labelledby="v2-settings-connection" class="flex flex-col gap-1">
-        <h2 id="v2-settings-connection" class="text-xl leading-6 font-bold tracking-[-0.02em] text-highlighted">
-          {{ t('shell.settings.connection.title') }}
-        </h2>
-        <p class="text-sm leading-[21px] text-muted">{{ t('shell.settings.connection.description') }}</p>
-      </section>
-
-      <section id="defaults" aria-labelledby="v2-settings-defaults" class="flex flex-col gap-1">
-        <h2 id="v2-settings-defaults" class="text-xl leading-6 font-bold tracking-[-0.02em] text-highlighted">
-          {{ t('shell.settings.defaults.title') }}
-        </h2>
-        <p class="text-sm leading-[21px] text-muted">{{ t('shell.settings.defaults.description') }}</p>
-      </section>
-
-      <section id="appearance" aria-labelledby="v2-settings-appearance" class="flex flex-col gap-4">
-        <h2 id="v2-settings-appearance" class="text-xl leading-6 font-bold tracking-[-0.02em] text-highlighted">
-          {{ t('shell.settings.appearance.title') }}
-        </h2>
+    <div class="flex max-w-180 min-w-0 flex-1 flex-col gap-10 pt-[62px]">
+      <V2SettingsSection
+        id="connection"
+        :title="t('shell.settings.connection.title')"
+        :description="t('shell.settings.connection.description')"
+      />
+      <V2SettingsSection
+        id="defaults"
+        :title="t('shell.settings.defaults.title')"
+        :description="t('shell.settings.defaults.description')"
+      />
+      <V2SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
         <V2SettingsAppearance />
-      </section>
+      </V2SettingsSection>
     </div>
   </div>
 </template>

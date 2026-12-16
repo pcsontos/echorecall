@@ -14,6 +14,8 @@ const { setLocale, locales } = i18n as unknown as {
 }
 const colorMode = useColorMode()
 const { track } = useSettingsSaveStatus()
+// A failed save is already shown on the indicator; this section has nothing else to undo.
+const ignoreFailure = () => {}
 const localeCookie = useCookie<string>('locale', { maxAge: 60 * 60 * 24 * 365, sameSite: 'lax', path: '/' })
 
 const themeOptions = computed(() =>
@@ -31,20 +33,20 @@ const languageOptions = computed(() =>
 const theme = computed({
   get: () => colorMode.preference,
   set: (value: string) => {
-    void track(() => {
+    track(() => {
       colorMode.preference = value
-    })
+    }).catch(ignoreFailure)
   },
 })
 const language = computed({
   get: () => locale.value,
   set: (code: string) => {
     if (code === locale.value) return
-    // A failed switch shows on the indicator (track); the cookie is only written on success.
+    // The cookie is only written once the switch succeeded.
     track(async () => {
       await setLocale(code)
       localeCookie.value = code
-    }).catch(() => {})
+    }).catch(ignoreFailure)
   },
 })
 </script>

@@ -756,8 +756,8 @@
       },
       "defaults": {
         "nav": "Defaults",
-        "title": "Defaults for new recordings",
-        "description": "These fill in every new recording. The most recently used voice, model and format take precedence. The title has no default."
+        "title": "Defaults for new queue items",
+        "description": "These fill in every new queue item. The most recently used voice, model and format take precedence. The title has no default."
       },
       "appearance": {
         "nav": "Appearance",
