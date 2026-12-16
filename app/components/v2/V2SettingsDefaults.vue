@@ -43,10 +43,12 @@ const saveTags = oneAtATime()
 const saveGen = oneAtATime()
 
 // ── Voice / Model / Format ─────────────────────────────────────────────────────────
-// Each list starts with "No default" (empty id): choosing it clears just that default.
+// Each list starts with "No default": choosing it clears just that default. Its id is a
+// sentinel, not '': reka-ui's Combobox does not open when an item's value is ''.
 // A saved id the catalog no longer offers stays listed, so the select can still show it.
 type Item = { id: string; label: string }
-const noneItem = computed<Item>(() => ({ id: '', label: t('shell.settings.defaults.none') }))
+const NONE = '__none__'
+const noneItem = computed<Item>(() => ({ id: NONE, label: t('shell.settings.defaults.none') }))
 function withSaved(items: Item[], current: string): Item[] {
   const list = [noneItem.value, ...items]
   if (current && !items.some((i) => i.id === current)) list.push({ id: current, label: current })
@@ -64,7 +66,8 @@ const formatItems = computed(() =>
 
 // A choice that fails to save is put back to the saved value, so the select never shows
 // an unsaved default and the same choice can be tried again.
-async function chooseGen(field: GenerationDefaultField, value: string) {
+async function chooseGen(field: GenerationDefaultField, picked: string) {
+  const value = picked === NONE ? '' : picked
   if (!genReady.value || gen.values[field] === value) return
   setGen(field, value)
   if (!(await saveGen(() => gen.save())) && gen.values[field] === value) {
@@ -143,6 +146,7 @@ async function confirmReset() {
 }
 
 const groupHeading = 'text-xs leading-4 font-semibold tracking-[0.08em] text-muted uppercase'
+// Paper's fields are 40 px high; size lg alone is 36 px.
 const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-muted', container: 'mt-0' }
 </script>
 
@@ -154,13 +158,14 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
       <UFormField :label="t('settings.generationDefaults.fields.voice')" :ui="fieldUi" class="min-w-0 flex-1">
         <USelectMenu
           data-test="gen-default-voice"
-          :model-value="gen.values.voiceId"
+          :model-value="gen.values.voiceId || NONE"
           value-key="id"
           label-key="label"
           :items="voiceItems"
           :search-input="false"
           :disabled="!genReady"
           size="lg"
+          :ui="{ base: 'h-10' }"
           class="w-full"
           @update:model-value="(v: string) => chooseGen('voiceId', v)"
         />
@@ -168,7 +173,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
       <UFormField :label="t('settings.generationDefaults.fields.model')" :ui="fieldUi" class="min-w-0 flex-[1.4]">
         <USelectMenu
           data-test="gen-default-model"
-          :model-value="gen.values.model"
+          :model-value="gen.values.model || NONE"
           value-key="id"
           label-key="label"
           :items="modelItems"
@@ -176,20 +181,21 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           :disabled="!genReady"
           size="lg"
           class="w-full"
-          :ui="{ base: gen.values.model ? 'font-mono' : '' }"
+          :ui="{ base: gen.values.model ? 'h-10 font-mono' : 'h-10' }"
           @update:model-value="(v: string) => chooseGen('model', v)"
         />
       </UFormField>
       <UFormField :label="t('settings.generationDefaults.fields.format')" :ui="fieldUi" class="min-w-0 flex-[0.8]">
         <USelectMenu
           data-test="gen-default-format"
-          :model-value="gen.values.format"
+          :model-value="gen.values.format || NONE"
           value-key="id"
           label-key="label"
           :items="formatItems"
           :search-input="false"
           :disabled="!genReady"
           size="lg"
+          :ui="{ base: 'h-10' }"
           class="w-full"
           @update:model-value="(v: string) => chooseGen('format', v)"
         />
@@ -211,6 +217,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             data-test="default-artist"
             :disabled="!tagsReady"
             size="lg"
+            :ui="{ base: 'h-10' }"
             class="w-full"
             @keydown.enter.prevent="commitTags('enter')"
             @blur="commitTags('blur')"
@@ -222,6 +229,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             data-test="default-album"
             :disabled="!tagsReady"
             size="lg"
+            :ui="{ base: 'h-10' }"
             class="w-full"
             @keydown.enter.prevent="commitTags('enter')"
             @blur="commitTags('blur')"
@@ -233,6 +241,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             data-test="default-genre"
             :disabled="!tagsReady"
             size="lg"
+            :ui="{ base: 'h-10' }"
             class="w-full"
             @keydown.enter.prevent="commitTags('enter')"
             @blur="commitTags('blur')"
@@ -241,6 +250,8 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
       </div>
       <div class="flex gap-3">
         <UFormField :label="t('settings.defaultTags.fields.languages')" :ui="fieldUi" class="w-[202px] shrink-0">
+          <!-- The input's narrow base width (w-10) keeps the typing spot on the chips' line, as
+               in Paper; flex-1 still fills the rest. -->
           <UInputTags
             v-model="languages"
             data-test="default-languages"
@@ -250,7 +261,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             :ui="{
               root: 'min-h-10 rounded-[6px] px-1.5 py-1.5',
               item: 'h-6.5 rounded-[4px] bg-muted ps-2 pe-1.5 font-mono text-xs font-normal text-highlighted ring-0',
-              input: 'px-1 text-sm',
+              input: 'w-10 min-w-0 px-1 text-sm',
             }"
           >
             <template #item-text="{ item }">
@@ -272,6 +283,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             :placeholder="t('shell.settings.defaults.none')"
             :disabled="!tagsReady"
             size="lg"
+            :ui="{ base: 'h-10' }"
             class="w-full"
             @keydown.enter.prevent="commitTags('enter')"
             @blur="commitTags('blur')"

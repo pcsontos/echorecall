@@ -197,7 +197,8 @@ describe('v2 Settings — Defaults (#148)', () => {
 
   it('"No default" clears just that voice default', async () => {
     const w = await mountPage()
-    await choose(w, 'gen-default-model', '')
+    // The "No default" item's value is the component's sentinel ('' would keep the menu shut).
+    await choose(w, 'gen-default-model', '__none__')
     await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
     expect(genPuts[0]).toEqual({ voiceId: 'coral', format: 'mp3' })
     expect(generationDefaults).toEqual({ voiceId: 'coral', format: 'mp3' })
