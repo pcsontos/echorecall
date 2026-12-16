@@ -752,7 +752,29 @@
       "connection": {
         "nav": "Kapcsolat",
         "title": "Kapcsolat",
-        "description": "OpenAI-kulcs és opcionális OpenAI-kompatibilis átjáró. A kulcsot titkosítva tároljuk."
+        "description": "OpenAI-kulcs és opcionális OpenAI-kompatibilis átjáró. A kulcsot titkosítva tároljuk.",
+        "apiKey": "API-kulcs",
+        "keyNotSet": "Nincs kulcs beállítva",
+        "keyInputLabel": "Új API-kulcs",
+        "replace": "Csere",
+        "set": "Megadás",
+        "remove": "Eltávolítás",
+        "storageDisabled": "A kulcstárolás ki van kapcsolva: állítsd be a NUXT_APP_SECRET értékét a szerveren.",
+        "removeConfirm": {
+          "title": "Eltávolítod az API-kulcsot?",
+          "message": "Az eltávolított kulcs nem állítható vissza, újra be kell írnod. Ha van környezeti kulcs, az lép a helyére.",
+          "confirm": "Eltávolítás",
+          "cancel": "Mégse"
+        },
+        "gatewayUrl": "Átjáró URL",
+        "status": {
+          "ok": "A kapcsolat működik",
+          "notChecked": "Még nincs ellenőrizve",
+          "checkedNow": "ellenőrizve most",
+          "checkedMinutes": "ellenőrizve {n} perce",
+          "checkedHours": "ellenőrizve {n} órája",
+          "retest": "Újratesztelés"
+        }
       },
       "defaults": {
         "nav": "Alapértékek",

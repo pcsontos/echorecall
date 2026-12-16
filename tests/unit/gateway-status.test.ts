@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
 
 // #114: the sidebar Gateway dot shows the last known state — no polling. Only a
@@ -9,6 +9,9 @@ describe('useGatewayStatus', () => {
   beforeEach(() => {
     // Shared module state: reset through the public API to a known baseline.
     useGatewayStatus().reportTest(true)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('starts from a reported state and follows connection tests', () => {
@@ -36,5 +39,33 @@ describe('useGatewayStatus', () => {
     expect(state.value).toBe('ok')
     reportGeneration({ ok: false })
     expect(state.value).toBe('ok')
+  })
+
+  // #147: the Settings status line shows when the state was last learned, and why it failed.
+  it('records when each check happened and the reason of a failed test', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { checkedAt, reason, reportTest } = useGatewayStatus()
+    vi.setSystemTime(new Date('2026-12-16T10:00:00Z'))
+    reportTest(false, 'TIMEOUT')
+    expect(checkedAt.value).toBe(Date.parse('2026-12-16T10:00:00Z'))
+    expect(reason.value).toBe('TIMEOUT')
+    vi.setSystemTime(new Date('2026-12-16T10:05:00Z'))
+    reportTest(true)
+    expect(checkedAt.value).toBe(Date.parse('2026-12-16T10:05:00Z'))
+    expect(reason.value).toBeNull()
+  })
+
+  it('maps a Gateway generation failure to the matching test reason; an input failure checks nothing', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { checkedAt, reason, reportGeneration } = useGatewayStatus()
+    vi.setSystemTime(new Date('2026-12-16T11:00:00Z'))
+    reportGeneration({ ok: false, code: 'NO_API_KEY' })
+    expect(reason.value).toBe('NO_KEY')
+    reportGeneration({ ok: false, code: 'PROVIDER_UNAVAILABLE' })
+    expect(reason.value).toBe('UNREACHABLE')
+    vi.setSystemTime(new Date('2026-12-16T11:09:00Z'))
+    reportGeneration({ ok: false, code: 'INPUT_TOO_LONG' })
+    expect(checkedAt.value).toBe(Date.parse('2026-12-16T11:00:00Z'))
+    expect(reason.value).toBe('UNREACHABLE')
   })
 })
