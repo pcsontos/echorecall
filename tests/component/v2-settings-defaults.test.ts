@@ -8,7 +8,7 @@ import { UApp } from '#components'
 import V2SettingsPage from '~/pages/v2/settings.vue'
 import V2GeneratePage from '~/pages/v2/generate.vue'
 
-// #148: the Defaults section of v2 Settings (Paper "Alapértékek új felvételekhez" card) —
+// #148: the Defaults section of v2 Settings (Paper "Section — Alapértékek" card) —
 // Voice / Model / Format defaults and the default Tags, saving without a Save button, and
 // "Reset all defaults". Tested at the page seam (#113), faking only the HTTP API.
 
@@ -34,6 +34,15 @@ let tagDeletes: number
 let genPuts: GenerationDefaults[]
 let genDeletes: number
 let tagPutFails: boolean
+let genPutFails: boolean
+// When set, the next PUTs wait until the test releases them.
+let tagGate: Promise<void> | undefined
+let genGate: Promise<void> | undefined
+function gate() {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => (release = resolve))
+  return { promise, release }
+}
 
 // The fake server sanitizes as the real one does: blanks dropped, languages from CSV.
 function sanitizeTags(body: Record<string, unknown>): Metadata {
@@ -58,6 +67,7 @@ registerEndpoint(
     if (method === 'PUT') {
       const body = (await readBody<Record<string, unknown>>(event)) ?? {}
       tagPuts.push(body)
+      await tagGate
       if (tagPutFails) {
         event.node.res.statusCode = 500
         return { error: { code: 'INTERNAL', message: 'boom' } }
@@ -77,6 +87,11 @@ registerEndpoint(
     if (method === 'PUT') {
       const body = (await readBody<GenerationDefaults>(event)) ?? {}
       genPuts.push(body)
+      await genGate
+      if (genPutFails) {
+        event.node.res.statusCode = 500
+        return { error: { code: 'INTERNAL', message: 'boom' } }
+      }
       generationDefaults = Object.fromEntries(Object.entries(body).filter(([, v]) => v)) as GenerationDefaults
     } else if (method === 'DELETE') {
       genDeletes++
@@ -97,6 +112,9 @@ function reset() {
   genPuts = []
   genDeletes = 0
   tagPutFails = false
+  genPutFails = false
+  tagGate = undefined
+  genGate = undefined
 }
 reset()
 
@@ -268,14 +286,64 @@ describe('v2 Settings — Defaults (#148)', () => {
     expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Nincs alapérték')
     expect(section(w).find('[data-test="defaults-reset"]').attributes('disabled')).toBeDefined()
   })
+  it('keeps a voice choice made while the previous one is still saving', async () => {
+    const w = await mountPage()
+    const slow = gate()
+    genGate = slow.promise
+    await choose(w, 'gen-default-voice', 'omni-anna')
+    await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
+    genGate = undefined
+    slow.release()
+    await waitFor(() => genPuts.length === 2 && saveState(w) === 'saved')
+
+    expect(genPuts[1]).toEqual({ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'mp3' })
+    expect(generationDefaults).toEqual({ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'mp3' })
+    expect(section(w).find('[data-test="gen-default-model"]').text()).toContain('voicestudio-omnivoice')
+  })
+
+  it('keeps a Tag typed while the previous Tags are still saving', async () => {
+    const w = await mountPage()
+    const slow = gate()
+    tagGate = slow.promise
+    const artist = section(w).find('[data-test="default-artist"]')
+    await artist.setValue('Peter')
+    await artist.trigger('blur')
+    await settle()
+    const album = section(w).find('[data-test="default-album"]')
+    await album.setValue('B1 leckék')
+    tagGate = undefined
+    slow.release()
+    await waitFor(() => tagPuts.length === 1 && saveState(w) === 'saved')
+    expect(inputValue(w, 'default-album')).toBe('B1 leckék')
+
+    await album.trigger('blur')
+    await waitFor(() => tagPuts.length === 2 && saveState(w) === 'saved')
+    expect(defaultTags).toMatchObject({ artist: 'Peter', album: 'B1 leckék' })
+  })
+
+  it('puts a voice default back when its save fails, so the same choice can be retried', async () => {
+    genPutFails = true
+    const w = await mountPage()
+    await choose(w, 'gen-default-voice', 'nova')
+    await waitFor(() => saveState(w) === 'error')
+    expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Coral')
+    expect(section(w).find('[data-test="gen-default-error"]').attributes('role')).toBe('alert')
+
+    genPutFails = false
+    await choose(w, 'gen-default-voice', 'nova')
+    await waitFor(() => genPuts.length === 2 && saveState(w) === 'saved')
+    expect(generationDefaults.voiceId).toBe('nova')
+    expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Nova')
+  })
+
   describe('on /v2/generate', () => {
     const GenerateHost = defineComponent({
       setup: () => () => h(UApp, null, { default: () => h(V2GeneratePage) }),
     })
     async function mountGenerate() {
-      const w = await mountSuspended(GenerateHost)
+      wrapper = await mountSuspended(GenerateHost)
       for (let i = 0; i < 6; i++) await flushPromises()
-      return w
+      return wrapper
     }
     async function addItem(w: VueWrapper) {
       const box = w.find('[data-test="add-text-input"]')
@@ -306,7 +374,6 @@ describe('v2 Settings — Defaults (#148)', () => {
       expect(composer(g).props('format')).toBe('wav')
       const item = await addItem(g)
       expect(item.metadata).toMatchObject({ artist: 'EchoRecall', album: 'B1 leckék', genre: 'Speech', languages: ['hun', 'eng'] })
-      g.unmount()
     })
 
     it('keeps the last-used voice settings over the changed defaults; the Tags still prefill', async () => {
@@ -317,7 +384,6 @@ describe('v2 Settings — Defaults (#148)', () => {
       expect(composer(g).props('format')).toBe('mp3')
       const item = await addItem(g)
       expect(item.metadata).toMatchObject({ album: 'B1 leckék' })
-      g.unmount()
     })
   })
 })

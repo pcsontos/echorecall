@@ -46,6 +46,19 @@ export function useDefaultTags() {
     Object.assign(values, toForm(tags))
   }
 
+  /**
+   * Take a save's response without losing edits made while it ran: a field changed since
+   * the request was sent keeps the newer value (a later save sends it); every other field
+   * shows what the server stored.
+   */
+  function applySaved(tags: Metadata, sent: DefaultTagsForm) {
+    saved.value = tags
+    const next = toForm(tags)
+    for (const field of Object.keys(next) as (keyof DefaultTagsForm)[]) {
+      if (values[field] === sent[field]) Object.assign(values, { [field]: next[field] })
+    }
+  }
+
   async function load() {
     loading.value = true
     error.value = null
@@ -63,18 +76,13 @@ export function useDefaultTags() {
   async function save(): Promise<boolean> {
     saving.value = true
     error.value = null
+    const sent = { ...values }
     try {
       const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults', {
         method: 'PUT',
-        body: {
-          artist: values.artist,
-          album: values.album,
-          genre: values.genre,
-          comment: values.comment,
-          languages: values.languages,
-        },
+        body: sent,
       })
-      apply(defaultTags ?? {})
+      applySaved(defaultTags ?? {}, sent)
       return true
     } catch {
       error.value = t('settings.defaultTags.errors.save')

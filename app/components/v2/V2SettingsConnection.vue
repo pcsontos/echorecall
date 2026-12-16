@@ -2,7 +2,7 @@
 // Connection section of v2 Settings (#147, Paper "Section — Kapcsolat" card): the API key,
 // the Gateway URL and the connection status line. Nothing has a Save button: the key saves
 // on Enter / blur of its Replace input, and each save drives the shared "Saved
-// automatically" indicator through `track`; the Gateway URL saves on Enter / blur too.
+// automatically" indicator through `trackSave`; the Gateway URL saves on Enter / blur too.
 // The requests are the old modal's (useSettings).
 import type { Ref } from 'vue'
 import { parseBaseUrl } from '#core/client'
@@ -23,7 +23,7 @@ const {
   testKey,
 } = useSettings()
 const gateway = useGatewayStatus()
-const { track } = useSettingsSaveStatus()
+const { trackSave } = useSettingsSaveStatus()
 
 onMounted(load)
 
@@ -40,10 +40,7 @@ const urlSaving = ref(false)
  */
 async function tracked(flag: Ref<boolean>, save: () => Promise<boolean>): Promise<boolean> {
   flag.value = true
-  const running = track(async () => {
-    if (!(await save())) throw new Error('save failed')
-    return true
-  }).catch(() => false)
+  const running = trackSave(save)
   pendingSaves.add(running)
   try {
     return await running

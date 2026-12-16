@@ -30,10 +30,21 @@ export function useSettingsSaveStatus() {
     }
   }
 
+  /**
+   * Run one save that reports success as a boolean (as the settings composables do): a
+   * `false` shows as an error on the indicator. Never throws; resolves to whether it worked.
+   */
+  function trackSave(save: () => Promise<boolean>): Promise<boolean> {
+    return track(async () => {
+      if (!(await save())) throw new Error('save failed')
+      return true
+    }).catch(() => false)
+  }
+
   /** Start a visit fresh: an outcome from an earlier visit is not news any more. */
   function reset() {
     if (pending.value === 0) state.value = 'idle'
   }
 
-  return { state: readonly(state), track, reset }
+  return { state: readonly(state), track, trackSave, reset }
 }

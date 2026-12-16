@@ -3,7 +3,7 @@
 // Model / Format defaults and the default Tags for new Queue items, with "Reset all
 // defaults". Nothing has a Save button: a select saves on choice, a text field on blur or
 // Enter, a language chip on add / remove; each save drives the shared "Saved
-// automatically" indicator through `track`. The requests are the old modal's
+// automatically" indicator through `trackSave`. The requests are the old modal's
 // (useGenerationDefaults, useDefaultTags), so Languages still save as a CSV string.
 //
 // Precedence stays the Generate page's: the last-used Voice / Model / Format wins over
@@ -16,7 +16,7 @@ const { t } = useI18n()
 const tags = useDefaultTags()
 const gen = useGenerationDefaults()
 const { catalog, loadCatalog } = useSpeechCatalog()
-const { track } = useSettingsSaveStatus()
+const { trackSave } = useSettingsSaveStatus()
 
 // A group is editable only once its saved values have loaded: every save is a full
 // replace, so one sent from the blank initial form would drop the untouched values.
@@ -28,22 +28,19 @@ onMounted(() => {
   void loadCatalog()
 })
 
-// One save at a time per group: each PUT carries the whole group and its response
-// rewrites the form, so an older response must never land after a newer choice. The
-// composables' clear() also skips while a save runs, which the queue rules out.
-function queue() {
-  let last: Promise<unknown> = Promise.resolve()
+// One save at a time per group: each PUT carries the whole group, so a choice made while
+// one runs goes out with the next (the composables keep such edits when a response
+// lands). The composables' clear() also skips while a save runs, which this rules out.
+function oneAtATime() {
+  let last: Promise<boolean> = Promise.resolve(true)
   return (run: () => Promise<boolean>): Promise<boolean> => {
-    const next = last.then(() => track(async () => {
-      if (!(await run())) throw new Error('save failed')
-      return true
-    })).catch(() => false)
+    const next = last.then(() => trackSave(run))
     last = next
     return next
   }
 }
-const saveTags = queue()
-const saveGen = queue()
+const saveTags = oneAtATime()
+const saveGen = oneAtATime()
 
 // ── Voice / Model / Format ─────────────────────────────────────────────────────────
 // Each list starts with "No default" (empty id): choosing it clears just that default.
@@ -65,12 +62,19 @@ const formatItems = computed(() =>
   withSaved(FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() })), gen.values.format),
 )
 
-function chooseGen(field: GenerationDefaultField, value: string) {
+// A choice that fails to save is put back to the saved value, so the select never shows
+// an unsaved default and the same choice can be tried again.
+async function chooseGen(field: GenerationDefaultField, value: string) {
   if (!genReady.value || gen.values[field] === value) return
+  setGen(field, value)
+  if (!(await saveGen(() => gen.save())) && gen.values[field] === value) {
+    setGen(field, gen.saved.value[field] ?? '')
+  }
+}
+function setGen(field: GenerationDefaultField, value: string) {
   if (field === 'voiceId') gen.values.voiceId = value
   else if (field === 'model') gen.values.model = value as Model | ''
   else gen.values.format = value as Format | ''
-  void saveGen(() => gen.save())
 }
 
 // ── Tags ───────────────────────────────────────────────────────────────────────────
@@ -90,7 +94,7 @@ const savedTagsKey = () => tagsKey({
 })
 // The Tags last sent: still on the way, or refused by the server.
 let sentTagsKey: string | null = null
-let tagsSending = false
+let tagSavesRunning = 0
 
 // Blur and Enter of a text field both land here, and so does a chip change (as Enter).
 // Tags equal to the saved ones send nothing. Tags already sent are not sent again by a
@@ -103,12 +107,12 @@ async function commitTags(via: 'enter' | 'blur') {
     sentTagsKey = null
     return
   }
-  if (key === sentTagsKey && (via === 'blur' || tagsSending)) return
+  if (key === sentTagsKey && (via === 'blur' || tagSavesRunning > 0)) return
   sentTagsKey = key
-  tagsSending = true
+  tagSavesRunning++
   const ok = await saveTags(() => tags.save())
-  tagsSending = false
-  if (ok) sentTagsKey = null
+  tagSavesRunning--
+  if (ok && sentTagsKey === key) sentTagsKey = null
 }
 
 // Languages are chips here, but the form keeps the CSV string the endpoint reads.
@@ -205,7 +209,6 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           <UInput
             v-model="tags.values.artist"
             data-test="default-artist"
-            :placeholder="t('shell.settings.defaults.none')"
             :disabled="!tagsReady"
             size="lg"
             class="w-full"
@@ -217,7 +220,6 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           <UInput
             v-model="tags.values.album"
             data-test="default-album"
-            :placeholder="t('shell.settings.defaults.none')"
             :disabled="!tagsReady"
             size="lg"
             class="w-full"
@@ -229,7 +231,6 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           <UInput
             v-model="tags.values.genre"
             data-test="default-genre"
-            :placeholder="t('shell.settings.defaults.none')"
             :disabled="!tagsReady"
             size="lg"
             class="w-full"
@@ -243,7 +244,6 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           <UInputTags
             v-model="languages"
             data-test="default-languages"
-            :placeholder="languages.length ? '' : t('shell.settings.defaults.none')"
             :disabled="!tagsReady"
             add-on-blur
             class="w-full"
