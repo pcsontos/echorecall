@@ -49,7 +49,9 @@ export function useGatewayStatus() {
    */
   function reportGeneration(result: { ok: true } | { ok: false; code?: string }) {
     if (result.ok) record(true, null)
-    else if (result.code && result.code in GATEWAY_ERROR_REASONS) record(false, GATEWAY_ERROR_REASONS[result.code]!)
+    else if (result.code && Object.hasOwn(GATEWAY_ERROR_REASONS, result.code)) {
+      record(false, GATEWAY_ERROR_REASONS[result.code]!)
+    }
   }
 
   return {

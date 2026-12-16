@@ -39,6 +39,9 @@ describe('useGatewayStatus', () => {
     expect(state.value).toBe('ok')
     reportGeneration({ ok: false })
     expect(state.value).toBe('ok')
+    // A code that only matches an inherited Object key is not a Gateway failure either.
+    reportGeneration({ ok: false, code: 'toString' })
+    expect(state.value).toBe('ok')
   })
 
   // #147: the Settings status line shows when the state was last learned, and why it failed.

@@ -4,14 +4,15 @@
 // on Enter / blur of its Replace input, and each save drives the shared "Saved
 // automatically" indicator through `track`; the Gateway URL saves on Enter / blur too.
 // The requests are the old modal's (useSettings).
+import type { Ref } from 'vue'
 import { parseBaseUrl } from '#core/client'
+import type { GatewayState } from '../../composables/useGatewayStatus'
 
 const { t } = useI18n()
 const {
   status,
   baseUrlStatus,
   baseUrlDraft,
-  saving,
   error,
   baseUrlError,
   load,
@@ -27,23 +28,29 @@ const { track } = useSettingsSaveStatus()
 
 onMounted(load)
 
-// The save running now, if any: Retest waits for it (see retest).
-const pendingSave = ref<Promise<boolean> | null>(null)
+// The saves running now: Retest waits for them (see retest).
+const pendingSaves = new Set<Promise<boolean>>()
+// Each field has its own in-flight flag (useSettings' `saving` is shared by both), so a key
+// save never blocks or disables the Gateway URL field, nor the other way round.
+const keySaving = ref(false)
+const urlSaving = ref(false)
 
 /**
- * Run one save through the indicator (a save that reports failure becomes an error there)
- * and remember it as the pending save until it settles. Resolves to whether it worked.
+ * Run one save of a field through the indicator (a save that reports failure becomes an
+ * error there), with the field's flag set until it settles. Resolves to whether it worked.
  */
-async function tracked(save: () => Promise<boolean>): Promise<boolean> {
+async function tracked(flag: Ref<boolean>, save: () => Promise<boolean>): Promise<boolean> {
+  flag.value = true
   const running = track(async () => {
     if (!(await save())) throw new Error('save failed')
     return true
   }).catch(() => false)
-  pendingSave.value = running
+  pendingSaves.add(running)
   try {
     return await running
   } finally {
-    if (pendingSave.value === running) pendingSave.value = null
+    pendingSaves.delete(running)
+    flag.value = false
   }
 }
 
@@ -51,12 +58,15 @@ async function tracked(save: () => Promise<boolean>): Promise<boolean> {
 const storageDisabled = computed(() => status.value?.secretConfigured === false)
 const replacing = ref(false)
 const keyDraft = ref('')
+// The key the server just refused: leaving the field again does not resend it (Enter does).
+let rejectedKey: string | null = null
 const keyInput = useTemplateRef<{ inputRef?: HTMLInputElement }>('keyInput')
 
 async function startReplace() {
   if (storageDisabled.value) return
   error.value = null
   keyDraft.value = ''
+  rejectedKey = null
   replacing.value = true
   await nextTick()
   keyInput.value?.inputRef?.focus()
@@ -70,16 +80,20 @@ function cancelReplace() {
 
 // Enter and blur both land here; blur also follows Enter once the input goes away, so a
 // commit already running (or a closed input) is a no-op. An empty input just closes.
-async function commitKey() {
-  if (!replacing.value || saving.value) return
+async function commitKey(via: 'enter' | 'blur') {
+  if (!replacing.value || keySaving.value) return
   const key = keyDraft.value.trim()
   if (!key) {
     cancelReplace()
     return
   }
-  if (await tracked(() => setKey(key))) {
+  if (via === 'blur' && key === rejectedKey) return
+  if (await tracked(keySaving, () => setKey(key))) {
     replacing.value = false
     keyDraft.value = ''
+    rejectedKey = null
+  } else {
+    rejectedKey = key
   }
 }
 
@@ -88,12 +102,12 @@ async function commitKey() {
 // and never reaches the indicator. Leaving the URL as it is saves nothing; emptying it
 // clears the app setting (back to the environment URL or the default), when there is one.
 async function commitUrl() {
-  if (saving.value) return
+  if (urlSaving.value) return
   const raw = baseUrlDraft.value.trim()
   const shown = baseUrlStatus.value?.baseUrl ?? ''
   if (!raw) {
     baseUrlError.value = null
-    if (baseUrlStatus.value?.source === 'ui') await tracked(async () => {
+    if (baseUrlStatus.value?.source === 'ui') await tracked(urlSaving, async () => {
       await clearBaseUrl()
       return baseUrlError.value === null
     })
@@ -112,7 +126,7 @@ async function commitUrl() {
     baseUrlDraft.value = shown
     return
   }
-  await tracked(() => setBaseUrl(raw))
+  await tracked(urlSaving, () => setBaseUrl(raw))
 }
 
 // ── Status line ────────────────────────────────────────────────────────────────────
@@ -141,13 +155,13 @@ const checkedAgo = computed(() => {
   const hours = Math.floor(minutes / 60)
   return t('shell.settings.connection.status.checkedHours', { n: hours }, hours)
 })
-const STATUS_DOT: Record<string, string> = { ok: 'bg-success', error: 'bg-error', unknown: 'bg-muted' }
+const STATUS_DOT: Record<GatewayState, string> = { ok: 'bg-success', error: 'bg-error', unknown: 'bg-muted' }
 
 // Tests the saved key and URL. A click on Retest blurs the field being edited first, so
 // the save that blur started is awaited: the test must see what the user just typed.
 async function retest() {
   if (testing.value) return
-  await pendingSave.value
+  await Promise.all(pendingSaves)
   await testKey()
   now.value = Date.now()
 }
@@ -155,7 +169,7 @@ async function retest() {
 const removeOpen = ref(false)
 async function confirmRemove() {
   removeOpen.value = false
-  await tracked(async () => {
+  await tracked(keySaving, async () => {
     await clearKey()
     return error.value === null
   })
@@ -189,12 +203,12 @@ async function confirmRemove() {
               autocomplete="off"
               size="lg"
               :placeholder="t('settings.openaiKey.placeholder')"
-              :disabled="saving"
+              :disabled="keySaving"
               :ui="{ base: 'font-mono' }"
               class="w-full"
-              @keydown.enter.prevent="commitKey"
+              @keydown.enter.prevent="commitKey('enter')"
               @keydown.esc.prevent="cancelReplace"
-              @blur="commitKey"
+              @blur="commitKey('blur')"
             />
             <template v-if="error" #error>
               <span role="alert">{{ error }}</span>
@@ -226,7 +240,7 @@ async function confirmRemove() {
               variant="link"
               size="lg"
               class="px-1"
-              :disabled="saving"
+              :disabled="keySaving"
               @click="removeOpen = true"
             >
               {{ t('shell.settings.connection.remove') }}
@@ -236,6 +250,8 @@ async function confirmRemove() {
         <p v-if="storageDisabled" data-test="key-storage-disabled" class="text-xs leading-4 text-warning">
           {{ t('shell.settings.connection.storageDisabled') }}
         </p>
+        <!-- Not a field error: the input is closed here (a failed load or Remove), so the
+             message stands under the row instead of in UFormField's #error slot. -->
         <p v-if="error && !replacing" data-test="key-error" role="alert" class="text-xs leading-4 text-error">{{ error }}</p>
       </div>
     </div>
@@ -243,11 +259,14 @@ async function confirmRemove() {
     <!-- Gateway URL -->
     <div class="flex items-start gap-4 border-b border-default px-6 py-5">
       <div class="flex w-40 shrink-0 flex-col gap-[3px] pt-[11px]">
+        <!-- The label column is the row's own (Paper), so a native label names the input
+             here rather than UFormField's label slot above the field. -->
         <label for="v2-gateway-url" class="text-sm leading-[18px] font-semibold text-highlighted">
           {{ t('shell.settings.connection.gatewayUrl') }}
         </label>
-        <span data-test="base-url-status" class="text-xs leading-4 text-muted">
-          {{ t(`settings.openaiKey.source.${baseUrlStatus?.source ?? 'none'}`) }}
+        <!-- No source while the status is unknown (not loaded, or the load failed). -->
+        <span v-if="baseUrlStatus" data-test="base-url-status" class="text-xs leading-4 text-muted">
+          {{ t(`settings.openaiKey.source.${baseUrlStatus.source}`) }}
         </span>
       </div>
       <UFormField :error="baseUrlError ?? false" class="min-w-0 flex-1">
@@ -259,7 +278,7 @@ async function confirmRemove() {
           autocomplete="off"
           size="lg"
           :placeholder="t('settings.openaiKey.baseUrlPlaceholder')"
-          :disabled="saving"
+          :disabled="urlSaving"
           :ui="{ base: 'font-mono' }"
           class="w-full"
           @keydown.enter.prevent="commitUrl"

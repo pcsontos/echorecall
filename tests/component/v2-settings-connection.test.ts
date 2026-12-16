@@ -29,6 +29,8 @@ let baseUrlStatus: BaseUrlStatus
 let keyPuts: string[]
 let keyDeletes: number
 let keyPutFails: boolean
+let keyPutAttempts: number
+let urlGetFails: boolean
 let urlPuts: string[]
 let urlDeletes: number
 let testResponse: { ok: true } | { ok: false; code: string }
@@ -56,6 +58,9 @@ registerEndpoint(
     } else if (method === 'DELETE') {
       urlDeletes++
       baseUrlStatus = { baseUrl: 'http://localhost:4000/v1', source: 'env' }
+    } else if (urlGetFails) {
+      event.node.res.statusCode = 500
+      return { error: { code: 'INTERNAL', message: 'boom' } }
     }
     return baseUrlStatus
   }),
@@ -67,6 +72,8 @@ registerEndpoint(
     const method = getMethod(event)
     if (method === 'PUT') {
       const body = await readBody<{ key: string }>(event)
+      keyPutAttempts++
+      await new Promise((resolve) => setTimeout(resolve, 20))
       if (keyPutFails) {
         event.node.res.statusCode = 500
         return { error: { code: 'INTERNAL', message: 'boom' } }
@@ -87,6 +94,8 @@ function reset() {
   keyPuts = []
   keyDeletes = 0
   keyPutFails = false
+  keyPutAttempts = 0
+  urlGetFails = false
   urlPuts = []
   urlDeletes = 0
   testResponse = { ok: true }
@@ -162,6 +171,11 @@ describe('v2 Settings — Connection (#147)', () => {
     expect(saveState(wrapper)).toBe('error')
     expect(section(wrapper).find('[data-test="key-input"]').exists()).toBe(true)
     expect(section(wrapper).find('[role="alert"]').text()).toBe('Nem sikerült menteni a kulcsot. Próbáld újra.')
+
+    // Leaving the field again with the same rejected key does not send it again.
+    await input.trigger('blur')
+    await settle()
+    expect(keyPutAttempts).toBe(1)
     wrapper.unmount()
   })
 
@@ -323,6 +337,33 @@ describe('v2 Settings — Connection (#147)', () => {
     await section(wrapper).find('[data-test="key-test"]').trigger('click')
     await waitFor(() => calls.length === 2)
     expect(calls).toEqual(['url put', 'test {}'])
+    wrapper.unmount()
+  })
+
+  it('saves the key and the Gateway URL side by side: neither save blocks the other field', async () => {
+    const wrapper = await mountPage()
+    await section(wrapper).find('[data-test="key-replace"]').trigger('click')
+    await settle()
+    const key = section(wrapper).find('[data-test="key-input"]')
+    await key.setValue('sk-side-1234')
+    await key.trigger('blur')
+    // The key save is still running while the user moves on to the URL.
+    const url = section(wrapper).find('[data-test="base-url-input"]')
+    expect(url.attributes('disabled')).toBeUndefined()
+    await url.setValue('http://gateway.lan:4000/v1')
+    await url.trigger('blur')
+    await waitFor(() => keyPuts.length === 1 && urlPuts.length === 1 && saveState(wrapper) === 'saved')
+
+    expect(keyPuts).toEqual(['sk-side-1234'])
+    expect(urlPuts).toEqual(['http://gateway.lan:4000/v1'])
+    wrapper.unmount()
+  })
+
+  it('shows no source for a Gateway URL that could not be loaded', async () => {
+    urlGetFails = true
+    const wrapper = await mountPage()
+    expect(section(wrapper).find('[data-test="base-url-status"]').exists()).toBe(false)
+    expect(section(wrapper).find('[data-test="base-url-error"]').text()).toBe('Nem sikerült betölteni az alap URL-t.')
     wrapper.unmount()
   })
 })
