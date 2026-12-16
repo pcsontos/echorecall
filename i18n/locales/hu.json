@@ -779,7 +779,17 @@
       "defaults": {
         "nav": "Alapértékek",
         "title": "Alapértékek új tételekhez",
-        "description": "Ezek töltődnek ki minden új tételnél. A legutóbb használt hang, modell és formátum elsőbbséget élvez. A címnek nincs alapértéke."
+        "description": "Ezek töltődnek ki minden új tételnél. A legutóbb használt hang, modell és formátum elsőbbséget élvez. A címnek nincs alapértéke.",
+        "voiceGroup": "Hang",
+        "tagsGroup": "Címkék",
+        "none": "Nincs alapérték",
+        "resetAll": "Minden alapérték visszaállítása",
+        "resetConfirm": {
+          "title": "Visszaállítod az összes alapértéket?",
+          "message": "Az alapértelmezett hang, modell, formátum és címkék mind törlődnek. Az új tételek ezután a legutóbb használt vagy a beépített hangot, modellt és formátumot kapják, a címkék üresen indulnak.",
+          "confirm": "Visszaállítás",
+          "cancel": "Mégse"
+        }
       },
       "appearance": {
         "nav": "Megjelenés",

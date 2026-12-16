@@ -3,8 +3,7 @@ import type { SettingsSaveState } from '../../composables/useSettingsSaveStatus'
 
 // v2 Settings as a full page (#117; this is the #146 tracer bullet, Paper "Beállítások —
 // Desktop"): header and section nav on the left with the "Saved automatically" indicator,
-// the sections on the right. Appearance works here; Connection and Defaults are only
-// their heading and description until their own tickets fill them in.
+// the sections on the right: Connection (#147), Defaults (#148) and Appearance.
 definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 const { state: saveState, reset: resetSaveState } = useSettingsSaveStatus()
@@ -103,7 +102,9 @@ function select(id: string) {
         id="defaults"
         :title="t('shell.settings.defaults.title')"
         :description="t('shell.settings.defaults.description')"
-      />
+      >
+        <V2SettingsDefaults />
+      </V2SettingsSection>
       <V2SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
         <V2SettingsAppearance />
       </V2SettingsSection>

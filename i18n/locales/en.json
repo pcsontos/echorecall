@@ -779,7 +779,17 @@
       "defaults": {
         "nav": "Defaults",
         "title": "Defaults for new queue items",
-        "description": "These fill in every new queue item. The most recently used voice, model and format take precedence. The title has no default."
+        "description": "These fill in every new queue item. The most recently used voice, model and format take precedence. The title has no default.",
+        "voiceGroup": "Voice",
+        "tagsGroup": "Tags",
+        "none": "No default",
+        "resetAll": "Reset all defaults",
+        "resetConfirm": {
+          "title": "Reset all defaults?",
+          "message": "The default voice, model, format and tags are all cleared. New queue items then use the last used or the built-in voice, model and format, and start with empty tags.",
+          "confirm": "Reset",
+          "cancel": "Cancel"
+        }
       },
       "appearance": {
         "nav": "Appearance",

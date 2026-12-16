@@ -54,6 +54,19 @@ export function useGenerationDefaults() {
     Object.assign(values, toForm(d))
   }
 
+  /**
+   * Take a save's response without losing edits made while it ran: a field changed since
+   * the request was sent keeps the newer value (a later save sends it); every other field
+   * shows what the server stored.
+   */
+  function applySaved(d: GenerationDefaults, sent: GenerationDefaultsForm) {
+    saved.value = d
+    const next = toForm(d)
+    for (const field of Object.keys(next) as (keyof GenerationDefaultsForm)[]) {
+      if (values[field] === sent[field]) Object.assign(values, { [field]: next[field] })
+    }
+  }
+
   async function load() {
     loading.value = true
     error.value = null
@@ -73,19 +86,20 @@ export function useGenerationDefaults() {
   async function save(): Promise<boolean> {
     saving.value = true
     error.value = null
+    const sent = { ...values }
     try {
       const { generationDefaults } = await $fetch<{ generationDefaults: GenerationDefaults }>(
         '/api/settings/generation-defaults',
         {
           method: 'PUT',
           body: {
-            voiceId: values.voiceId || undefined,
-            model: values.model || undefined,
-            format: values.format || undefined,
+            voiceId: sent.voiceId || undefined,
+            model: sent.model || undefined,
+            format: sent.format || undefined,
           },
         },
       )
-      apply(generationDefaults ?? {})
+      applySaved(generationDefaults ?? {}, sent)
       return true
     } catch {
       error.value = t('settings.generationDefaults.errors.save')
