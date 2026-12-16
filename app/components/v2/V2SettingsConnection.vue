@@ -6,7 +6,6 @@
 // The requests are the old modal's (useSettings).
 import type { Ref } from 'vue'
 import { parseBaseUrl } from '#core/client'
-import type { GatewayState } from '../../composables/useGatewayStatus'
 
 const { t } = useI18n()
 const {
@@ -155,7 +154,6 @@ const checkedAgo = computed(() => {
   const hours = Math.floor(minutes / 60)
   return t('shell.settings.connection.status.checkedHours', { n: hours }, hours)
 })
-const STATUS_DOT: Record<GatewayState, string> = { ok: 'bg-success', error: 'bg-error', unknown: 'bg-muted' }
 
 // Tests the saved key and URL. A click on Retest blurs the field being edited first, so
 // the save that blur started is awaited: the test must see what the user just typed.
@@ -293,7 +291,7 @@ async function confirmRemove() {
     <!-- Connection status -->
     <div class="flex items-center gap-2.5 px-6 py-4">
       <!-- Native dot: UChip marks another element, there is none here. -->
-      <span class="size-2 shrink-0 rounded-full" :class="STATUS_DOT[gateway.state.value]" />
+      <span class="size-2 shrink-0 rounded-full" :class="GATEWAY_DOT_CLASS[gateway.state.value]" />
       <p
         data-test="connection-status"
         :data-state="gateway.state.value"
@@ -304,7 +302,7 @@ async function confirmRemove() {
         data-test="key-test"
         color="neutral"
         variant="link"
-        class="px-0 font-semibold text-highlighted"
+        class="-mr-1.5 px-1.5 font-semibold text-highlighted"
         :loading="testing"
         @click="retest"
       >
