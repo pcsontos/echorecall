@@ -6,7 +6,7 @@ import V2Layout from '~/layouts/v2.vue'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
 
 // #114: the v2 shell — sidebar navigation, Gateway status dot, quick theme toggle,
-// the v2 Library link (#132) and the interim link to the Settings modal.
+// the v2 Library link (#132) and the v2 Settings page (#146) in place of the modal.
 
 const { useColorModeMock } = vi.hoisted(() => ({ useColorModeMock: vi.fn() }))
 mockNuxtImport('useColorMode', () => useColorModeMock)
@@ -57,17 +57,23 @@ describe('v2 layout shell (#114)', () => {
     wrapper.unmount()
   })
 
-  it('opens the current Settings modal from the sidebar', async () => {
-    const wrapper = await mountLayout()
-    const { open } = useSettingsModal()
-    open.value = false
-    await wrapper.find('[data-test="v2-nav-settings"]').trigger('click')
-    expect(open.value).toBe(true)
-    open.value = false
+  it('links Settings to /v2/settings, marked current there, and no longer mounts the old modal (#146)', async () => {
+    const wrapper = await mountLayout('/v2/settings')
+    const settings = wrapper.find('[data-test="v2-nav-settings"]')
+    expect(settings.attributes('href')).toBe('/v2/settings')
+    expect(settings.attributes('aria-current')).toBe('page')
+    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('aria-current')).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'SettingsModal' }).exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('reflects the last known Gateway state and opens Settings when clicked', async () => {
+  it('does not mark Settings current on another v2 page', async () => {
+    const wrapper = await mountLayout('/v2/library')
+    expect(wrapper.find('[data-test="v2-nav-settings"]').attributes('aria-current')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('reflects the last known Gateway state and links to the Connection section of Settings', async () => {
     const wrapper = await mountLayout()
     const gateway = useGatewayStatus()
     const dot = () => wrapper.find('[data-test="v2-gateway-status"]')
@@ -82,11 +88,7 @@ describe('v2 layout shell (#114)', () => {
     expect(dot().attributes('data-state')).toBe('ok')
     expect(dot().attributes('aria-label')).toBe('Átjáró csatlakoztatva')
 
-    const { open } = useSettingsModal()
-    open.value = false
-    await dot().trigger('click')
-    expect(open.value).toBe(true)
-    open.value = false
+    expect(dot().attributes('href')).toBe('/v2/settings#connection')
     wrapper.unmount()
   })
 

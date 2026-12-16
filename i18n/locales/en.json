@@ -744,6 +744,32 @@
         "confirm": "Delete recordings | Delete {n} recording | Delete {n} recordings",
         "failed": "Could not clean up the library. Please try again."
       }
+    },
+    "settings": {
+      "eyebrow": "App",
+      "title": "Settings",
+      "navLabel": "Settings sections",
+      "connection": {
+        "nav": "Connection",
+        "title": "Connection",
+        "description": "OpenAI key and optional OpenAI-compatible gateway. The key is stored encrypted."
+      },
+      "defaults": {
+        "nav": "Defaults",
+        "title": "Defaults for new queue items",
+        "description": "These fill in every new queue item. The most recently used voice, model and format take precedence. The title has no default."
+      },
+      "appearance": {
+        "nav": "Appearance",
+        "title": "Appearance",
+        "theme": "Theme",
+        "language": "Language"
+      },
+      "save": {
+        "saved": "Saved automatically",
+        "saving": "Saving…",
+        "error": "Could not save"
+      }
     }
   }
 }

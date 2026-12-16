@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // v2 app shell sidebar (#114): the single navigation and Settings entry point of
-// the redesign. Library points at the v2 Library (#132); Settings opens the current
-// modal until /v2/settings exists (#117). Below `lg` it collapses to icons only.
+// the redesign. Library points at the v2 Library (#132), Settings at the v2 Settings
+// page (#146), and the Gateway dot at its Connection section. Below `lg` it collapses
+// to icons only.
 const { t } = useI18n()
 const route = useRoute()
 const version = useAppVersion()
-const { open: settingsOpen } = useSettingsModal()
 const { state: gatewayState } = useGatewayStatus()
 
 // Recording count for the Library item; a missing count is simply not shown.
@@ -14,6 +14,7 @@ const { data: libraryTotal } = await useLibraryTotal()
 const nav = computed(() => [
   { key: 'generate', to: '/v2/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
   { key: 'library', to: '/v2/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
+  { key: 'settings', to: '/v2/settings', icon: 'i-lucide-settings', label: t('shell.settings.title') },
 ])
 
 const gatewayLabel = computed(() => t(`shell.gateway.${gatewayState.value}`))
@@ -56,34 +57,22 @@ const dotClass = computed(() => ({
             class="hidden font-mono text-xs text-muted tabular-nums lg:inline"
           >{{ item.count }}</span>
         </NuxtLink>
-        <button
-          type="button"
-          data-test="v2-nav-settings"
-          :aria-label="t('settings.modal.open')"
-          :title="t('settings.modal.open')"
-          class="flex h-9 items-center gap-3 rounded-md px-2.5 text-left text-sm text-muted transition-colors hover:bg-muted hover:text-highlighted"
-          @click="settingsOpen = true"
-        >
-          <UIcon name="i-lucide-settings" class="size-4 shrink-0" />
-          <span class="hidden flex-1 lg:inline">{{ t('settings.modal.open') }}</span>
-        </button>
       </nav>
     </div>
 
     <div class="flex flex-col gap-3 px-2">
       <div class="flex flex-col items-center gap-2 lg:flex-row lg:justify-between">
-        <button
-          type="button"
+        <NuxtLink
+          to="/v2/settings#connection"
           data-test="v2-gateway-status"
           :data-state="gatewayState"
           :aria-label="gatewayLabel"
           :title="gatewayLabel"
           class="flex min-w-0 items-center gap-2 rounded-md text-xs text-muted hover:text-highlighted"
-          @click="settingsOpen = true"
         >
           <span class="size-2 shrink-0 rounded-full" :class="dotClass" />
           <span class="hidden truncate lg:inline">{{ gatewayLabel }}</span>
-        </button>
+        </NuxtLink>
         <UColorModeButton data-test="v2-theme-toggle" size="sm" />
       </div>
       <span
