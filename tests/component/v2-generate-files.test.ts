@@ -3,10 +3,10 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2GeneratePage from '~/pages/generate.vue'
 
 // #125: queue files (Save / Load queue) and batch import on v2 Generate, tested at the page
-// seam (#113): mount /v2/generate and fake only the HTTP API. A download is observed where
+// seam (#113): mount /generate and fake only the HTTP API. A download is observed where
 // it leaves the page (the anchor click); a picked file is handed to the hidden file input.
 
 const catalog = {
@@ -364,5 +364,74 @@ describe('v2 Generate: batch import (#125)', () => {
     expect(alert().exists()).toBe(true)
     await pick(w, 'batch-file-input', mixedYaml())
     expect(alert().exists()).toBe(false)
+  })
+})
+
+// Ported from the old Generate page at the cutover (#152).
+describe('v2 Generate: batch import, file kinds and hidden fields', () => {
+  const twoRows = () => new File([`schema: echorecall.batch
+version: 1
+items:
+  - text: First YAML row
+  - text: Second YAML row
+`], 'narration.yaml', { type: 'application/yaml' })
+
+  it('leaves a hidden field\'s Defaults off the imported Queue items', async () => {
+    localStorage.setItem('echorecall:viewprefs:metadataFields', JSON.stringify([
+      { id: 'artist', visible: false },
+      { id: 'album', visible: true },
+    ]))
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', twoRows())
+    await click(w, 'batch-preview-confirm')
+
+    expect(panelItems(w)).toHaveLength(2)
+    expect(panelItems(w).every((i) => i.metadata.artist === undefined)).toBe(true)
+  })
+
+  it('lets the same file be picked again after a cancelled preview', async () => {
+    const w = await mountPage()
+    const file = twoRows()
+    await pick(w, 'batch-file-input', file)
+    await click(w, 'batch-preview-cancel')
+
+    expect((w.find('[data-test="batch-file-input"]').element as HTMLInputElement).value).toBe('')
+    await pick(w, 'batch-file-input', file)
+    expect(document.body.querySelectorAll('[data-test="batch-preview-row"]')).toHaveLength(2)
+    expect(panelItems(w)).toHaveLength(0)
+  })
+
+  it('offers .txt, .yaml, .yml and .json, and previews each kind', async () => {
+    const w = await mountPage()
+    const accept = w.find('[data-test="batch-file-input"]').attributes('accept')!
+    for (const ext of ['.txt', '.yaml', '.yml', '.json']) expect(accept).toContain(ext)
+
+    for (const name of ['batch.yml', 'batch.json']) {
+      const content = name.endsWith('.json')
+        ? JSON.stringify({ schema: 'echorecall.batch', version: 1, items: [{ text: `${name} row` }] })
+        : `schema: echorecall.batch\nversion: 1\nitems:\n  - text: ${name} row\n`
+      await pick(w, 'batch-file-input', new File([content], name))
+      expect(dialog('batch-import-preview-dialog')!.textContent).toContain(`${name} row`)
+      await click(w, 'batch-preview-cancel')
+    }
+  })
+
+  it('imports the valid items of a JSON batch with their own Tags', async () => {
+    const w = await mountPage()
+    await addText(w, 'existing')
+    await pick(w, 'batch-file-input', new File([JSON.stringify({
+      schema: 'echorecall.batch',
+      version: 1,
+      items: [
+        { text: 'Valid JSON row', metadata: { artist: 'JSON artist' } },
+        { text: '', metadata: { artist: 'Rejected artist' } },
+      ],
+    })], 'narration.json', { type: 'application/json' }))
+
+    expect(dialog('batch-preview-counts')!.textContent).toMatch(/1\s*érvényes.*1\s*hibás/s)
+    await click(w, 'batch-preview-confirm')
+
+    expect(rowTexts(w)).toEqual(['existing', 'Valid JSON row'])
+    expect(panelItems(w)[1]!.metadata).toMatchObject({ artist: 'JSON artist' })
   })
 })

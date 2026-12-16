@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2GeneratePage from '~/pages/generate.vue'
 
 // #120: the v2 Generate tracer bullet — Composer + Queue panel, tested at the page
-// seam (#113): mount /v2/generate and fake only the HTTP API.
+// seam (#113): mount /generate and fake only the HTTP API.
 
 const catalog = {
   voices: [

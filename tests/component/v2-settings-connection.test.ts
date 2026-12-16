@@ -3,7 +3,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineEventHandler, getMethod, readBody } from 'h3'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
-import V2SettingsPage from '~/pages/v2/settings.vue'
+import V2SettingsPage from '~/pages/settings.vue'
 import AppSidebar from '~/components/v2/AppSidebar.vue'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
 
@@ -124,7 +124,7 @@ async function waitFor(check: () => boolean, tries = 50) {
 }
 
 async function mountPage() {
-  const wrapper = await mountSuspended(V2SettingsPage, { route: '/v2/settings' })
+  const wrapper = await mountSuspended(V2SettingsPage, { route: '/settings' })
   await waitFor(() => wrapper.find('[data-test="key-status"]').text() !== '')
   return wrapper
 }
@@ -295,7 +295,7 @@ describe('v2 Settings — Connection (#147)', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     vi.setSystemTime(new Date('2026-12-16T10:00:00Z'))
     const wrapper = await mountPage()
-    const sidebar = await mountSuspended(AppSidebar, { route: '/v2/settings' })
+    const sidebar = await mountSuspended(AppSidebar, { route: '/settings' })
     const line = () => section(wrapper).find('[data-test="connection-status"]')
 
     await section(wrapper).find('[data-test="key-test"]').trigger('click')

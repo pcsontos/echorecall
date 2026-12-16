@@ -4,11 +4,11 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 import { resetWavesurferMock, wavesurferState } from './wavesurfer-mock'
 
 // #137: the bottom player bar of the v2 Library, tested at the page seam (#113): mount
-// /v2/library and fake only the HTTP API. wavesurfer.js is mocked (happy-dom has neither
+// /library and fake only the HTTP API. wavesurfer.js is mocked (happy-dom has neither
 // canvas nor WebAudio), so these tests assert what the bar does with it, not its drawing.
 
 vi.mock('wavesurfer.js', async () => ({

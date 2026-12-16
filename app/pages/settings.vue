@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { SettingsSaveState } from '../../composables/useSettingsSaveStatus'
+import type { SettingsSaveState } from '../composables/useSettingsSaveStatus'
 
 // v2 Settings as a full page (#117; this is the #146 tracer bullet, Paper "Beállítások —
 // Desktop"): header and section nav on the left with the "Saved automatically" indicator,
 // the sections on the right: Connection (#147), Defaults (#148) and Appearance.
-definePageMeta({ layout: 'v2' })
 const { t } = useI18n()
 const { state: saveState, reset: resetSaveState } = useSettingsSaveStatus()
 resetSaveState()
@@ -25,7 +24,7 @@ const SAVE_DISPLAY: Record<SettingsSaveState, { label: string; icon: string; ico
 const saveDisplay = computed(() => SAVE_DISPLAY[saveState.value])
 
 // The address hash names the current section (#connection by default), so the sidebar
-// Gateway dot can link straight to /v2/settings#connection. The page scrolls inside the
+// Gateway dot can link straight to /settings#connection. The page scrolls inside the
 // layout's <main>, which the router's own hash scrolling (window only) does not reach,
 // so the section is brought into view here, on load and after each navigation to it.
 const route = useRoute()

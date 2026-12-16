@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { reactive } from 'vue'
-import V2Layout from '~/layouts/v2.vue'
+import V2Layout from '~/layouts/default.vue'
+import App from '~/app.vue'
+import { useNuxtApp } from '#imports'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
 
 // #114: the v2 shell — sidebar navigation, Gateway status dot, quick theme toggle,
@@ -45,22 +47,22 @@ describe('v2 layout shell (#114)', () => {
 
   it('shows the Library recording count and links Library to the v2 Library (#132)', async () => {
     const wrapper = await mountLayout()
-    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('href')).toBe('/v2/library')
+    expect(wrapper.find('[data-test="v2-nav-library"]').attributes('href')).toBe('/library')
     expect(wrapper.find('[data-test="v2-nav-library-count"]').text()).toBe('42')
     wrapper.unmount()
   })
 
-  it('marks Library as the current page on /v2/library', async () => {
-    const wrapper = await mountLayout('/v2/library')
+  it('marks Library as the current page on /library', async () => {
+    const wrapper = await mountLayout('/library')
     expect(wrapper.find('[data-test="v2-nav-library"]').attributes('aria-current')).toBe('page')
     expect(wrapper.find('[data-test="v2-nav-generate"]').attributes('aria-current')).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('links Settings to /v2/settings, marked current there, and no longer mounts the old modal (#146)', async () => {
-    const wrapper = await mountLayout('/v2/settings')
+  it('links Settings to /settings, marked current there, and no longer mounts the old modal (#146)', async () => {
+    const wrapper = await mountLayout('/settings')
     const settings = wrapper.find('[data-test="v2-nav-settings"]')
-    expect(settings.attributes('href')).toBe('/v2/settings')
+    expect(settings.attributes('href')).toBe('/settings')
     expect(settings.attributes('aria-current')).toBe('page')
     expect(wrapper.find('[data-test="v2-nav-library"]').attributes('aria-current')).toBeUndefined()
     expect(wrapper.findComponent({ name: 'SettingsModal' }).exists()).toBe(false)
@@ -68,7 +70,7 @@ describe('v2 layout shell (#114)', () => {
   })
 
   it('does not mark Settings current on another v2 page', async () => {
-    const wrapper = await mountLayout('/v2/library')
+    const wrapper = await mountLayout('/library')
     expect(wrapper.find('[data-test="v2-nav-settings"]').attributes('aria-current')).toBeUndefined()
     wrapper.unmount()
   })
@@ -88,7 +90,7 @@ describe('v2 layout shell (#114)', () => {
     expect(dot().attributes('data-state')).toBe('ok')
     expect(dot().attributes('aria-label')).toBe('Átjáró csatlakoztatva')
 
-    expect(dot().attributes('href')).toBe('/v2/settings#connection')
+    expect(dot().attributes('href')).toBe('/settings#connection')
     wrapper.unmount()
   })
 
@@ -98,6 +100,21 @@ describe('v2 layout shell (#114)', () => {
     expect(toggle.exists()).toBe(true)
     await toggle.trigger('click')
     expect(colorMode.preference).toBe('dark')
+    wrapper.unmount()
+  })
+
+  // Nuxt UI's own strings follow the interface language (#152; the label was English, #114).
+  it('names the theme toggle in the interface language', async () => {
+    const wrapper = await mountSuspended(App, { route: '/settings' })
+    for (let i = 0; i < 5; i++) await flushPromises()
+    const label = () => wrapper.find('[data-test="v2-theme-toggle"]').attributes('aria-label')
+    expect(label()).toBe('Váltás sötét módra')
+
+    const i18n = useNuxtApp().$i18n as unknown as { setLocale: (code: string) => Promise<void> }
+    await i18n.setLocale('en')
+    for (let i = 0; i < 5; i++) await flushPromises()
+    expect(label()).toBe('Switch to dark mode')
+    await i18n.setLocale('hu')
     wrapper.unmount()
   })
 })

@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2GeneratePage from '~/pages/generate.vue'
 
 // #123: running a Generate from the v2 Queue panel, tested at the page seam (#113): mount
-// /v2/generate and fake only the HTTP API. The faked POST /api/generations holds every
+// /generate and fake only the HTTP API. The faked POST /api/generations holds every
 // request until the test settles it by hand, so the test sets the order of events
 // (item 1 running → stop requested → done).
 
@@ -301,3 +301,25 @@ describe('v2 Generate: a failed Queue item and its Retry (#123)', () => {
   })
 })
 
+
+// Ported from the old Generate page at the cutover (#152).
+describe('v2 Generate: Title and Track derived at the run', () => {
+  it('sends the text as Title (120 characters at most, cut at the first line break) and the Queue position as Track', async () => {
+    const w = await mountPage()
+    const long = 'x'.repeat(130)
+    const multiline = 'First line of the script\nSecond line stays out of the title'
+    await addText(w, 'short text')
+    await addText(w, long)
+    await addText(w, multiline)
+
+    await generateButton(w).trigger('click')
+    await answer()
+    await answer()
+    await answer()
+
+    const sent = (text: string) => posted.find((b) => b.text === text)!.metadata
+    expect(sent('short text')).toMatchObject({ title: 'short text', track: '1' })
+    expect(sent(long)).toMatchObject({ title: `${'x'.repeat(120)}…`, track: '2' })
+    expect(sent(multiline)).toMatchObject({ title: 'First line of the script', track: '3' })
+  })
+})

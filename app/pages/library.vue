@@ -1,20 +1,28 @@
 <script setup lang="ts">
-import type { Metadata } from '#core/client'
-import type { LibraryItem } from '../composables/useLibrary'
+import { hasBulkCleanFilter, type BulkCleanFilter, type LibraryQuery } from '#core/client'
+import type { BulkResult, LibraryItem } from '../composables/useLibrary'
 import type { TagDraft } from '../composables/useTagDrafts'
+import {
+  defaultInspectorFields,
+  defaultV2LibraryColumns,
+  type InspectorFieldId,
+  type LibraryColumnId,
+} from '../composables/useViewPreferences'
+import { recordingTitle } from '../utils/recordingTitle'
+import type { BulkChange } from '../components/v2/V2BulkTagDialog.vue'
 
-// 006 · the redesigned Library surface (FR-001/FR-002) — now the canonical /library
-// route (cutover complete: this replaced the 005 LibraryTable/AudioTagsPanel/
-// LibrarySearchBar page). A resizable two-pane DashboardWorkspace: the file table
-// (left) + the tag-editor inspector (right). The page owns the network via useLibrary
-// (extended) and the selection: a row click sets the active recording; the inspector's
-// Prev/Next traverse the filtered set ACROSS pages (R-NAV); a show/hide control
-// collapses the inspector. It composes the filter bar (US3), waveform footer (US2),
-// bulk + Configure Columns (US4), inspector editing (US5), and the status bar (US6).
+// v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
+// left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
+// #133 made the inspector editable, #134 added search and filter chips, #135 selecting and
+// deleting, #136 bulk tagging, #137 the player bar under both for the active Recording,
+// #138 library cleanup from the header's ⋯ menu.
+// Dropped from the old /library on purpose (not in Paper): the resizable split, the
+// hide-inspector toggle, the status bar and the inspector's Play button.
+const { t } = useI18n()
+
 const {
   items,
   total,
-  loading,
   error,
   query,
   load,
@@ -22,245 +30,576 @@ const {
   hasNext,
   gotoPrev,
   gotoNext,
-  removeMany,
-  bulkRetag,
   update,
+  remove,
+  removeMany,
+  bulkRetagFields,
+  getOne,
+  bulkClean,
+  countMatching,
 } = useLibrary()
-const { libraryColumns, setLibraryColumns, inspectorFields, setInspectorFields } = useViewPreferences()
-const { t } = useI18n()
+const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
 
-// US5 — staged tag edits (dirty buffer). Commit reuses useLibrary.update; the buffer
-// auto-preserves per-recording edits across selection changes (Q4 / FR-019).
-const drafts = useTagDrafts({ update })
-
-// The active recording shown in the inspector; null → the inspector's empty state.
+// The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
-// FR-021 — show/hide the inspector pane (the control lives in the always-visible table).
-// Hiding it collapses the whole detail pane (inspector + waveform footer) via
-// DashboardWorkspace's `detail-collapsed`, so the file table takes the full width.
-const showInspector = ref(true)
-// US5 — the Configure Visible Fields modal + the waveform handle the inspector's Play
-// control drives (FR-022).
-const fieldsOpen = ref(false)
-const waveformRef = ref<{ play: () => void } | null>(null)
 
-// US4 — multi-select + bulk ops + Configure Columns state.
-const selectedIds = ref<Set<string>>(new Set())
-const columnsOpen = ref(false)
-const bulkOpen = ref(false)
-const confirmDeleteOpen = ref(false)
-const bulkResult = ref<{ succeeded: number; failed: string[] } | null>(null)
-const bulkApplying = ref(false)
-
-onMounted(load)
-// Any filter / sort / page change replaces the query object → reload. Cross-page
-// Prev/Next also bump query.page and load via useLibrary; the redundant reload this
-// watcher triggers on that boundary is harmless (same page, same data).
-watch(query, load)
-
-// Keep the selection valid: a reload (sort / page / filter) can drop the active
-// recording from the loaded page, in which case the inspector returns to empty.
-watch(items, (list) => {
-  if (activeId.value && !list.some((i) => i.id === activeId.value)) {
-    activeId.value = null
-  }
+// Until the first read settles, neither the count, the table nor its empty state shows.
+const loaded = ref(false)
+// The field choice lives in localStorage, which the server cannot read: until the page is
+// mounted, render the default field set, or hydration keeps the server's fields and order.
+const hydrated = ref(false)
+const fields = computed(() => (hydrated.value ? inspectorFields.value : defaultInspectorFields()))
+const columns = computed(() => (hydrated.value ? v2LibraryColumns.value : defaultV2LibraryColumns()))
+onMounted(async () => {
+  hydrated.value = true
+  await load()
+  loaded.value = true
 })
 
+// A sort or page change from the table replaces the query and reads that page. (No
+// watcher on `query`: ↑/↓ across a page boundary bumps the page and reads it inside
+// useLibrary, and a watcher would read the same page a second time.)
+function onQuery(next: LibraryQuery) {
+  query.value = next
+  load()
+}
+
+// --- Search (#134) --------------------------------------------------------------------
+// The field shows what is typed at once; the Library is read again after a short pause in
+// typing, from page 1, so every keystroke does not start a read of its own.
+const searchInput = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
+const SEARCH_DELAY_MS = 250
+const search = ref(query.value.q ?? '')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    const q = value.trim() || undefined
+    if (q === query.value.q) return
+    onQuery({ ...query.value, q, page: 1 })
+  }, SEARCH_DELAY_MS)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+// --- Filter chips (#134) --------------------------------------------------------------
+// Genre and Language offer every value seen on a page read so far (the API has no list of
+// them), so narrowing the table does not take the other values off the menu.
+const seenGenres = ref(new Set<string>())
+const seenLanguages = ref(new Set<string>())
+watch(items, (list) => {
+  for (const i of list) {
+    if (i.metadata?.genre) seenGenres.value.add(i.metadata.genre)
+    for (const l of i.metadata?.languages ?? []) seenLanguages.value.add(l)
+  }
+})
+const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b))
+const genreOptions = computed(() => sorted(seenGenres.value))
+const languageOptions = computed(() => sorted(seenLanguages.value))
+// Whether the table shows a narrowed Library (its empty state then says nothing matched).
+const filtered = computed(() => {
+  const q = query.value
+  return !!(q.q || q.format || q.genre || q.language || q.recordedFrom || q.recordedTo)
+})
+
+// A reload can drop the active Recording from the loaded page: the inspector then empties.
+// Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
+// and the inspector should go straight to it instead of flashing its empty state.
+const navigating = ref(false)
+watch(items, (list) => {
+  if (navigating.value) return
+  if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
+})
+
+// While ↑/↓ reads the adjacent page, the Recording being left stays in the inspector.
+const heldItem = ref<LibraryItem | null>(null)
 const activeItem = computed<LibraryItem | null>(
-  () => items.value.find((i) => i.id === activeId.value) ?? null,
+  () => items.value.find((i) => i.id === activeId.value) ?? (navigating.value ? heldItem.value : null),
 )
-
-// US5 — the staged editable view the inspector binds to. Seeded on selection (the
-// SAME buffer is returned for an id already in flight, so edits survive a switch);
-// `null` resets the inspector to its empty state. Seeded in a watcher (not a computed)
-// so seeding never mutates reactive state mid-render.
-const activeDraft = ref<TagDraft | null>(null)
-watch(
-  [activeId, activeItem],
-  ([id, item]) => {
-    activeDraft.value = id && item ? drafts.draftFor(id, item) : null
-  },
-  { immediate: true },
-)
-const activeDirty = computed(() => (activeId.value ? drafts.isDirty(activeId.value) : false))
-
-// US6 — the read-only status-bar projection (data-model §4). Save state reflects ANY
-// unsaved draft (drafts may be dirty for several recordings at once); the selection,
-// files-loaded count, and audio properties read from the active item + useLibrary.total.
-const saveState = computed<'saved' | 'unsaved'>(() =>
-  drafts.dirtyCount.value > 0 ? 'unsaved' : 'saved',
-)
-const dirtyCount = computed(() => drafts.dirtyCount.value)
-const activeFilename = computed(() => activeItem.value?.filename ?? null)
-const activeAudio = computed(() => activeItem.value?.audioProperties)
-// The audio title shown above the waveform — the recording's Title tag when set,
-// otherwise its filename (the identifier `label`/the status bar already use).
-const activeTitle = computed(
-  () => activeItem.value?.metadata?.title || activeItem.value?.filename || null,
-)
-
-// Filter-bar select options. Derived from the loaded page (a reasonable default —
-// the chosen value still narrows the WHOLE library via the server-side query).
-const genreOptions = computed(() => [
-  ...new Set(items.value.map((i) => i.metadata?.genre).filter((g): g is string => !!g)),
-].sort())
-const languageOptions = computed(() => [
-  ...new Set(items.value.flatMap((i) => i.metadata?.languages ?? [])),
-].sort())
-
-// Global cross-page bounds (derived from total + page + pageSize by useLibrary).
 const canPrev = computed(() => hasPrev(activeId.value))
 const canNext = computed(() => hasNext(activeId.value))
 
-async function onPrev() {
-  activeId.value = await gotoPrev(activeId.value)
+// --- Editing the Tags (#133) ----------------------------------------------------------
+// Staged edits per Recording (as on the old page): switching Recordings keeps them, Save
+// commits the active one through useLibrary.update, Discard drops it.
+const drafts = useTagDrafts({ update })
+// The staged view the inspector edits. Seeded in a watcher, not a computed, so seeding never
+// writes reactive state mid-render; draftFor returns the same object for a Recording that
+// already has edits.
+const activeDraft = ref<TagDraft | null>(null)
+function seedDraft() {
+  const item = activeItem.value
+  activeDraft.value = item ? drafts.draftFor(item.id, item) : null
 }
-async function onNext() {
-  activeId.value = await gotoNext(activeId.value)
+watch(activeItem, seedDraft, { immediate: true })
+const activeBase = computed(() => (activeDraft.value && activeItem.value ? drafts.baseFor(activeItem.value.id) : null))
+const activeDirty = computed(() => (activeItem.value ? drafts.isDirty(activeItem.value.id) : false))
+
+const saving = ref(false)
+const saveError = ref<string | null>(null)
+watch(activeId, () => {
+  saveError.value = null
+})
+async function save() {
+  const id = activeItem.value?.id
+  if (!id || !activeDirty.value || saving.value) return
+  saving.value = true
+  saveError.value = null
+  try {
+    const { ok } = await drafts.commit(id)
+    if (ok) {
+      // A saved edit can change the sort order: read the page again (as the old page does).
+      await load()
+    } else {
+      // useLibrary reports the failed PATCH through its shared `error`, which this page
+      // shows as "the Library cannot be read" in place of the table. A failed Save is the
+      // inspector's to show; the table stays.
+      saveError.value = error.value
+      error.value = null
+    }
+  } finally {
+    saving.value = false
+  }
+}
+function discard() {
+  const id = activeItem.value?.id
+  if (!id) return
+  drafts.discard(id)
+  saveError.value = null
+  seedDraft()
+}
+// ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page";
+// not while the Visible fields dialog covers the inspector or a delete is being confirmed.
+// (The filename field stages a name being typed before this runs, or stops the event when
+// the name is empty.)
+function onKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
+    event.preventDefault()
+    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value && !cleanOpen.value) save()
+    return
+  }
+  // "/" jumps to the search field (#134), unless it is being typed into a field, or a
+  // dialog, a chip menu or the Date calendar is open.
+  if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event.target)) {
+    if (fieldsOpen.value || columnsOpen.value || inOverlay(event.target)) return
+    event.preventDefault()
+    searchInput.value?.inputRef?.focus()
+  }
+}
+function inOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="dialog"], [role="menu"]')
+}
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+// The Visible fields dialog (the inspector's gear): which fields the inspector shows, in
+// what order. The source text block and the Notes tag have their own labels.
+const fieldsOpen = ref(false)
+const columnsOpen = ref(false)
+function fieldLabel(id: InspectorFieldId): string {
+  if (id === 'sourceText') return t('shell.library.inspector.sourceText')
+  return t(`library.inspector.fields.${id === 'text' ? 'notes' : id}`)
 }
 
-// US5 — explicit Save commits the active recording's staged edits via useLibrary.update
-// (FR-019); a successful commit clears the dirty buffer and the patched item reseeds the
-// draft from the saved values. A committed edit can change what the active filter/sort
-// matches, so reload the query afterwards — the items watcher then drops or re-resolves
-// the active selection against the refreshed page (keeping total/page accurate). Play
-// drives the footer waveform (FR-022).
-async function onSave() {
-  if (!activeId.value) return
-  const wasDirty = drafts.isDirty(activeId.value)
-  const { ok } = await drafts.commit(activeId.value)
-  if (ok && wasDirty) await load()
+// The Columns dialog (#134, the column chooser above the table): which columns the table
+// shows, in what order; Title is always shown.
+const columnLabel = (id: LibraryColumnId) => t(`library.columns.${id}`)
+
+// --- Selecting and deleting (#135) ----------------------------------------------------
+// The selection is kept across pages and reads; Törlés in the selection bar deletes it, the
+// inspector's trash icon deletes the active Recording, each after its confirmation. What is
+// deleted is fixed when the dialog opens, so neither a selection change nor ↑/↓ finishing
+// behind it changes it. A deleted Recording leaves the selection and loses its unsaved Tags
+// edits; the ones that could not be deleted stay selected, and the message above the table
+// says so.
+const selectedIds = ref(new Set<string>())
+const deleteError = ref<string | null>(null)
+type PendingDelete = { kind: 'selection'; ids: string[] } | { kind: 'one'; id: string; title: string }
+// Kept after the dialog closes, so its texts do not change while it fades out.
+const pendingDelete = ref<PendingDelete | null>(null)
+const deleteOpen = ref(false)
+function askBulkDelete() {
+  pendingDelete.value = { kind: 'selection', ids: [...selectedIds.value] }
+  deleteOpen.value = true
 }
-function onPlay() {
-  waveformRef.value?.play()
+function askDeleteOne() {
+  if (!activeItem.value) return
+  pendingDelete.value = { kind: 'one', id: activeItem.value.id, title: recordingTitle(activeItem.value) }
+  deleteOpen.value = true
+}
+const deleteDialog = computed(() => {
+  const pending = pendingDelete.value
+  if (pending?.kind === 'one') {
+    return {
+      title: t('shell.library.delete.oneTitle'),
+      message: t('shell.library.delete.oneMessage', { title: pending.title }),
+      confirm: t('shell.library.delete.oneConfirm'),
+    }
+  }
+  const n = pending?.ids.length ?? 0
+  return {
+    title: t('shell.library.delete.manyTitle', n),
+    message: t('shell.library.delete.manyMessage'),
+    confirm: t('shell.library.delete.manyConfirm', n),
+  }
+})
+async function confirmDelete() {
+  const pending = pendingDelete.value
+  deleteOpen.value = false
+  if (!pending) return
+  deleteError.value = null
+  if (pending.kind === 'one') {
+    if (await remove(pending.id)) {
+      afterDelete([pending.id])
+    } else {
+      // useLibrary reports a failed delete through its shared `error`, which this page shows
+      // as "the Library cannot be read" in place of the table; a failed delete keeps the table.
+      error.value = null
+      deleteError.value = t('shell.library.delete.oneFailed')
+    }
+    return
+  }
+  const { succeeded, failed } = await removeMany(pending.ids)
+  afterDelete(succeeded)
+  if (failed.length > 0) {
+    // As above; but a failed reload after the deletes is the Library's error, and stays.
+    if (error.value === t('library.errors.delete')) error.value = null
+    deleteError.value = t('shell.library.delete.failed', failed.length)
+  }
 }
 
-// --- US4 bulk actions + Configure Columns -------------------------------------
-function onBulkDelete() {
-  confirmDeleteOpen.value = true
+function afterDelete(deleted: string[]) {
+  if (deleted.length === 0) return
+  // The sidebar's Library count follows.
+  refreshLibraryTotal()
+  const gone = new Set(deleted)
+  selectedIds.value = new Set([...selectedIds.value].filter((id) => !gone.has(id)))
+  for (const id of deleted) drafts.discard(id)
+  if (activeId.value && gone.has(activeId.value)) activeId.value = null
+  // Deleting the last page's Recordings leaves a page past the end: useLibrary then moves
+  // the query to the last page, but (with no watcher on `query` here) does not read it.
+  if (items.value.length === 0 && total.value > 0) load()
 }
-async function confirmBulkDelete() {
-  confirmDeleteOpen.value = false
-  const { succeeded, failed } = await removeMany([...selectedIds.value])
-  // A deleted recording's staged edits can never be committed — drop them so no
-  // phantom "unsaved" state lingers; failed ids stay selected for a retry.
-  for (const id of succeeded) drafts.discard(id)
-  selectedIds.value = new Set(failed)
+
+// --- Bulk tagging (#136) --------------------------------------------------------------
+// "Tömeges címkézés" in the selection bar changes several Tags across the selection. The
+// Recordings it writes are fixed when the dialog opens. The preview shows the first selected
+// one, read by its id when it is not on the loaded page. Apply writes one update per
+// Recording, then reads the page again, so the table shows what was saved; the dialog stays
+// open with the succeeded / failed summary.
+const bulkOpen = ref(false)
+const bulkIds = ref<string[]>([])
+const bulkPreview = ref<LibraryItem | null>(null)
+const bulkPreviewLoading = ref(false)
+const bulkResult = ref<BulkResult | null>(null)
+const bulkApplying = ref(false)
+// Unsaved inspector edits of a selected Recording would, once saved, write back the Tags
+// they started from: the dialog says how many there are.
+const bulkUnsaved = computed(() => bulkIds.value.filter((id) => drafts.isDirty(id)).length)
+async function readBulkPreview() {
+  const first = bulkIds.value[0]
+  const loadedItem = items.value.find((i) => i.id === first)
+  if (loadedItem || !first) {
+    bulkPreview.value = loadedItem ?? null
+    return
+  }
+  bulkPreviewLoading.value = true
+  try {
+    bulkPreview.value = await getOne(first)
+  } catch {
+    bulkPreview.value = null
+  } finally {
+    bulkPreviewLoading.value = false
+  }
 }
-function onOpenBulkTagEdit() {
+function openBulkTag() {
+  bulkIds.value = [...selectedIds.value]
   bulkResult.value = null
+  bulkPreview.value = null
   bulkOpen.value = true
+  readBulkPreview()
 }
-async function onBulkApply(payload: { field: keyof Metadata; value: string }) {
+async function applyBulkTag(changes: BulkChange[]) {
+  if (bulkApplying.value) return
   bulkApplying.value = true
-  bulkResult.value = await bulkRetag([...selectedIds.value], payload.field, payload.value)
-  bulkApplying.value = false
+  try {
+    const result = await bulkRetagFields(bulkIds.value, changes)
+    // A failed update is the dialog's to report: useLibrary's shared `error` (shown in place of
+    // the table) is cleared as the next update or the reload starts, and the reload keeps a
+    // failed read of its own.
+    await load()
+    bulkResult.value = result
+    // The preview's current values are now the saved ones.
+    await readBulkPreview()
+  } finally {
+    bulkApplying.value = false
+  }
+}
+
+// --- Library cleanup (#138) ------------------------------------------------------------
+// "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
+// and/or creation date range. The count comes from the list API with the same filter (the
+// server builds both from one WHERE); only the latest read's answer is kept. Bulk-clean
+// reports the deleted ids, which then leave the selection, the unsaved edits and the
+// inspector as after any delete.
+const cleanOpen = ref(false)
+const cleanFilter = ref<BulkCleanFilter>({})
+const cleanCount = ref<number | null>(null)
+const cleanCountError = ref(false)
+const cleaning = ref(false)
+// The voices on offer: the Generate catalog (built-in and gateway voices), read on first open.
+const { catalog, loadCatalog } = useSpeechCatalog()
+let catalogRequested = false
+const cleanVoices = computed(() => catalog.value.voices.map((v) => ({ id: v.id, label: v.label })))
+// Bumped by every count read: an answer is kept only if no later read has started.
+let countReadSeq = 0
+async function readCleanCount() {
+  const read = ++countReadSeq
+  cleanCount.value = null
+  cleanCountError.value = false
+  const filter = cleanFilter.value
+  if (!hasBulkCleanFilter(filter)) return
+  try {
+    const n = await countMatching(filter)
+    if (read === countReadSeq) cleanCount.value = n
+  } catch {
+    if (read === countReadSeq) cleanCountError.value = true
+  }
+}
+watch(cleanFilter, () => {
+  if (cleanOpen.value) readCleanCount()
+})
+function openCleanup() {
+  cleanFilter.value = {}
+  cleanOpen.value = true
+  readCleanCount()
+  if (!catalogRequested) {
+    catalogRequested = true
+    loadCatalog()
+  }
+}
+async function confirmCleanup() {
+  const filter = cleanFilter.value
+  if (cleaning.value || !cleanCount.value || !hasBulkCleanFilter(filter)) return
+  cleaning.value = true
+  deleteError.value = null
+  try {
+    const result = await bulkClean(filter)
+    if (result) {
+      afterDelete(result.ids)
+    } else {
+      // useLibrary reports the failure through its shared `error`, shown in place of the
+      // table; a failed cleanup keeps the table and says so above it.
+      error.value = null
+      deleteError.value = t('shell.library.cleanup.failed')
+    }
+    cleanOpen.value = false
+  } finally {
+    cleaning.value = false
+  }
+}
+const headerMenu = computed(() => [
+  { label: t('shell.library.cleanup.open'), icon: 'i-lucide-trash-2', onSelect: openCleanup },
+])
+
+async function step(go: typeof gotoNext) {
+  if (navigating.value) return
+  heldItem.value = activeItem.value
+  navigating.value = true
+  try {
+    activeId.value = await go(activeId.value)
+  } finally {
+    navigating.value = false
+    heldItem.value = null
+  }
 }
 </script>
 
 <template>
-  <section class="flex flex-col gap-4" data-test="library">
-    <h1 class="text-lg font-semibold">{{ t('library.title') }}</h1>
+  <div data-test="v2-library" class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 flex-1">
+      <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
+        <header class="flex items-end justify-between gap-6">
+          <div class="flex flex-col gap-1.5">
+            <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.library') }}</p>
+            <h1 class="flex items-baseline gap-2.5">
+              <span class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
+                {{ t('shell.library.title') }}
+              </span>
+              <span v-if="loaded" data-test="library-count" class="font-mono text-sm text-muted tabular-nums">{{ total }}</span>
+            </h1>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <UInput
+              ref="searchInput"
+              v-model="search"
+              data-test="library-search"
+              type="search"
+              icon="i-lucide-search"
+              :placeholder="t('shell.library.search.placeholder')"
+              :aria-label="t('shell.library.search.label')"
+              aria-keyshortcuts="/"
+              class="w-[300px] shrink-0"
+              :ui="{ base: 'h-10 rounded-[10px] text-sm', trailing: 'pe-3' }"
+            >
+              <template #trailing>
+                <UKbd value="/" variant="outline" />
+              </template>
+            </UInput>
+            <UDropdownMenu :items="headerMenu" :content="{ align: 'end' }">
+              <UButton
+                data-test="library-menu"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-ellipsis"
+                :aria-label="t('shell.library.cleanup.menu')"
+                class="size-10 justify-center rounded-[10px]"
+              />
+            </UDropdownMenu>
+          </div>
+        </header>
 
-    <p v-if="error" role="alert" class="text-error">{{ error }}</p>
-    <p v-if="loading && items.length === 0" class="text-muted">{{ $t('common.loading') }}</p>
-
-    <DashboardWorkspace storage-key="library-workspace" :detail-collapsed="!showInspector">
-      <template #list>
-        <div class="flex flex-col gap-4">
-          <LibraryFilterBar
-            v-model:query="query"
-            :genres="genreOptions"
-            :languages="languageOptions"
-          />
-          <LibraryFileTable
-            v-model:query="query"
-            v-model:active-id="activeId"
-            v-model:selected-ids="selectedIds"
-            :items="items"
-            :total="total"
-            :loading="loading"
-            :columns="libraryColumns"
-            @toggle-inspector="showInspector = !showInspector"
-            @open-columns-dialog="columnsOpen = true"
-            @bulk-delete="onBulkDelete"
-            @open-bulk-tag-edit="onOpenBulkTagEdit"
-          />
-        </div>
-      </template>
-      <template #detail>
-        <!-- The whole detail pane (this inspector + the waveform footer) is collapsed
-             by `:detail-collapsed` above when the inspector is hidden (FR-021), so the
-             inspector itself needs no extra guard here. -->
-        <TagInspector
-          v-model:draft="activeDraft"
-          :item="activeItem"
-          :dirty="activeDirty"
-          :has-prev="canPrev"
-          :has-next="canNext"
-          :fields="inspectorFields"
-          @prev="onPrev"
-          @next="onNext"
-          @play="onPlay"
-          @save="onSave"
-          @open-fields-dialog="fieldsOpen = true"
+        <V2LibraryFilters
+          :query="query"
+          :genres="genreOptions"
+          :languages="languageOptions"
+          @update:query="onQuery"
+          @open-columns-dialog="columnsOpen = true"
         />
-      </template>
-    </DashboardWorkspace>
 
-    <!-- US2 / FR-007–010: the reused 005 waveform review player (single A–B loop
-         + zoom) for the active recording. Moved out of the workspace's #footer to
-         sit full-width below the two-pane workspace, with the audio title above it;
-         absent until a row is selected. -->
-    <div v-if="activeItem" class="flex flex-col gap-2" data-test="library-waveform">
-      <h2 class="truncate text-sm font-medium" :title="activeTitle ?? undefined">
-        {{ activeTitle }}
-      </h2>
-      <WaveformPlayer
-        ref="waveformRef"
-        :src="activeItem.audioUrl"
-        :label="activeItem.filename"
+        <UAlert
+          v-if="deleteError"
+          data-test="delete-error"
+          role="alert"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          :title="deleteError"
+          close
+          @update:open="deleteError = null"
+        />
+        <UAlert
+          v-if="error"
+          data-test="library-error"
+          role="alert"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          :title="error"
+        >
+          <template #actions>
+            <UButton data-test="library-retry" color="error" variant="outline" size="xs" @click="load">
+              {{ t('shell.library.retry') }}
+            </UButton>
+          </template>
+        </UAlert>
+        <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
+        <V2LibraryTable
+          v-else
+          v-model:active-id="activeId"
+          v-model:selected-ids="selectedIds"
+          :query="query"
+          :items="items"
+          :total="total"
+          :filtered="filtered"
+          :columns="columns"
+          @update:query="onQuery"
+          @bulk-delete="askBulkDelete"
+        >
+          <template #selection-actions>
+            <UButton
+              data-test="open-bulk-tag-edit"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-tag"
+              class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
+              @click="openBulkTag"
+            >
+              {{ t('shell.library.bulkTag.open') }}
+            </UButton>
+          </template>
+        </V2LibraryTable>
+      </div>
+
+      <V2TagInspector
+        v-model:draft="activeDraft"
+        :item="activeItem"
+        :has-prev="canPrev"
+        :has-next="canNext"
+        :fields="fields"
+        :base="activeBase"
+        :dirty="activeDirty"
+        :dirty-count="drafts.dirtyCount.value"
+        :saving="saving"
+        :save-error="saveError"
+        @prev="step(gotoPrev)"
+        @next="step(gotoNext)"
+        @save="save"
+        @discard="discard"
+        @delete="askDeleteOne"
+        @open-fields-dialog="fieldsOpen = true"
       />
     </div>
-
-    <!-- US6 / FR-023 — read-only status bar: save state, files loaded, selection,
-         UTF-8 charset, and the active recording's real audio properties. -->
-    <LibraryStatusBar
-      :save-state="saveState"
-      :dirty-count="dirtyCount"
-      :files-loaded="total"
-      :selection="activeFilename"
-      :audio="activeAudio"
+    <V2PlayerBar v-if="activeItem" :src="activeItem.audioUrl" :title="recordingTitle(activeItem)" />
+    <V2ConfirmDialog
+      :open="deleteOpen"
+      :title="deleteDialog.title"
+      :message="deleteDialog.message"
+      :confirm-label="deleteDialog.confirm"
+      :cancel-label="t('shell.library.delete.cancel')"
+      icon="i-lucide-trash-2"
+      tone="error"
+      @confirm="confirmDelete"
+      @cancel="deleteOpen = false"
     />
-
-    <!-- US4 — Configure Columns + bulk tag edit modals + bulk-delete confirmation. -->
-    <LibraryColumnsDialog
-      v-model:open="columnsOpen"
-      :columns="libraryColumns"
-      @apply="setLibraryColumns"
-    />
-    <!-- US5 — Configure Visible Fields modal (toggle + reorder the inspector fields). -->
-    <InspectorFieldsDialog
-      v-model:open="fieldsOpen"
-      :fields="inspectorFields"
-      @apply="setInspectorFields"
-    />
-    <BulkTagEditDialog
+    <V2BulkTagDialog
       :open="bulkOpen"
-      :count="selectedIds.size"
+      :count="bulkIds.length"
+      :preview="bulkPreview"
+      :preview-loading="bulkPreviewLoading"
       :result="bulkResult"
       :applying="bulkApplying"
-      @apply="onBulkApply"
+      :unsaved="bulkUnsaved"
+      @apply="applyBulkTag"
       @close="bulkOpen = false"
     />
-    <ConfirmDialog
-      :open="confirmDeleteOpen"
-      :title="t('library.bulkActions.confirmTitle')"
-      :message="t('library.bulkActions.confirmMessage', { count: selectedIds.size })"
-      :confirm-label="t('library.bulkActions.delete')"
-      :cancel-label="t('library.editor.cancel')"
-      @confirm="confirmBulkDelete"
-      @cancel="confirmDeleteOpen = false"
+    <V2BulkCleanDialog
+      v-model:filter="cleanFilter"
+      :open="cleanOpen"
+      :voices="cleanVoices"
+      :count="cleanCount"
+      :count-error="cleanCountError"
+      :cleaning="cleaning"
+      @confirm="confirmCleanup"
+      @close="cleanOpen = false"
     />
-  </section>
+    <V2VisibleFieldsDialog
+      v-model:open="fieldsOpen"
+      :fields="inspectorFields"
+      :defaults="defaultInspectorFields"
+      :label="fieldLabel"
+      :title="t('shell.library.fields.title')"
+      :description="t('shell.library.fields.description')"
+      field-test-prefix="field"
+      dialog-test-prefix="inspector-fields"
+      @apply="setInspectorFields"
+    />
+    <V2VisibleFieldsDialog
+      v-model:open="columnsOpen"
+      :fields="v2LibraryColumns"
+      :defaults="defaultV2LibraryColumns"
+      :label="columnLabel"
+      :locked="['title']"
+      :locked-label="t('shell.library.columns.alwaysVisible')"
+      :title="t('shell.library.columns.title')"
+      :description="t('shell.library.columns.description')"
+      field-test-prefix="column"
+      dialog-test-prefix="columns"
+      @apply="setV2LibraryColumns"
+    />
+  </div>
 </template>

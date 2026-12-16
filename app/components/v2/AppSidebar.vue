@@ -12,9 +12,9 @@ const { state: gatewayState } = useGatewayStatus()
 const { data: libraryTotal } = await useLibraryTotal()
 
 const nav = computed(() => [
-  { key: 'generate', to: '/v2/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
-  { key: 'library', to: '/v2/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
-  { key: 'settings', to: '/v2/settings', icon: 'i-lucide-settings', label: t('shell.settings.title') },
+  { key: 'generate', to: '/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
+  { key: 'library', to: '/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
+  { key: 'settings', to: '/settings', icon: 'i-lucide-settings', label: t('shell.settings.title') },
 ])
 
 const gatewayLabel = computed(() => t(`shell.gateway.${gatewayState.value}`))
@@ -59,7 +59,7 @@ const dotClass = computed(() => GATEWAY_DOT_CLASS[gatewayState.value])
     <div class="flex flex-col gap-3 px-2">
       <div class="flex flex-col items-center gap-2 lg:flex-row lg:justify-between">
         <NuxtLink
-          to="/v2/settings#connection"
+          to="/settings#connection"
           data-test="v2-gateway-status"
           :data-state="gatewayState"
           :aria-label="gatewayLabel"

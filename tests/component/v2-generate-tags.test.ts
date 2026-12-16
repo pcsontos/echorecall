@@ -5,10 +5,10 @@ import { defineComponent, h } from 'vue'
 import { CalendarDate } from '@internationalized/date'
 import type { Metadata } from '#core/client'
 import { UApp } from '#components'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2GeneratePage from '~/pages/generate.vue'
 
 // #121: the Tags section and the Visible fields dialog on v2 Generate, tested at the
-// page seam (#113): mount /v2/generate and fake only the HTTP API. A Queue item's Tags
+// page seam (#113): mount /generate and fake only the HTTP API. A Queue item's Tags
 // are not shown in the Queue panel, so they are read from the panel's `items` prop
 // until running the Queue (#123) makes them observable in the POST body.
 
@@ -185,6 +185,21 @@ describe('v2 Generate: Tags (#121)', () => {
 
     const descs = w.findAll('[data-test="meta-text-desc"]').map((e) => (e.element as HTMLInputElement).value)
     expect(descs).toEqual(['Level', 'Teacher'])
+  })
+
+  // Ported from the old Generate page at the cutover (#152).
+  it('keeps a Tag typed before the Defaults arrive; the empty fields still get the Defaults', async () => {
+    let release!: () => void
+    defaultsGate = new Promise((r) => { release = r })
+    defaultTags = { artist: 'EchoRecall', album: 'Daily Briefing' }
+    const w = await mountPage()
+    await w.find('[data-test="meta-artist"]').setValue('User Artist')
+
+    release()
+    for (let i = 0; i < 6; i++) await flushPromises()
+
+    expect((w.find('[data-test="meta-artist"]').element as HTMLInputElement).value).toBe('User Artist')
+    expect((w.find('[data-test="meta-album"]').element as HTMLInputElement).value).toBe('Daily Briefing')
   })
 })
 

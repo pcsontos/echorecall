@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery } from 'h3'
 import { defineComponent, h, nextTick } from 'vue'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 
 // #134: narrowing and shaping the v2 Library table — search, filter chips and the Columns
-// dialog — tested at the page seam (#113): mount /v2/library and fake only the HTTP API.
+// dialog — tested at the page seam (#113): mount /library and fake only the HTTP API.
 
 interface RecordingFixture {
   id: string

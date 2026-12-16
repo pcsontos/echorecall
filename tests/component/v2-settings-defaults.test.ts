@@ -5,8 +5,8 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, nextTick } from 'vue'
 import type { Metadata } from '#core/client'
 import { UApp } from '#components'
-import V2SettingsPage from '~/pages/v2/settings.vue'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2SettingsPage from '~/pages/settings.vue'
+import V2GeneratePage from '~/pages/generate.vue'
 
 // #148: the Defaults section of v2 Settings (Paper "Section — Alapértékek" card) —
 // Voice / Model / Format defaults and the default Tags, saving without a Save button, and
@@ -155,7 +155,7 @@ async function choose(w: VueWrapper, testId: string, value: string) {
 }
 
 async function mountPage() {
-  wrapper = await mountSuspended(V2SettingsPage, { route: '/v2/settings' })
+  wrapper = await mountSuspended(V2SettingsPage, { route: '/settings' })
   await waitFor(() => inputValue(wrapper!, 'default-artist') !== '')
   return wrapper
 }
@@ -337,7 +337,7 @@ describe('v2 Settings — Defaults (#148)', () => {
     expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Nova')
   })
 
-  describe('on /v2/generate', () => {
+  describe('on /generate', () => {
     const GenerateHost = defineComponent({
       setup: () => () => h(UApp, null, { default: () => h(V2GeneratePage) }),
     })

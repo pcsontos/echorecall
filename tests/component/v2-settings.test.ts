@@ -3,9 +3,9 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { nextTick, reactive } from 'vue'
 import { useNuxtApp, useRouter } from '#imports'
-import V2SettingsPage from '~/pages/v2/settings.vue'
+import V2SettingsPage from '~/pages/settings.vue'
 
-// #146: the v2 Settings tracer bullet — /v2/settings with the section nav, the
+// #146: the v2 Settings tracer bullet — /settings with the section nav, the
 // "Saved automatically" indicator and the Appearance section, tested at the page seam
 // (#113). Color mode is the mocked useColorMode (its real plugin needs a browser helper
 // the test runtime lacks); the language goes through the real i18n.
@@ -58,7 +58,7 @@ async function settle() {
   }
 }
 
-async function mountPage(route = '/v2/settings') {
+async function mountPage(route = '/settings') {
   const wrapper = await mountSuspended(V2SettingsPage, { route })
   await settle()
   return wrapper
@@ -158,7 +158,7 @@ describe('v2 Settings page (#146)', () => {
 
   it('opens at the section named in the address (the sidebar Gateway dot links to #connection)', async () => {
     const scrolled = recordScrolls()
-    const wrapper = await mountPage('/v2/settings#defaults')
+    const wrapper = await mountPage('/settings#defaults')
     await waitFor(() => scrolled.includes('defaults'))
 
     expect(scrolled).toContain('defaults')
@@ -168,11 +168,11 @@ describe('v2 Settings page (#146)', () => {
 
   it('scrolls back to Connection when the address already names it (the Gateway dot after scrolling away)', async () => {
     const scrolled = recordScrolls()
-    const wrapper = await mountPage('/v2/settings#connection')
+    const wrapper = await mountPage('/settings#connection')
     await waitFor(() => scrolled.includes('connection'))
     scrolled.length = 0
 
-    await useRouter().push('/v2/settings#connection')
+    await useRouter().push('/settings#connection')
     await waitFor(() => scrolled.includes('connection'))
 
     expect(scrolled).toContain('connection')
