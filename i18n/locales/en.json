@@ -7,29 +7,6 @@
     }
   },
   "generate": {
-    "form": {
-      "voice": "Voice",
-      "voiceLink": "Open OpenAI.fm voice preview",
-      "model": "Model",
-      "format": "Format",
-      "speed": "Speed",
-      "text": "Text"
-    },
-    "addText": {
-      "label": "Add a text item",
-      "placeholder": "Enter text to convert to speech…",
-      "submit": "Add to list",
-      "empty": "Text can’t be empty.",
-      "tooLong": "Text is too long (max 4,096 characters)."
-    },
-    "upload": {
-      "label": "Upload a .txt (one item per line)",
-      "choose": "Choose file",
-      "added": "added",
-      "blank": "blank skipped",
-      "tooLong": "too long",
-      "tooLarge": "That file is too large (max 5 MB)."
-    },
     "metadata": {
       "legend": "Metadata (optional)",
       "defaultsHint": "Some fields are pre-filled from deployment defaults. Change or clear any of them; the title is never pre-filled.",
@@ -57,114 +34,24 @@
       "skippedAll": "This format can’t carry tags, so the metadata was skipped."
     },
     "metadataFields": {
-      "title": "Configure visible fields",
-      "configure": "Configure fields",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "reset": "Reset",
       "cancel": "Cancel",
       "apply": "Apply"
     },
-    "queue": {
-      "empty": "No items yet — type text or upload a .txt to build your list.",
-      "remove": "Remove item",
-      "columns": {
-        "text": "Item",
-        "actions": "Actions"
-      },
-      "searchLabel": "Search",
-      "searchPlaceholder": "Search text or filename…",
-      "textEntered": "Text Entered",
-      "selectAll": "Select all rows",
-      "selectRow": "Select row",
-      "deleteSelected": "Delete selected ({count})",
-      "deleteTitle": "Delete selected items?",
-      "deleteMessage": "This removes {count} item(s) from the queue. This can’t be undone.",
-      "deleteConfirm": "Delete",
-      "deleteCancel": "Cancel",
-      "filters": {
-        "voice": "Voice",
-        "format": "Format",
-        "album": "Album",
-        "recordedAt": "Recording date",
-        "language": "Language",
-        "allVoices": "All voices",
-        "allFormats": "All formats",
-        "allAlbums": "All albums",
-        "allLanguages": "All languages",
-        "anyDate": "Any date",
-        "clearDate": "Clear date",
-        "clear": "Clear filters"
-      }
-    },
-    "workspace": {
-      "detailEmpty": "Select an item to edit its details."
-    },
-    "edit": {
-      "instructions": "Voice instructions",
-      "instructionsPlaceholder": "Describe the delivery, e.g. calm and warm…",
-      "instructionsNotApplied": "This model ignores instructions — they’re kept but won’t be applied.",
-      "tagsSkipped": "This format can’t carry tags, so the metadata will be skipped when you generate.",
-      "textEmpty": "Text can’t be empty.",
-      "textTooLong": "Text is too long (max 4,096 characters)."
-    },
-    "actions": {
-      "downloadAll": "Download all (.zip)"
-    },
-    "toolbar": {
-      "upload": "Upload",
-      "prev": "Previous item",
-      "next": "Next item",
-      "generate": "Generate",
-      "generateSelected": "Generate {count} selected",
-      "saveQueue": "Save queue",
-      "openQueue": "Open queue",
-      "settings": "Settings"
-    },
     "queueFile": {
-      "replaceTitle": "Replace current queue?",
-      "replaceMessage": "Opening this file replaces the {count} item(s) currently in your queue.",
-      "replaceConfirm": "Replace",
-      "replaceCancel": "Cancel",
       "error": {
         "schema": "That file isn’t an EchoRecall queue file.",
         "version": "That queue file was made by a newer version and can’t be opened.",
         "shape": "That queue file is damaged or invalid."
       }
-    },
-    "columns": {
-      "title": "Columns",
-      "apply": "Done",
-      "source": "Source",
-      "voice": "Voice",
-      "format": "Format",
-      "recordedAt": "Recording date",
-      "language": "Language",
-      "status": "Status"
     }
   },
   "library": {
-    "title": "Library",
     "empty": "No saved items yet.",
-    "noResults": "No items match your search.",
     "loadError": "Could not load your library. Please try again.",
-    "search": {
-      "label": "Search",
-      "placeholder": "Search title, text, tags, or filename…"
-    },
     "filters": {
-      "voice": "Voice",
       "format": "Format",
       "genre": "Genre",
-      "language": "Language",
-      "allVoices": "All voices",
-      "allFormats": "All formats",
-      "allGenres": "All genres",
-      "allLanguages": "All languages",
-      "dateRange": "Date range",
-      "recordedRange": "Recording date",
-      "anyDate": "Any date",
-      "clearDates": "Clear"
+      "language": "Language"
     },
     "columns": {
       "name": "File name",
@@ -186,30 +73,7 @@
     },
     "pagination": {
       "previous": "Previous",
-      "next": "Next",
-      "status": "Page {page} of {pages} · {total} items"
-    },
-    "bulkClean": {
-      "open": "Bulk clean…",
-      "title": "Bulk-clean the library",
-      "description": "Permanently remove every saved item matching these filters, along with its audio. This can’t be undone.",
-      "voice": "Voice",
-      "anyVoice": "Any voice",
-      "needFilter": "Choose a date range and/or a voice first.",
-      "confirm": "Delete matching items",
-      "cancel": "Cancel"
-    },
-    "item": {
-      "download": "Download"
-    },
-    "editor": {
-      "filename": "File name",
-      "save": "Save changes",
-      "delete": "Delete",
-      "cancel": "Cancel",
-      "confirmTitle": "Delete this item?",
-      "confirmMessage": "This permanently removes the clip and its audio. This can’t be undone.",
-      "confirmLabel": "Delete"
+      "next": "Next"
     },
     "errors": {
       "rename": "Could not rename that item.",
@@ -219,46 +83,16 @@
       "bulkClean": "Could not clean the library. Please try again."
     },
     "tags": {
-      "region": "Audio tags",
       "prev": "Previous recording",
-      "next": "Next recording",
-      "empty": "Select a recording to edit its tags."
+      "next": "Next recording"
     },
-    "toggleInspector": "Toggle inspector",
     "selectAll": "Select all",
-    "selectRow": "Select row",
     "columnsDialog": {
-      "title": "Configure columns",
-      "open": "Configure columns",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "reset": "Reset to defaults",
-      "cancel": "Cancel",
-      "apply": "Apply"
-    },
-    "bulkActions": {
-      "delete": "Delete",
-      "edit": "Edit tags…",
-      "confirmTitle": "Delete selected recordings?",
-      "confirmMessage": "This permanently removes {count} recording(s) and their audio. This can’t be undone."
-    },
-    "bulkTagEdit": {
-      "title": "Bulk tag edit",
-      "count": "Apply to {count} selected recording(s).",
-      "field": "Field",
-      "value": "Value",
-      "result": "{succeeded} updated, {failed} failed.",
-      "apply": "Apply",
-      "cancel": "Cancel"
+      "open": "Configure columns"
     },
     "inspector": {
-      "prev": "Previous",
-      "next": "Next",
-      "play": "Play Audio",
       "save": "Save",
       "configureFields": "Configure visible fields",
-      "dirty": "Unsaved changes",
-      "empty": "Select a recording to edit its tags.",
       "fields": {
         "name": "Name",
         "sourceText": "Source text",
@@ -277,31 +111,6 @@
         "bpm": "BPM",
         "rating": "Rating"
       }
-    },
-    "inspectorFields": {
-      "title": "Configure visible fields",
-      "open": "Configure visible fields",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "reset": "Reset to defaults",
-      "cancel": "Cancel",
-      "apply": "Apply"
-    },
-    "waveform": {
-      "region": "Waveform player",
-      "play": "Play",
-      "pause": "Pause",
-      "zoom": "Zoom",
-      "addRegion": "Add loop section",
-      "loop": "Repeat section",
-      "unavailable": "Audio unavailable for this recording."
-    },
-    "status": {
-      "saved": "All changes saved",
-      "unsaved": "Unsaved changes ({count})",
-      "files": "{count} files loaded",
-      "selection": "Selected: {name}",
-      "noSelection": "No selection"
     }
   },
   "settings": {
@@ -311,33 +120,14 @@
       "dark": "Dark",
       "system": "System"
     },
-    "language": {
-      "title": "Language"
-    },
     "openaiKey": {
-      "title": "OpenAI API key",
-      "description": "Set an OpenAI key for this app. It’s stored encrypted on the server and is never shown again.",
-      "current": "Current key:",
-      "none": "No key set in the app — the environment key is used if available.",
       "source": {
         "ui": "set in app",
         "env": "from environment",
         "none": "none"
       },
-      "inputLabel": "OpenAI API key",
       "placeholder": "sk-…",
-      "save": "Save key",
-      "clear": "Clear key",
-      "test": "Test Connection",
-      "testOk": "The connection works.",
-      "testFail": "The active key didn’t work.",
-      "baseUrlLabel": "API Base URL",
       "baseUrlPlaceholder": "http://localhost:4000/v1",
-      "baseUrlDescription": "Optional OpenAI-compatible gateway. Leave empty to use the public OpenAI speech service.",
-      "baseUrlSave": "Save URL",
-      "baseUrlClear": "Clear URL",
-      "baseUrlCurrent": "Current URL:",
-      "baseUrlNone": "No in-app URL — the environment URL is used if set, otherwise the public OpenAI service.",
       "testCodes": {
         "NO_KEY": "No API key is configured. Add a key in Settings or the environment.",
         "UNREACHABLE": "Could not reach the speech service. Check the base URL and that the gateway is running.",
@@ -345,7 +135,6 @@
         "TIMEOUT": "The speech service did not respond in time. Try again.",
         "UNKNOWN": "The connection test failed. Try again or check the gateway logs."
       },
-      "disabledNotice": "Set NUXT_APP_SECRET on the server to store an OpenAI key in the app. The environment key (if any) is still used.",
       "errors": {
         "load": "Could not load the key status.",
         "save": "Could not save the key. Please try again.",
@@ -358,10 +147,6 @@
       }
     },
     "defaultTags": {
-      "title": "Default tag values",
-      "description": "Pre-fill new generations with these tag values. Title is never defaulted.",
-      "saved": "Saved values are pre-filled on new generations.",
-      "none": "No defaults set — new generations start with empty tags.",
       "fields": {
         "artist": "Artist",
         "album": "Album",
@@ -369,10 +154,6 @@
         "comment": "Comment",
         "languages": "Languages"
       },
-      "languagesPlaceholder": "eng, hun",
-      "languagesHint": "Comma-separated ISO 639-2 codes.",
-      "save": "Save defaults",
-      "clear": "Clear defaults",
       "errors": {
         "load": "Could not load the default tags.",
         "save": "Could not save the default tags. Please try again.",
@@ -380,53 +161,30 @@
       }
     },
     "generationDefaults": {
-      "title": "Default generation settings",
-      "description": "Set default Voice, Model, and Format for new generations. Your last-used value takes precedence.",
-      "saved": "Saved defaults apply when no recent choice exists.",
-      "noneSaved": "No defaults set — new generations use built-in fallbacks.",
-      "none": "(none)",
       "fields": {
         "voice": "Voice",
         "model": "Model",
         "format": "Format"
       },
-      "reset": "Reset {field} to default",
-      "save": "Save defaults",
-      "clear": "Clear defaults",
       "errors": {
         "load": "Could not load the generation defaults.",
         "save": "Could not save the generation defaults. Please try again.",
         "clear": "Could not clear the generation defaults. Please try again."
       }
-    },
-    "modal": {
-      "title": "Settings",
-      "close": "Close",
-      "open": "Settings"
     }
   },
   "generateNext": {
-    "intro": {
-      "title": "Generate",
-      "subtitle": "Create recordings from text — build a queue, then generate."
-    },
     "script": {
-      "title": "Script",
-      "badge": "Text",
       "placeholder": "Enter the text to synthesize…",
-      "clear": "Clear",
       "add": "Add to queue",
       "empty": "Enter some text first.",
       "tooLong": "This text is too long."
     },
     "settings": {
       "voice": "Voice",
-      "provider": "Provider",
       "providerOther": "Other",
       "model": "Model",
-      "charRate": "{rate} / char",
       "format": "Format",
-      "reset": "Reset {field} to default",
       "retained": "{id} (current)",
       "catalogError": {
         "UNREACHABLE": "Could not load extra voices and models from the speech gateway. Built-in options are still available.",
@@ -437,15 +195,11 @@
       }
     },
     "actionBar": {
-      "summary": "In queue",
-      "startTrack": "First track #",
       "saveQueue": "Save queue",
       "queueSaved": "Queue saved ({count} items)",
       "loadQueue": "Load queue",
-      "importBatch": "Import batch",
       "downloadBatchExample": "Download YAML example",
-      "batchDocumentation": "Batch format guide",
-      "generate": "Generate"
+      "batchDocumentation": "Batch format guide"
     },
     "batchImport": {
       "title": "Import batch preview",
@@ -499,42 +253,16 @@
       "empty": "The queue is empty. Add a script to get started.",
       "remove": "Remove item",
       "selectAll": "Select all items",
-      "selectRow": "Select item",
       "selectedCount": "{count} selected",
       "deleteSelected": "Delete selected ({count})",
       "clear": "Clear queue",
-      "dragHandle": "Drag to reorder",
-      "columns": {
-        "text": "Script",
-        "cost": "Cost",
-        "status": "Status"
-      }
-    },
-    "upload": {
-      "tooLarge": "That file is too large."
+      "dragHandle": "Drag to reorder"
     },
     "progress": {
-      "title": "Generating",
-      "current": "Generating {index} of {total}: {name}",
-      "succeeded": "Succeeded: {count}",
-      "failed": "Failed: {count}",
-      "failedItems": "Failed items",
-      "notGenerated": "Not generated: {count}",
-      "stop": "Stop generation",
-      "close": "Close",
-      "confirm": {
-        "message": "Stop after the current file finishes? Any remaining files will not be generated.",
-        "accept": "Stop generating",
-        "decline": "Keep going"
-      },
-      "summary": {
-        "completed": "Generation complete.",
-        "cancelled": "Generation stopped."
-      }
+      "current": "Generating {index} of {total}: {name}"
     },
     "cost": {
       "unavailable": "Unavailable",
-      "total": "Est. cost: {amount}",
       "unavailableNote": "+{count} unavailable"
     }
   },

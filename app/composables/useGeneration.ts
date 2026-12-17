@@ -13,7 +13,7 @@ function extractApiErrorCode(e: unknown): string | undefined {
 
 /**
  * Live state of a generation run (007 · US4 / G-CANCEL, data-model §5). Drives the
- * {@link GenerationProgressModal}: the current file, the running per-item tally, and —
+ * GenerationDialog: the current file, the running per-item tally, and —
  * once the loop stops — a succeeded/failed/not-generated summary. In-memory only.
  *
  * `state` follows `idle` (pre-run / after {@link useGeneration.reset}) → `running`

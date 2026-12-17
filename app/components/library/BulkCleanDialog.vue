@@ -1,179 +1,186 @@
 <script setup lang="ts">
-import { VOICES, type BulkCleanFilter } from '#core/client'
+import { hasBulkCleanFilter, type BulkCleanFilter } from '#core/client'
 import { CalendarDate } from '@internationalized/date'
 
-// Bulk-clean confirmation (US6 / FR-037): pick a date range and/or a voice, then
-// confirm to permanently remove every matching saved item and its audio. The
-// action is destructive, so Confirm stays disabled until at least one filter is
-// set, and the parent only deletes on the emitted `confirm`. Controlled via the
-// `open` prop; local filter state is re-seeded each time it opens.
-//
-// Built on `UModal` (004 / US3): the design-system overlay supplies the focus
-// trap, Escape-to-dismiss, backdrop click, and focus return — and themes correctly
-// in dark mode (fixing the old hardcoded white panel). The voice filter is a
-// `USelectMenu` and the date range is a single range picker (UPopover + UCalendar).
-const props = defineProps<{ open: boolean }>()
-const emit = defineEmits<{ confirm: [filter: BulkCleanFilter]; cancel: [] }>()
-const { t, locale } = useI18n()
+// Library cleanup (#138, Paper "Dialógusok" › "Könyvtár tömeges takarítása"): pick a voice
+// and/or a creation date range; the band below shows how many Recordings match, and the
+// button deletes them with their audio. The dialog is the confirmation itself (the band says
+// it cannot be undone), so the button stays disabled with no filter, while counting and with
+// 0 matches. The page owns the filter (v-model:filter), counts the matches and deletes them;
+// a dismiss (Escape, backdrop, ✕) is a cancel. Paper's "Listázás" link is out of scope.
+const props = defineProps<{
+  open: boolean
+  voices: { id: string; label: string }[]
+  /** Matching Recordings; null while there is no filter, or the count is being read. */
+  count: number | null
+  countError: boolean
+  cleaning: boolean
+}>()
+const filter = defineModel<BulkCleanFilter>('filter', { required: true })
+const emit = defineEmits<{ confirm: []; close: [] }>()
+const { t } = useI18n()
 
-// Voice filter via USelectMenu. reka-ui's Combobox reserves the empty string for
-// its own cleared state, so "any voice" uses a non-empty sentinel mapped back to
-// `undefined` (no filter) on confirm.
-const ALL = '__all__'
-// Computed so the translated "any voice" label tracks runtime locale changes.
-const voiceItems = computed(() => [
-  { id: ALL, label: t('library.bulkClean.anyVoice') },
-  ...VOICES.map((v) => ({ id: v.id, label: v.label })),
-])
-const voiceId = ref(ALL)
+// reka-ui's Combobox reserves '' for its own cleared state: "any voice" is a sentinel.
+const ANY = '__any__'
+const voiceItems = computed(() => [{ id: ANY, label: t('shell.library.cleanup.anyVoice') }, ...props.voices])
+const voiceId = computed({
+  get: () => filter.value.voiceId ?? ANY,
+  set: (id: string) => {
+    filter.value = { ...filter.value, voiceId: id === ANY ? undefined : id }
+  },
+})
 
-// Date range picker (FR-010/011). The single range selection maps to the same
-// inclusive local-day bounds the two native date inputs produced: start -> `from`
-// at local midnight, end -> `to` at local end-of-day, both as UTC instants (so
-// filtering lines up with the calendar days the user sees, not UTC). The picked
-// bounds are stored as the final ISO instants; `range` is a computed view that
-// converts to/from the calendar's `CalendarDate` values (reka-ui's RangeCalendar
-// models bounds as DateValue | undefined, not null) — mirrors LibrarySearchBar.
+// The range filters the creation time: the first day from local midnight, the last to the
+// end of its local day, as UTC instants, so the days match the calendar the user sees. The
+// calendar reports the first day on its own before the second is picked: the filter takes
+// the range only once it is finished (or cleared), so a half range never counts, or
+// deletes, everything from one day on.
 type DateRange = { start: CalendarDate | undefined; end: CalendarDate | undefined }
-const fromIso = ref<string | undefined>(undefined)
-const toIso = ref<string | undefined>(undefined)
-
-function isoToCalendarDate(iso?: string): CalendarDate | undefined {
+function toCalendar(iso?: string): CalendarDate | undefined {
   if (!iso) return undefined
   const d = new Date(iso)
   return new CalendarDate(d.getFullYear(), d.getMonth() + 1, d.getDate())
 }
-function startIso(d: CalendarDate): string {
-  return new Date(d.year, d.month - 1, d.day, 0, 0, 0, 0).toISOString()
-}
-function endIso(d: CalendarDate): string {
-  return new Date(d.year, d.month - 1, d.day, 23, 59, 59, 999).toISOString()
-}
-
 const range = computed<DateRange | undefined>({
   get: () => {
-    const start = isoToCalendarDate(fromIso.value)
-    const end = isoToCalendarDate(toIso.value)
+    const start = toCalendar(filter.value.from)
+    const end = toCalendar(filter.value.to)
     return start || end ? { start, end } : undefined
   },
   set: (value) => {
-    fromIso.value = value?.start ? startIso(value.start) : undefined
-    toIso.value = value?.end ? endIso(value.end) : undefined
+    if (value?.start && !value.end) return
+    const s = value?.start
+    const e = value?.end
+    filter.value = {
+      ...filter.value,
+      from: s ? new Date(s.year, s.month - 1, s.day).toISOString() : undefined,
+      to: e ? new Date(e.year, e.month - 1, e.day, 23, 59, 59, 999).toISOString() : undefined,
+    }
   },
 })
-
-function clearRange() {
-  range.value = undefined
-}
-
-const rangeLabel = computed(() => {
-  if (!fromIso.value && !toIso.value) return t('library.filters.anyDate')
-  // Format in the active locale so the label matches the selected language.
-  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(locale.value) : '…')
-  return `${fmt(fromIso.value)} – ${fmt(toIso.value)}`
-})
-
-// Re-seed local filter state every time the dialog opens, so a previous, abandoned
-// selection never leaks into a new bulk-clean.
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) return
-    voiceId.value = ALL
-    fromIso.value = undefined
-    toIso.value = undefined
-  },
+const dateOnly = (d?: CalendarDate) =>
+  d ? `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}` : '…'
+const rangeLabel = computed(() =>
+  range.value ? `${dateOnly(range.value.start)} – ${dateOnly(range.value.end)}` : t('shell.library.cleanup.anyDate'),
 )
 
-const hasFilter = computed(() => Boolean(voiceId.value !== ALL || fromIso.value || toIso.value))
-
-function confirm() {
-  if (!hasFilter.value) return
-  emit('confirm', {
-    voiceId: voiceId.value !== ALL ? voiceId.value : undefined,
-    from: fromIso.value,
-    to: toIso.value,
-  })
-}
-
-// UModal emits `update:open(false)` only when the user dismisses it (Escape,
-// backdrop click). Because `open` is parent-controlled, that is always a cancel.
-function onOpenChange(value: boolean) {
-  if (!value) emit('cancel')
-}
+const hasFilter = computed(() => hasBulkCleanFilter(filter.value))
+const canDelete = computed(() => hasFilter.value && !!props.count && !props.cleaning)
 </script>
 
 <template>
   <UModal
     :open="open"
-    :title="t('library.bulkClean.title')"
-    :dismissible="true"
-    @update:open="onOpenChange"
+    :title="t('shell.library.cleanup.title')"
+    :description="t('shell.library.cleanup.description')"
+    :ui="{ content: 'max-w-120 rounded-2xl' }"
+    @update:open="(v) => { if (!v) emit('close') }"
   >
     <template #content>
-      <div data-test="bulk-clean-dialog" class="flex flex-col gap-3 p-4 sm:p-6">
-        <h3 class="text-base font-semibold text-highlighted">{{ t('library.bulkClean.title') }}</h3>
-        <p class="text-sm text-muted">{{ t('library.bulkClean.description') }}</p>
-
-        <UFormField :label="t('library.bulkClean.voice')">
-          <USelectMenu
-            v-model="voiceId"
-            data-test="bulk-voice"
-            value-key="id"
-            label-key="label"
-            :items="voiceItems"
-          />
-        </UFormField>
-
-        <UFormField :label="t('library.filters.dateRange')">
-          <UPopover>
-            <UButton
-              data-test="bulk-range"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-calendar"
-            >
-              {{ rangeLabel }}
-            </UButton>
-            <template #content>
-              <div class="flex flex-col gap-2 p-2">
-                <UCalendar v-model="range" range :number-of-months="2" />
-                <div class="flex justify-end">
-                  <UButton
-                    data-test="bulk-range-clear"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    @click="clearRange"
-                  >
-                    {{ t('library.filters.clearDates') }}
-                  </UButton>
-                </div>
-              </div>
-            </template>
-          </UPopover>
-        </UFormField>
-
-        <p v-if="!hasFilter" class="text-xs text-muted">{{ t('library.bulkClean.needFilter') }}</p>
-
-        <div class="flex justify-end gap-2">
+      <div data-test="bulk-clean-dialog" class="flex flex-col">
+        <div class="flex items-start justify-between gap-4 px-7 pt-6 pb-5">
+          <div class="flex flex-col gap-1">
+            <h2 class="text-lg leading-[22px] font-bold tracking-[-0.015em] text-highlighted">
+              {{ t('shell.library.cleanup.title') }}
+            </h2>
+            <p class="text-sm leading-[19px] text-muted">{{ t('shell.library.cleanup.description') }}</p>
+          </div>
           <UButton
-            data-test="bulk-cancel"
+            data-test="bulk-close"
             color="neutral"
             variant="ghost"
             size="sm"
-            @click="emit('cancel')"
-          >
-            {{ t('library.bulkClean.cancel') }}
+            icon="i-lucide-x"
+            :aria-label="t('shell.library.cleanup.close')"
+            @click="emit('close')"
+          />
+        </div>
+
+        <div class="flex gap-2.5 px-7 pb-5">
+          <UFormField :label="t('shell.library.cleanup.voice')" class="min-w-0 flex-1" :ui="{ label: 'text-muted' }">
+            <USelectMenu
+              v-model="voiceId"
+              data-test="bulk-voice"
+              value-key="id"
+              label-key="label"
+              :items="voiceItems"
+              :disabled="cleaning"
+              :search-input="{ placeholder: t('shell.library.cleanup.searchVoice') }"
+              class="w-full"
+              :ui="{ base: 'h-10 rounded-sm' }"
+            />
+          </UFormField>
+          <UFormField :label="t('shell.library.cleanup.dateRange')" class="min-w-0 flex-[1.5]" :ui="{ label: 'text-muted' }">
+            <UPopover>
+              <UButton
+                data-test="bulk-range"
+                color="neutral"
+                variant="outline"
+                trailing-icon="i-lucide-calendar"
+                :disabled="cleaning"
+                class="h-10 w-full justify-between rounded-sm font-normal"
+                :class="range ? 'font-mono text-xs' : 'text-sm text-muted'"
+                :ui="{ trailingIcon: 'size-3.5 text-muted' }"
+              >
+                {{ rangeLabel }}
+              </UButton>
+              <template #content>
+                <div class="flex flex-col gap-2 p-2">
+                  <UCalendar v-model="range" range :number-of-months="2" />
+                  <div class="flex justify-end">
+                    <UButton
+                      data-test="bulk-range-clear"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      :disabled="!range"
+                      @click="range = undefined"
+                    >
+                      {{ t('shell.library.cleanup.clearDates') }}
+                    </UButton>
+                  </div>
+                </div>
+              </template>
+            </UPopover>
+          </UFormField>
+        </div>
+
+        <div
+          data-test="bulk-impact"
+          role="status"
+          class="flex min-h-[57px] items-center gap-3 border-y px-7 py-3.5"
+          :class="hasFilter && count !== null ? 'border-error/20 bg-error/5' : 'border-default bg-elevated/50'"
+        >
+          <template v-if="!hasFilter">
+            <p class="text-sm text-muted">{{ t('shell.library.cleanup.needFilter') }}</p>
+          </template>
+          <template v-else-if="countError">
+            <p class="text-sm text-error">{{ t('shell.library.cleanup.countFailed') }}</p>
+          </template>
+          <template v-else-if="count === null">
+            <p class="text-sm text-muted">{{ t('shell.library.cleanup.counting') }}</p>
+          </template>
+          <template v-else>
+            <!-- One paragraph, so the status reads "7 felvétel felel meg…", not "7felvétel". -->
+            <p class="flex flex-1 items-center gap-3 text-sm leading-[19px] text-highlighted">
+              <span data-test="bulk-count" class="font-mono text-[22px] leading-7 font-semibold text-error tabular-nums">{{ count }}</span> <span>{{ t('shell.library.cleanup.matches', count) }}</span>
+            </p>
+          </template>
+        </div>
+
+        <div class="flex justify-end gap-2 px-7 pt-4 pb-6">
+          <UButton data-test="bulk-cancel" color="neutral" variant="outline" size="lg" @click="emit('close')">
+            {{ t('shell.library.cleanup.cancel') }}
           </UButton>
           <UButton
             data-test="bulk-confirm"
             color="error"
-            size="sm"
-            :disabled="!hasFilter"
-            @click="confirm"
+            size="lg"
+            :disabled="!canDelete"
+            :loading="cleaning"
+            @click="emit('confirm')"
           >
-            {{ t('library.bulkClean.confirm') }}
+            {{ t('shell.library.cleanup.confirm', hasFilter && count ? count : 0) }}
           </UButton>
         </div>
       </div>

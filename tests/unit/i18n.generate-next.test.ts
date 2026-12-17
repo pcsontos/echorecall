@@ -5,7 +5,7 @@ import hu from '../../i18n/locales/hu.json'
 // 007 · Polish (T045 / FR-022, SC-007): a feature-scoped parity guard for the Generate
 // redesign. The repo-wide i18n-parity test already asserts en ⇄ hu structural equality
 // across the whole tree; this one narrows onto the namespaces THIS feature introduced —
-// the `generateNext.*` editor/progress/cost strings, the per-field reset label, and the
+// the `generateNext.*` editor/progress/cost strings and the
 // `settings.generationDefaults.*` section — so a dropped or one-sided 007 key fails here
 // with a feature-specific message even if the rest of the tree stays balanced.
 
@@ -37,15 +37,10 @@ const huTree = hu as unknown as Tree
 
 /** Namespaces introduced by feature 007 (across its user stories). */
 const NEW_NAMESPACES = [
-  'generateNext.intro',
   'generateNext.script',
-  'generateNext.settings.reset',
   'generateNext.actionBar',
   'generateNext.queue',
-  'generateNext.upload',
   'generateNext.progress',
-  'generateNext.progress.confirm',
-  'generateNext.progress.summary',
   'generateNext.cost',
   'generateNext.batchImport',
   'settings.generationDefaults',
@@ -53,7 +48,6 @@ const NEW_NAMESPACES = [
 
 /** Every user-visible leaf added by Feature 008. */
 const BATCH_IMPORT_PATHS = [
-  'generateNext.actionBar.importBatch',
   'generateNext.actionBar.downloadBatchExample',
   'generateNext.actionBar.batchDocumentation',
   'generateNext.batchImport.title',
@@ -108,13 +102,7 @@ const GATEWAY_PATHS = [
   'generateNext.settings.catalogError.TIMEOUT',
   'generateNext.settings.catalogError.UNKNOWN',
   'generateNext.settings.catalogError.NO_KEY',
-  'settings.openaiKey.baseUrlLabel',
   'settings.openaiKey.baseUrlPlaceholder',
-  'settings.openaiKey.baseUrlDescription',
-  'settings.openaiKey.baseUrlSave',
-  'settings.openaiKey.baseUrlClear',
-  'settings.openaiKey.baseUrlCurrent',
-  'settings.openaiKey.baseUrlNone',
   'settings.openaiKey.testCodes.NO_KEY',
   'settings.openaiKey.testCodes.UNREACHABLE',
   'settings.openaiKey.testCodes.UNAUTHORIZED',

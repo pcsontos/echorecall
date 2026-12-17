@@ -210,7 +210,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div data-test="v2-generate" class="flex min-h-0 flex-1" :inert="generating">
+  <div data-test="generate" class="flex min-h-0 flex-1" :inert="generating">
     <div class="flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto px-10 pt-9 pb-8">
       <header class="flex flex-col gap-1.5">
         <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.generate') }}</p>
@@ -219,7 +219,7 @@ onMounted(async () => {
         </h1>
       </header>
 
-      <V2Composer
+      <Composer
         :voice-id="voiceId"
         :model="model"
         :format="format"
@@ -232,12 +232,12 @@ onMounted(async () => {
         @add="addItem"
       />
 
-      <V2TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
+      <TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
 
-      <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
+      <RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
     </div>
 
-    <V2VisibleFieldsDialog
+    <VisibleFieldsDialog
       v-model:open="fieldsOpen"
       :fields="metadataFields"
       :defaults="defaultMetadataFields"
@@ -250,7 +250,7 @@ onMounted(async () => {
     />
 
     <!-- Teleports to <body>, so the page's inert never reaches it. -->
-    <V2GenerationDialog
+    <GenerationDialog
       :open="dialogOpen"
       :progress="progress"
       :items="runItems"
@@ -259,7 +259,7 @@ onMounted(async () => {
       @done="onDialogDone"
     />
 
-    <V2QueuePanel
+    <QueuePanel
       v-model:start-track="startTrack"
       :items="items"
       :cost="queueCost"
@@ -302,7 +302,7 @@ onMounted(async () => {
 
     <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
 
-    <V2BatchImportPreviewDialog
+    <BatchImportPreviewDialog
       v-if="batchPreview"
       :open="true"
       :preview="batchPreview"
@@ -310,7 +310,7 @@ onMounted(async () => {
       @cancel="onCancelBatchImport"
     />
 
-    <V2ConfirmDialog
+    <ConfirmDialog
       :open="pendingDoc !== null"
       :title="t('shell.generate.replaceQueue.title')"
       :message="t('shell.generate.replaceQueue.message', items.length)"

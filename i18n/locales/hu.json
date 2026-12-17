@@ -7,29 +7,6 @@
     }
   },
   "generate": {
-    "form": {
-      "voice": "Hang",
-      "voiceLink": "OpenAI.fm hangelőnézet megnyitása",
-      "model": "Modell",
-      "format": "Formátum",
-      "speed": "Sebesség",
-      "text": "Szöveg"
-    },
-    "addText": {
-      "label": "Szöveges tétel hozzáadása",
-      "placeholder": "Írd be a beszéddé alakítandó szöveget…",
-      "submit": "Hozzáadás a listához",
-      "empty": "A szöveg nem lehet üres.",
-      "tooLong": "A szöveg túl hosszú (legfeljebb 4 096 karakter)."
-    },
-    "upload": {
-      "label": ".txt feltöltése (soronként egy tétel)",
-      "choose": "Fájl kiválasztása",
-      "added": "hozzáadva",
-      "blank": "üres kihagyva",
-      "tooLong": "túl hosszú",
-      "tooLarge": "A fájl túl nagy (legfeljebb 5 MB)."
-    },
     "metadata": {
       "legend": "Metaadatok (nem kötelező)",
       "defaultsHint": "Egyes mezők a telepítési alapértékekből vannak előkitöltve. Bármelyiket módosíthatod vagy törölheted; a cím soha nincs előkitöltve.",
@@ -57,114 +34,24 @@
       "skippedAll": "Ez a formátum nem tárol címkéket, ezért a metaadatok kimaradtak."
     },
     "metadataFields": {
-      "title": "Látható mezők beállítása",
-      "configure": "Mezők beállítása",
-      "moveUp": "Mozgatás felfelé",
-      "moveDown": "Mozgatás lefelé",
-      "reset": "Visszaállítás",
       "cancel": "Mégse",
       "apply": "Alkalmaz"
     },
-    "queue": {
-      "empty": "Még nincs tétel — írj be szöveget vagy tölts fel egy .txt fájlt a lista összeállításához.",
-      "remove": "Tétel eltávolítása",
-      "columns": {
-        "text": "Tétel",
-        "actions": "Műveletek"
-      },
-      "searchLabel": "Keresés",
-      "searchPlaceholder": "Keresés szövegben vagy fájlnévben…",
-      "textEntered": "Beírt szöveg",
-      "selectAll": "Összes sor kijelölése",
-      "selectRow": "Sor kijelölése",
-      "deleteSelected": "Kijelöltek törlése ({count})",
-      "deleteTitle": "Törlöd a kijelölt tételeket?",
-      "deleteMessage": "Ez {count} tételt eltávolít a listából. Ez nem vonható vissza.",
-      "deleteConfirm": "Törlés",
-      "deleteCancel": "Mégse",
-      "filters": {
-        "voice": "Hang",
-        "format": "Formátum",
-        "album": "Album",
-        "recordedAt": "Felvétel dátuma",
-        "language": "Nyelv",
-        "allVoices": "Minden hang",
-        "allFormats": "Minden formátum",
-        "allAlbums": "Minden album",
-        "allLanguages": "Minden nyelv",
-        "anyDate": "Bármely dátum",
-        "clearDate": "Dátum törlése",
-        "clear": "Szűrők törlése"
-      }
-    },
-    "workspace": {
-      "detailEmpty": "Válassz egy tételt a részletek szerkesztéséhez."
-    },
-    "edit": {
-      "instructions": "Hangutasítások",
-      "instructionsPlaceholder": "Írd le az előadásmódot, pl. nyugodt és meleg…",
-      "instructionsNotApplied": "Ez a modell figyelmen kívül hagyja az utasításokat — megmaradnak, de nem lesznek alkalmazva.",
-      "tagsSkipped": "Ez a formátum nem tud címkéket tárolni, ezért a metaadatok kimaradnak a létrehozáskor.",
-      "textEmpty": "A szöveg nem lehet üres.",
-      "textTooLong": "A szöveg túl hosszú (legfeljebb 4 096 karakter)."
-    },
-    "actions": {
-      "downloadAll": "Összes letöltése (.zip)"
-    },
-    "toolbar": {
-      "upload": "Feltöltés",
-      "prev": "Előző tétel",
-      "next": "Következő tétel",
-      "generate": "Létrehozás",
-      "generateSelected": "{count} kijelölt létrehozása",
-      "saveQueue": "Lista mentése",
-      "openQueue": "Lista megnyitása",
-      "settings": "Beállítások"
-    },
     "queueFile": {
-      "replaceTitle": "Lecseréled a jelenlegi listát?",
-      "replaceMessage": "A fájl megnyitása lecseréli a listában jelenleg szereplő {count} tételt.",
-      "replaceConfirm": "Csere",
-      "replaceCancel": "Mégse",
       "error": {
         "schema": "Ez a fájl nem EchoRecall listafájl.",
         "version": "Ez a listafájl újabb verzióval készült, és nem nyitható meg.",
         "shape": "Ez a listafájl sérült vagy érvénytelen."
       }
-    },
-    "columns": {
-      "title": "Oszlopok",
-      "apply": "Kész",
-      "source": "Forrás",
-      "voice": "Hang",
-      "format": "Formátum",
-      "recordedAt": "Felvétel dátuma",
-      "language": "Nyelv",
-      "status": "Állapot"
     }
   },
   "library": {
-    "title": "Könyvtár",
     "empty": "Még nincsenek mentett tételek.",
-    "noResults": "Nincs a keresésnek megfelelő tétel.",
     "loadError": "Nem sikerült betölteni a könyvtárat. Próbáld újra.",
-    "search": {
-      "label": "Keresés",
-      "placeholder": "Keresés cím, szöveg, címkék vagy fájlnév szerint…"
-    },
     "filters": {
-      "voice": "Hang",
       "format": "Formátum",
       "genre": "Műfaj",
-      "language": "Nyelv",
-      "allVoices": "Minden hang",
-      "allFormats": "Minden formátum",
-      "allGenres": "Minden műfaj",
-      "allLanguages": "Minden nyelv",
-      "dateRange": "Dátumtartomány",
-      "recordedRange": "Felvétel dátuma",
-      "anyDate": "Bármely dátum",
-      "clearDates": "Törlés"
+      "language": "Nyelv"
     },
     "columns": {
       "name": "Fájlnév",
@@ -186,30 +73,7 @@
     },
     "pagination": {
       "previous": "Előző",
-      "next": "Következő",
-      "status": "{page}. oldal / {pages} · {total} tétel"
-    },
-    "bulkClean": {
-      "open": "Tömeges törlés…",
-      "title": "Könyvtár tömeges takarítása",
-      "description": "Véglegesen eltávolítja az összes szűrőnek megfelelő mentett tételt a hangjával együtt. Ez nem vonható vissza.",
-      "voice": "Hang",
-      "anyVoice": "Bármely hang",
-      "needFilter": "Először válassz dátumtartományt és/vagy hangot.",
-      "confirm": "Megfelelő tételek törlése",
-      "cancel": "Mégse"
-    },
-    "item": {
-      "download": "Letöltés"
-    },
-    "editor": {
-      "filename": "Fájlnév",
-      "save": "Módosítások mentése",
-      "delete": "Törlés",
-      "cancel": "Mégse",
-      "confirmTitle": "Törlöd ezt a tételt?",
-      "confirmMessage": "Ez véglegesen eltávolítja a klipet és a hangját. Ez nem vonható vissza.",
-      "confirmLabel": "Törlés"
+      "next": "Következő"
     },
     "errors": {
       "rename": "Nem sikerült átnevezni a tételt.",
@@ -219,46 +83,16 @@
       "bulkClean": "Nem sikerült a könyvtár takarítása. Próbáld újra."
     },
     "tags": {
-      "region": "Hangcímkék",
       "prev": "Előző felvétel",
-      "next": "Következő felvétel",
-      "empty": "Válassz egy felvételt a címkéi szerkesztéséhez."
+      "next": "Következő felvétel"
     },
-    "toggleInspector": "Szerkesztő ki/be",
     "selectAll": "Összes kijelölése",
-    "selectRow": "Sor kijelölése",
     "columnsDialog": {
-      "title": "Oszlopok beállítása",
-      "open": "Oszlopok beállítása",
-      "moveUp": "Mozgatás felfelé",
-      "moveDown": "Mozgatás lefelé",
-      "reset": "Alapértelmezés visszaállítása",
-      "cancel": "Mégse",
-      "apply": "Alkalmaz"
-    },
-    "bulkActions": {
-      "delete": "Törlés",
-      "edit": "Címkék szerkesztése…",
-      "confirmTitle": "Törlöd a kijelölt felvételeket?",
-      "confirmMessage": "Ez véglegesen eltávolít {count} felvételt és a hangjukat. Ez nem vonható vissza."
-    },
-    "bulkTagEdit": {
-      "title": "Tömeges címkeszerkesztés",
-      "count": "Alkalmazás {count} kijelölt felvételre.",
-      "field": "Mező",
-      "value": "Érték",
-      "result": "{succeeded} frissítve, {failed} sikertelen.",
-      "apply": "Alkalmaz",
-      "cancel": "Mégse"
+      "open": "Oszlopok beállítása"
     },
     "inspector": {
-      "prev": "Előző",
-      "next": "Következő",
-      "play": "Hang lejátszása",
       "save": "Mentés",
       "configureFields": "Látható mezők beállítása",
-      "dirty": "Nem mentett változások",
-      "empty": "Válassz egy felvételt a címkéi szerkesztéséhez.",
       "fields": {
         "name": "Név",
         "sourceText": "Forrás szöveg",
@@ -277,31 +111,6 @@
         "bpm": "BPM",
         "rating": "Értékelés"
       }
-    },
-    "inspectorFields": {
-      "title": "Látható mezők beállítása",
-      "open": "Látható mezők beállítása",
-      "moveUp": "Mozgatás felfelé",
-      "moveDown": "Mozgatás lefelé",
-      "reset": "Alapértelmezés visszaállítása",
-      "cancel": "Mégse",
-      "apply": "Alkalmaz"
-    },
-    "waveform": {
-      "region": "Hullámforma lejátszó",
-      "play": "Lejátszás",
-      "pause": "Szünet",
-      "zoom": "Nagyítás",
-      "addRegion": "Ciklusszakasz hozzáadása",
-      "loop": "Szakasz ismétlése",
-      "unavailable": "A felvételhez nem érhető el hang."
-    },
-    "status": {
-      "saved": "Minden módosítás mentve",
-      "unsaved": "Nem mentett módosítások ({count})",
-      "files": "{count} fájl betöltve",
-      "selection": "Kijelölve: {name}",
-      "noSelection": "Nincs kijelölés"
     }
   },
   "settings": {
@@ -311,33 +120,14 @@
       "dark": "Sötét",
       "system": "Rendszer"
     },
-    "language": {
-      "title": "Nyelv"
-    },
     "openaiKey": {
-      "title": "OpenAI API-kulcs",
-      "description": "Állíts be egy OpenAI-kulcsot ehhez az alkalmazáshoz. Titkosítva tároljuk a szerveren, és többé nem jelenik meg.",
-      "current": "Jelenlegi kulcs:",
-      "none": "Nincs az alkalmazásban beállított kulcs — a környezeti kulcsot használjuk, ha van.",
       "source": {
         "ui": "alkalmazásban beállítva",
         "env": "környezetből",
         "none": "nincs"
       },
-      "inputLabel": "OpenAI API-kulcs",
       "placeholder": "sk-…",
-      "save": "Kulcs mentése",
-      "clear": "Kulcs törlése",
-      "test": "Kapcsolat tesztelése",
-      "testOk": "A kapcsolat működik.",
-      "testFail": "Az aktív kulcs nem működött.",
-      "baseUrlLabel": "API-alap URL",
       "baseUrlPlaceholder": "http://localhost:4000/v1",
-      "baseUrlDescription": "Opcionális OpenAI-kompatibilis átjáró. Hagyd üresen a nyilvános OpenAI beszédszolgáltatáshoz.",
-      "baseUrlSave": "URL mentése",
-      "baseUrlClear": "URL törlése",
-      "baseUrlCurrent": "Jelenlegi URL:",
-      "baseUrlNone": "Nincs az alkalmazásban beállított URL — a környezeti URL-t használjuk, ha van, különben a nyilvános OpenAI-t.",
       "testCodes": {
         "NO_KEY": "Nincs API-kulcs beállítva. Adj meg egy kulcsot a Beállításokban vagy a környezetben.",
         "UNREACHABLE": "A beszédszolgáltatás nem elérhető. Ellenőrizd az alap URL-t és hogy az átjáró fut-e.",
@@ -345,7 +135,6 @@
         "TIMEOUT": "A beszédszolgáltatás nem válaszolt időben. Próbáld újra.",
         "UNKNOWN": "A kapcsolatteszt nem sikerült. Próbáld újra, vagy nézd meg az átjáró naplóját."
       },
-      "disabledNotice": "Állítsd be a NUXT_APP_SECRET értékét a szerveren, hogy OpenAI-kulcsot tárolhass az alkalmazásban. A környezeti kulcsot (ha van) továbbra is használjuk.",
       "errors": {
         "load": "Nem sikerült betölteni a kulcs állapotát.",
         "save": "Nem sikerült menteni a kulcsot. Próbáld újra.",
@@ -358,10 +147,6 @@
       }
     },
     "defaultTags": {
-      "title": "Alapértelmezett címke-értékek",
-      "description": "Töltsd ki előre az új generálásokat ezekkel a címke-értékekkel. A Cím soha nem kap alapértelmezést.",
-      "saved": "A mentett értékek előre kitöltődnek az új generálásoknál.",
-      "none": "Nincs beállított alapértelmezés — az új generálások üres címkékkel indulnak.",
       "fields": {
         "artist": "Előadó",
         "album": "Album",
@@ -369,10 +154,6 @@
         "comment": "Megjegyzés",
         "languages": "Nyelvek"
       },
-      "languagesPlaceholder": "eng, hun",
-      "languagesHint": "Vesszővel elválasztott ISO 639-2 kódok.",
-      "save": "Alapértékek mentése",
-      "clear": "Alapértékek törlése",
       "errors": {
         "load": "Nem sikerült betölteni az alapértelmezett címkéket.",
         "save": "Nem sikerült menteni az alapértelmezett címkéket. Próbáld újra.",
@@ -380,53 +161,30 @@
       }
     },
     "generationDefaults": {
-      "title": "Alapértelmezett generálási beállítások",
-      "description": "Állíts be alapértelmezett Hangot, Modellt és Formátumot az új generálásokhoz. A legutóbb használt érték elsőbbséget élvez.",
-      "saved": "A mentett alapértékek akkor érvényesek, ha nincs legutóbbi választás.",
-      "noneSaved": "Nincs beállított alapértelmezés — az új generálások beépített értékeket használnak.",
-      "none": "(nincs)",
       "fields": {
         "voice": "Hang",
         "model": "Modell",
         "format": "Formátum"
       },
-      "reset": "{field} visszaállítása alapértékre",
-      "save": "Alapértékek mentése",
-      "clear": "Alapértékek törlése",
       "errors": {
         "load": "Nem sikerült betölteni a generálási alapértékeket.",
         "save": "Nem sikerült menteni a generálási alapértékeket. Próbáld újra.",
         "clear": "Nem sikerült törölni a generálási alapértékeket. Próbáld újra."
       }
-    },
-    "modal": {
-      "title": "Beállítások",
-      "close": "Bezárás",
-      "open": "Beállítások"
     }
   },
   "generateNext": {
-    "intro": {
-      "title": "Generálás",
-      "subtitle": "Készíts felvételeket szövegből — állíts össze egy sort, majd generálj."
-    },
     "script": {
-      "title": "Szöveg",
-      "badge": "Szöveg",
       "placeholder": "Add meg a felolvasandó szöveget…",
-      "clear": "Törlés",
       "add": "Hozzáadás a sorhoz",
       "empty": "Előbb adj meg szöveget.",
       "tooLong": "Ez a szöveg túl hosszú."
     },
     "settings": {
       "voice": "Hang",
-      "provider": "Szolgáltató",
       "providerOther": "Egyéb",
       "model": "Modell",
-      "charRate": "{rate} / karakter",
       "format": "Formátum",
-      "reset": "{field} visszaállítása alapértékre",
       "retained": "{id} (jelenlegi)",
       "catalogError": {
         "UNREACHABLE": "A beszédátjáró extra hangjai és modelljei nem tölthetők be. A beépített lehetőségek továbbra is elérhetők.",
@@ -437,15 +195,11 @@
       }
     },
     "actionBar": {
-      "summary": "A sorban",
-      "startTrack": "Első sorszám",
       "saveQueue": "Sor mentése",
       "queueSaved": "Sor elmentve ({count} tétel)",
       "loadQueue": "Sor betöltése",
-      "importBatch": "Köteg importálása",
       "downloadBatchExample": "YAML-példa letöltése",
-      "batchDocumentation": "Kötegformátum útmutató",
-      "generate": "Generálás"
+      "batchDocumentation": "Kötegformátum útmutató"
     },
     "batchImport": {
       "title": "Köteg importálásának előnézete",
@@ -499,42 +253,16 @@
       "empty": "A sor üres. Adj hozzá egy szöveget a kezdéshez.",
       "remove": "Elem eltávolítása",
       "selectAll": "Összes elem kijelölése",
-      "selectRow": "Elem kijelölése",
       "selectedCount": "{count} kijelölve",
       "deleteSelected": "Kijelöltek törlése ({count})",
       "clear": "Sor törlése",
-      "dragHandle": "Húzd az átrendezéshez",
-      "columns": {
-        "text": "Szöveg",
-        "cost": "Költség",
-        "status": "Állapot"
-      }
-    },
-    "upload": {
-      "tooLarge": "Ez a fájl túl nagy."
+      "dragHandle": "Húzd az átrendezéshez"
     },
     "progress": {
-      "title": "Generálás",
-      "current": "Generálás: {index}/{total}: {name}",
-      "succeeded": "Sikeres: {count}",
-      "failed": "Sikertelen: {count}",
-      "failedItems": "Sikertelen tételek",
-      "notGenerated": "Nem generált: {count}",
-      "stop": "Generálás leállítása",
-      "close": "Bezárás",
-      "confirm": {
-        "message": "Leállítod, miután az aktuális fájl elkészült? A hátralévő fájlok nem generálódnak le.",
-        "accept": "Generálás leállítása",
-        "decline": "Folytatás"
-      },
-      "summary": {
-        "completed": "A generálás kész.",
-        "cancelled": "A generálás leállt."
-      }
+      "current": "Generálás: {index}/{total}: {name}"
     },
     "cost": {
       "unavailable": "Nem elérhető",
-      "total": "Becsült költség: {amount}",
       "unavailableNote": "+{count} nem elérhető"
     }
   },

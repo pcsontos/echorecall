@@ -49,7 +49,7 @@ const LIBRARY_IDS = [
   'duration',
   'bitrate',
 ]
-// #133 adds `sourceText` (the read-only source text block, switchable in the v2 inspector).
+// #133 adds `sourceText` (the read-only source text block, switchable in the inspector).
 const INSPECTOR_IDS = [
   'sourceText',
   'text',

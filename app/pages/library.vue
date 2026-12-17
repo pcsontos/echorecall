@@ -4,12 +4,12 @@ import type { BulkResult, LibraryItem } from '../composables/useLibrary'
 import type { TagDraft } from '../composables/useTagDrafts'
 import {
   defaultInspectorFields,
-  defaultV2LibraryColumns,
+  defaultLibraryTableColumns,
   type InspectorFieldId,
   type LibraryColumnId,
 } from '../composables/useViewPreferences'
 import { recordingTitle } from '../utils/recordingTitle'
-import type { BulkChange } from '../components/v2/V2BulkTagDialog.vue'
+import type { BulkChange } from '../components/library/BulkTagDialog.vue'
 
 // The Library screen (#116, at /library since the cutover #152; #132 was the tracer
 // bullet): the Library as a table on the left and the read-only Tags inspector on the
@@ -39,7 +39,7 @@ const {
   bulkClean,
   countMatching,
 } = useLibrary()
-const { inspectorFields, setInspectorFields, v2LibraryColumns, setV2LibraryColumns } = useViewPreferences()
+const { inspectorFields, setInspectorFields, libraryTableColumns, setLibraryTableColumns } = useViewPreferences()
 
 // The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
@@ -50,7 +50,7 @@ const loaded = ref(false)
 // mounted, render the default field set, or hydration keeps the server's fields and order.
 const hydrated = ref(false)
 const fields = computed(() => (hydrated.value ? inspectorFields.value : defaultInspectorFields()))
-const columns = computed(() => (hydrated.value ? v2LibraryColumns.value : defaultV2LibraryColumns()))
+const columns = computed(() => (hydrated.value ? libraryTableColumns.value : defaultLibraryTableColumns()))
 onMounted(async () => {
   hydrated.value = true
   await load()
@@ -420,7 +420,7 @@ async function step(go: typeof gotoNext) {
 </script>
 
 <template>
-  <div data-test="v2-library" class="flex min-h-0 flex-1 flex-col">
+  <div data-test="library" class="flex min-h-0 flex-1 flex-col">
     <div class="flex min-h-0 flex-1">
       <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
         <header class="flex items-end justify-between gap-6">
@@ -463,7 +463,7 @@ async function step(go: typeof gotoNext) {
           </div>
         </header>
 
-        <V2LibraryFilters
+        <LibraryFilters
           :query="query"
           :genres="genreOptions"
           :languages="languageOptions"
@@ -498,7 +498,7 @@ async function step(go: typeof gotoNext) {
           </template>
         </UAlert>
         <p v-else-if="!loaded" class="text-sm text-muted">{{ t('common.loading') }}</p>
-        <V2LibraryTable
+        <LibraryTable
           v-else
           v-model:active-id="activeId"
           v-model:selected-ids="selectedIds"
@@ -523,10 +523,10 @@ async function step(go: typeof gotoNext) {
               {{ t('shell.library.bulkTag.open') }}
             </UButton>
           </template>
-        </V2LibraryTable>
+        </LibraryTable>
       </div>
 
-      <V2TagInspector
+      <TagInspector
         v-model:draft="activeDraft"
         :item="activeItem"
         :has-prev="canPrev"
@@ -545,8 +545,8 @@ async function step(go: typeof gotoNext) {
         @open-fields-dialog="fieldsOpen = true"
       />
     </div>
-    <V2PlayerBar v-if="activeItem" :src="activeItem.audioUrl" :title="recordingTitle(activeItem)" />
-    <V2ConfirmDialog
+    <PlayerBar v-if="activeItem" :src="activeItem.audioUrl" :title="recordingTitle(activeItem)" />
+    <ConfirmDialog
       :open="deleteOpen"
       :title="deleteDialog.title"
       :message="deleteDialog.message"
@@ -557,7 +557,7 @@ async function step(go: typeof gotoNext) {
       @confirm="confirmDelete"
       @cancel="deleteOpen = false"
     />
-    <V2BulkTagDialog
+    <BulkTagDialog
       :open="bulkOpen"
       :count="bulkIds.length"
       :preview="bulkPreview"
@@ -568,7 +568,7 @@ async function step(go: typeof gotoNext) {
       @apply="applyBulkTag"
       @close="bulkOpen = false"
     />
-    <V2BulkCleanDialog
+    <BulkCleanDialog
       v-model:filter="cleanFilter"
       :open="cleanOpen"
       :voices="cleanVoices"
@@ -578,7 +578,7 @@ async function step(go: typeof gotoNext) {
       @confirm="confirmCleanup"
       @close="cleanOpen = false"
     />
-    <V2VisibleFieldsDialog
+    <VisibleFieldsDialog
       v-model:open="fieldsOpen"
       :fields="inspectorFields"
       :defaults="defaultInspectorFields"
@@ -589,10 +589,10 @@ async function step(go: typeof gotoNext) {
       dialog-test-prefix="inspector-fields"
       @apply="setInspectorFields"
     />
-    <V2VisibleFieldsDialog
+    <VisibleFieldsDialog
       v-model:open="columnsOpen"
-      :fields="v2LibraryColumns"
-      :defaults="defaultV2LibraryColumns"
+      :fields="libraryTableColumns"
+      :defaults="defaultLibraryTableColumns"
       :label="columnLabel"
       :locked="['title']"
       :locked-label="t('shell.library.columns.alwaysVisible')"
@@ -600,7 +600,7 @@ async function step(go: typeof gotoNext) {
       :description="t('shell.library.columns.description')"
       field-test-prefix="column"
       dialog-test-prefix="columns"
-      @apply="setV2LibraryColumns"
+      @apply="setLibraryTableColumns"
     />
   </div>
 </template>

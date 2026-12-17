@@ -4,7 +4,7 @@
 </script>
 
 <template>
-  <div data-test="v2-layout" class="flex h-screen overflow-hidden bg-muted">
+  <div data-test="layout" class="flex h-screen overflow-hidden bg-muted">
     <AppSidebar />
     <main class="flex min-w-0 flex-1 flex-col overflow-y-auto">
       <slot />

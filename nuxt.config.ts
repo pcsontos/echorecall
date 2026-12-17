@@ -23,7 +23,7 @@ export default defineNuxtConfig({
     '/v2/library': { redirect: '/library' },
     '/v2/settings': { redirect: '/settings' },
   },
-  // Flat component names regardless of subdirectory (e.g. components/common/AppHeader.vue → <AppHeader>).
+  // Flat component names regardless of subdirectory (e.g. components/common/AppSidebar.vue → <AppSidebar>).
   components: [{ path: '~/components', pathPrefix: false }],
   typescript: {
     strict: true,

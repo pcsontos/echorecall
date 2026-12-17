@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useSettingsSaveStatus } from '../../app/composables/useSettingsSaveStatus'
 
-// #146: the "Saved automatically" indicator's state, shared by every v2 Settings section.
+// #146: the "Saved automatically" indicator's state, shared by every Settings section.
 // A failing save cannot be caused from the Appearance section, so the states are tested
 // here, at the composable (a Nuxt test because it lives in useState).
 
