@@ -56,9 +56,9 @@ async function mountPage() {
 
 const notice = (w: VueWrapper) => w.find('[data-test="catalog-notice"]')
 const status = (w: VueWrapper) => w.find('[data-test="catalog-status"]')
-const voiceIds = (w: VueWrapper) =>
+const menuIds = (w: VueWrapper, select: 'voice' | 'model') =>
   (w.findAllComponents({ name: 'USelectMenu' })
-    .find((c) => c.find('[data-test="voice"]').exists())!
+    .find((c) => c.find(`[data-test="${select}"]`).exists())!
     .props('items') as { id: string }[]).map((i) => i.id)
 
 describe('Generate: Gateway discovery notice', () => {
@@ -67,10 +67,13 @@ describe('Generate: Gateway discovery notice', () => {
     const w = await mountPage()
 
     expect(notice(w).exists()).toBe(true)
+    // Screen readers hear the text once, from the status region, not from the notice too.
+    expect(notice(w).attributes('aria-hidden')).toBe('true')
     // The status region is always on the page, so screen readers announce the notice.
     expect(status(w).attributes('role')).toBe('status')
     expect(status(w).text()).toContain('A beszédátjáró elutasította az API-kulcsot')
-    expect(voiceIds(w)).toEqual(['coral', 'nova'])
+    expect(menuIds(w, 'voice')).toEqual(['coral', 'nova'])
+    expect(menuIds(w, 'model')).toEqual(['gpt-4o-mini-tts'])
     // Non-blocking: the page is not inert and the Composer still takes text.
     expect(w.find('[data-test="generate"]').attributes('inert')).toBeUndefined()
     await w.find('[data-test="add-text-input"]').setValue('Szia!')
@@ -83,8 +86,10 @@ describe('Generate: Gateway discovery notice', () => {
     catalogResponse = 'fail'
     const w = await mountPage()
 
+    expect(notice(w).exists()).toBe(true)
     expect(status(w).text()).toContain('A beszédátjáró extra hangjai és modelljei nem tölthetők be')
-    expect(voiceIds(w)).toContain('coral')
+    expect(menuIds(w, 'voice')).toContain('coral')
+    expect(menuIds(w, 'model')).toContain('gpt-4o-mini-tts')
   })
 
   it('shows no notice when discovery succeeds', async () => {
@@ -92,6 +97,6 @@ describe('Generate: Gateway discovery notice', () => {
 
     expect(notice(w).exists()).toBe(false)
     expect(status(w).text()).toBe('')
-    expect(voiceIds(w)).toContain('omni-anna')
+    expect(menuIds(w, 'voice')).toContain('omni-anna')
   })
 })

@@ -225,10 +225,11 @@ onMounted(async () => {
       </header>
 
       <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
-           only; screen readers hear it from the catalog-status region below. -->
+           only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
       <UAlert
         v-if="catalogNotice"
         data-test="catalog-notice"
+        aria-hidden="true"
         color="warning"
         variant="subtle"
         icon="i-lucide-triangle-alert"
@@ -316,7 +317,8 @@ onMounted(async () => {
       @change="onBatchFileChosen"
     >
 
-    <!-- Always on the page, so the text that appears in it is announced. -->
+    <!-- Always on the page, so the text that appears in it is announced. Native <p>: @nuxt/ui
+         has no live-region component, and a v-if'd UAlert would arrive with its text. -->
     <p data-test="catalog-status" role="status" aria-live="polite" class="sr-only">{{ catalogNotice }}</p>
     <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
 

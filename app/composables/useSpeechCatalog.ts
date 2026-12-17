@@ -25,7 +25,8 @@ export function useSpeechCatalog() {
       catalog.value = await $fetch<SpeechCatalog>('/api/tts/catalog')
     } catch {
       // Our own catalog route is best-effort. Gateway discovery errors arrive as
-      // a 200 payload with catalogError set; a failed fetch keeps builtins only.
+      // a 200 payload with catalogError set; a failed fetch keeps builtins only and
+      // reports UNKNOWN, so Generate still says the Gateway list is missing (#154).
       catalog.value = { ...builtinCatalog(), catalogError: 'UNKNOWN' }
     }
   }
