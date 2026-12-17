@@ -5,8 +5,9 @@ import { useViewPreferences } from '../../app/composables/useViewPreferences'
 // 006 · R-FIELDS — the Library view preferences in useViewPreferences: an ORDERED,
 // toggleable inspector field set (Name is always-on and NOT in the set) that persists
 // to localStorage, merges stored-over-defaults (new ids default visible), and enforces
-// a not-all-hidden guard; plus the SSR fallback of the Library table's column set. Node-env unit test: shim the
-// Vue reactivity auto-imports and provide an in-memory localStorage (SSR-safe).
+// a not-all-hidden guard; plus the SSR fallback of the Library table's column set.
+// Node-env unit test: shim the Vue reactivity auto-imports and provide an in-memory
+// localStorage (SSR-safe).
 
 const g = globalThis as unknown as Record<string, unknown>
 g.ref = ref

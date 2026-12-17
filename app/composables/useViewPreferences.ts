@@ -16,9 +16,8 @@ function storage(): Storage | undefined {
 // ORDERED, toggleable sets persisted per-device. The design's Configure dialogs
 // reorder rows as well as toggle them, so each set is an ordered `{ id, visible }[]`
 // (array order == display order). The always-on Filename column / Name field are NOT
-// in their sets. Reads merge stored
-// over defaults (a newly-added id defaults visible), and a not-all-hidden guard keeps
-// at least one entry visible (FR-017/FR-020).
+// in their sets. Reads merge stored over defaults (a newly-added id defaults visible),
+// and a not-all-hidden guard keeps at least one entry visible (FR-017/FR-020).
 // ---------------------------------------------------------------------------
 
 /** Toggleable file-table columns (Filename is always-on and not in this set). */

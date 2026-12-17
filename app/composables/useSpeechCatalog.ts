@@ -19,20 +19,16 @@ function builtinCatalog(): SpeechCatalog {
  */
 export function useSpeechCatalog() {
   const catalog = ref<SpeechCatalog>(builtinCatalog())
-  const loading = ref(false)
 
   async function loadCatalog() {
-    loading.value = true
     try {
       catalog.value = await $fetch<SpeechCatalog>('/api/tts/catalog')
     } catch {
       // Our own catalog route is best-effort. Gateway discovery errors arrive as
       // a 200 payload with catalogError set; a failed fetch keeps builtins only.
       catalog.value = builtinCatalog()
-    } finally {
-      loading.value = false
     }
   }
 
-  return { catalog, loading, loadCatalog }
+  return { catalog, loadCatalog }
 }
