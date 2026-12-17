@@ -4,9 +4,10 @@ import type { QueueItem } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields } from '../composables/useViewPreferences'
 
-// v2 Generate screen (#115; this is the #120 tracer bullet): the Composer on the left
-// and the Queue panel on the right, wired to a page-owned useQueue. Tags, selection,
-// running the Queue and Recently generated follow in #122–#125. The Tags section (#121)
+// The Generate screen (#115, at /generate since the cutover #152; #120 was the tracer
+// bullet): the Composer on the left and the Queue panel on the right, wired to a
+// page-owned useQueue. Tags, selection, running the Queue and Recently generated
+// follow in #122–#125. The Tags section (#121)
 // sits below the Composer: it starts from the Defaults, and only its visible fields
 // (Visible fields dialog, persisted per device) reach new Queue items. #123 runs the
 // generate target (selected items, else the Queue) behind the generation dialog, with the
@@ -40,7 +41,7 @@ const {
 
 // --- Running a Generate (#123) -----------------------------------------------------
 const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
-// "Number from": the first track number of the run (session-only, as on the old page).
+// "Number from": the first track number of the run (session-only).
 const startTrack = ref(1)
 // The generation dialog shows the run's items and stays open on the summary until the
 // user dismisses it.
@@ -50,7 +51,7 @@ const runItems = ref<QueueItem[]>([])
 /** Generate the given Queue items: each success leaves the Queue, failures stay. */
 async function run(target: QueueItem[]) {
   if (target.length === 0 || generating.value) return
-  // Stamp the Tags onto un-edited items, then derive Title + Track (as the old page does).
+  // Stamp the Tags onto un-edited items, then derive Title + Track.
   // A failed item keeps the Track of its first attempt: earlier items may have left the
   // Queue since, and renumbering it by its new position would repeat a used number.
   const failedTracks = new Map(

@@ -16,7 +16,7 @@ import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 // v2 Composer (#120, Paper "Generálás" › Composer): a large text area with the
 // character count and cost estimate, and the voice bar — Voice / Model / Format pills,
 // the ▶ preview (interim: opens openai.fm, #119) and "Add to queue ⌘↵". Text is
-// validated like on the old page (validateItemText) and emitted trimmed; the parent
+// validated with validateItemText and emitted trimmed; the parent
 // turns it into a Queue item. Voice / Model / Format are owned by the page.
 const props = defineProps<{
   voiceId: string

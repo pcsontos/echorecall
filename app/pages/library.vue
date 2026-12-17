@@ -11,8 +11,9 @@ import {
 import { recordingTitle } from '../utils/recordingTitle'
 import type { BulkChange } from '../components/v2/V2BulkTagDialog.vue'
 
-// v2 Library screen (#116; this is the #132 tracer bullet): the Library as a table on the
-// left and the read-only Tags inspector on the right, wired to a page-owned useLibrary.
+// The Library screen (#116, at /library since the cutover #152; #132 was the tracer
+// bullet): the Library as a table on the left and the read-only Tags inspector on the
+// right, wired to a page-owned useLibrary.
 // #133 made the inspector editable, #134 added search and filter chips, #135 selecting and
 // deleting, #136 bulk tagging, #137 the player bar under both for the active Recording,
 // #138 library cleanup from the header's ⋯ menu.
@@ -119,7 +120,7 @@ const canPrev = computed(() => hasPrev(activeId.value))
 const canNext = computed(() => hasNext(activeId.value))
 
 // --- Editing the Tags (#133) ----------------------------------------------------------
-// Staged edits per Recording (as on the old page): switching Recordings keeps them, Save
+// Staged edits per Recording: switching Recordings keeps them, Save
 // commits the active one through useLibrary.update, Discard drops it.
 const drafts = useTagDrafts({ update })
 // The staged view the inspector edits. Seeded in a watcher, not a computed, so seeding never
@@ -147,7 +148,7 @@ async function save() {
   try {
     const { ok } = await drafts.commit(id)
     if (ok) {
-      // A saved edit can change the sort order: read the page again (as the old page does).
+      // A saved edit can change the sort order: read the page again.
       await load()
     } else {
       // useLibrary reports the failed PATCH through its shared `error`, which this page

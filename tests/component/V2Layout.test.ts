@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { reactive } from 'vue'
@@ -103,18 +103,62 @@ describe('v2 layout shell (#114)', () => {
     wrapper.unmount()
   })
 
-  // Nuxt UI's own strings follow the interface language (#152; the label was English, #114).
+  it('offers to switch to light while the mode is dark', async () => {
+    colorMode.value = 'dark'
+    const wrapper = await mountLayout()
+    expect(wrapper.find('[data-test="v2-theme-toggle"]').attributes('aria-label')).toBe('Váltás világos módra')
+    wrapper.unmount()
+  })
+})
+
+// Nuxt UI's own strings follow the interface language (#152; the label was English, #114).
+describe('Nuxt UI strings in the interface language', () => {
+  // setLocale / locales are not typed in this repo (vue-i18n is not hoisted); cast only these.
+  const i18n = () => useNuxtApp().$i18n as unknown as { setLocale: (code: string) => Promise<void> }
+  // The locale catalogs load lazily: switch once each way first, or the switch flakes.
+  beforeAll(async () => {
+    await i18n().setLocale('en')
+    await i18n().setLocale('hu')
+  })
+
+  async function waitFor(check: () => boolean) {
+    for (let i = 0; i < 50 && !check(); i++) {
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 5))
+    }
+  }
+
   it('names the theme toggle in the interface language', async () => {
     const wrapper = await mountSuspended(App, { route: '/settings' })
-    for (let i = 0; i < 5; i++) await flushPromises()
     const label = () => wrapper.find('[data-test="v2-theme-toggle"]').attributes('aria-label')
-    expect(label()).toBe('Váltás sötét módra')
+    try {
+      await waitFor(() => label() === 'Váltás sötét módra')
+      expect(label()).toBe('Váltás sötét módra')
 
-    const i18n = useNuxtApp().$i18n as unknown as { setLocale: (code: string) => Promise<void> }
-    await i18n.setLocale('en')
-    for (let i = 0; i < 5; i++) await flushPromises()
-    expect(label()).toBe('Switch to dark mode')
-    await i18n.setLocale('hu')
-    wrapper.unmount()
+      await i18n().setLocale('en')
+      await waitFor(() => label() === 'Switch to dark mode')
+      expect(label()).toBe('Switch to dark mode')
+    } finally {
+      await i18n().setLocale('hu')
+      wrapper.unmount()
+    }
+  })
+
+  it('gives Nuxt UI controls their labels in the interface language', async () => {
+    const wrapper = await mountSuspended(App, { route: '/generate' })
+    // The "Number from" stepper's + button is named by Nuxt UI itself.
+    const increment = () =>
+      wrapper.find('[data-test="start-track-input"]').element.parentElement?.querySelector('button[aria-label]')?.getAttribute('aria-label')
+    try {
+      await waitFor(() => increment() === 'Növel')
+      expect(increment()).toBe('Növel')
+
+      await i18n().setLocale('en')
+      await waitFor(() => increment() === 'Increment')
+      expect(increment()).toBe('Increment')
+    } finally {
+      await i18n().setLocale('hu')
+      wrapper.unmount()
+    }
   })
 })

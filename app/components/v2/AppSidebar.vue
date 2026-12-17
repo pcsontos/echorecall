@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// v2 app shell sidebar (#114): the single navigation and Settings entry point of
-// the redesign. Library points at the v2 Library (#132), Settings at the v2 Settings
-// page (#146), and the Gateway dot at its Connection section. Below `lg` it collapses
-// to icons only.
+// The app shell's sidebar (#114): the single navigation and Settings entry point.
+// Generate, Library (#132) and Settings (#146), and the Gateway dot links to its
+// Connection section. Below `lg` it collapses to icons only.
 const { t } = useI18n()
 const route = useRoute()
 const version = useAppVersion()
@@ -19,6 +18,16 @@ const nav = computed(() => [
 
 const gatewayLabel = computed(() => t(`shell.gateway.${gatewayState.value}`))
 const dotClass = computed(() => GATEWAY_DOT_CLASS[gatewayState.value])
+
+// The theme toggle's own label follows the color mode as the server renders it (not
+// known there), and hydration keeps that text: after a reload in dark mode it offered
+// "switch to dark". Named here instead, from the mode once mounted.
+const colorMode = useColorMode()
+const mounted = ref(false)
+onMounted(() => (mounted.value = true))
+const themeLabel = computed(() =>
+  mounted.value && colorMode.value === 'dark' ? t('shell.themeToggle.toLight') : t('shell.themeToggle.toDark'),
+)
 </script>
 
 <template>
@@ -69,7 +78,7 @@ const dotClass = computed(() => GATEWAY_DOT_CLASS[gatewayState.value])
           <span class="size-2 shrink-0 rounded-full" :class="dotClass" />
           <span class="hidden truncate lg:inline">{{ gatewayLabel }}</span>
         </NuxtLink>
-        <UColorModeButton data-test="v2-theme-toggle" size="sm" />
+        <UColorModeButton data-test="v2-theme-toggle" size="sm" :aria-label="themeLabel" />
       </div>
       <span
         v-if="version"

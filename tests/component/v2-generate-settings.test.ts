@@ -77,10 +77,13 @@ const current = (w: VueWrapper) => ({
   format: composer(w).props('format'),
 })
 
-async function pick(w: VueWrapper, select: 'voice' | 'model' | 'format', value: string) {
+type Select = 'voice' | 'model' | 'format'
+const selectMenu = (w: VueWrapper, select: Select) =>
   w.findAllComponents({ name: 'USelectMenu' })
     .find((c) => c.attributes('data-test') === select || c.find(`[data-test="${select}"]`).exists())!
-    .vm.$emit('update:modelValue', value)
+
+async function pick(w: VueWrapper, select: Select, value: string) {
+  selectMenu(w, select).vm.$emit('update:modelValue', value)
   await settle()
 }
 
@@ -122,9 +125,7 @@ describe('v2 Generate: Voice / Model / Format resolution', () => {
 describe('v2 Generate: Gateway entries of the speech catalog', () => {
   it('offers the Gateway voices and models, and generates with them', async () => {
     const w = await mountPage()
-    const items = (select: string) => (w.findAllComponents({ name: 'USelectMenu' })
-      .find((c) => c.attributes('data-test') === select || c.find(`[data-test="${select}"]`).exists())!
-      .props('items') as { id: string }[]).map((i) => i.id)
+    const items = (select: Select) => (selectMenu(w, select).props('items') as { id: string }[]).map((i) => i.id)
     expect(items('voice')).toContain('omni-anna')
     expect(items('model')).toContain('voicestudio-omnivoice')
 

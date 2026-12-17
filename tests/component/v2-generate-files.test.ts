@@ -376,26 +376,34 @@ items:
   - text: Second YAML row
 `], 'narration.yaml', { type: 'application/yaml' })
 
-  it('leaves a hidden field\'s Defaults off the imported Queue items', async () => {
+  it('leaves a hidden field\'s Defaults off the imported Queue items, and keeps the visible ones', async () => {
     localStorage.setItem('echorecall:viewprefs:metadataFields', JSON.stringify([
       { id: 'artist', visible: false },
       { id: 'album', visible: true },
     ]))
     const w = await mountPage()
+    await w.find('[data-test="meta-album"]').setValue('Lessons')
     await pick(w, 'batch-file-input', twoRows())
     await click(w, 'batch-preview-confirm')
 
     expect(panelItems(w)).toHaveLength(2)
-    expect(panelItems(w).every((i) => i.metadata.artist === undefined)).toBe(true)
+    for (const item of panelItems(w)) {
+      expect(item.metadata.artist).toBeUndefined()
+      expect(item.metadata.album).toBe('Lessons')
+    }
   })
 
   it('lets the same file be picked again after a cancelled preview', async () => {
     const w = await mountPage()
     const file = twoRows()
+    // A browser fires no `change` for the file already picked: the page must empty the
+    // input after each pick. happy-dom cannot hold a picked file, so the reset is watched.
+    const input = w.find('[data-test="batch-file-input"]').element as HTMLInputElement
+    const resets = vi.spyOn(input, 'value', 'set')
     await pick(w, 'batch-file-input', file)
     await click(w, 'batch-preview-cancel')
 
-    expect((w.find('[data-test="batch-file-input"]').element as HTMLInputElement).value).toBe('')
+    expect(resets).toHaveBeenCalledWith('')
     await pick(w, 'batch-file-input', file)
     expect(document.body.querySelectorAll('[data-test="batch-preview-row"]')).toHaveLength(2)
     expect(panelItems(w)).toHaveLength(0)

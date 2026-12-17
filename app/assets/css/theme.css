@@ -82,12 +82,12 @@ html.dark {
   --ui-border: var(--er-line);
 }
 
-html body {
+body {
   font-family: var(--font-sans);
   background: var(--er-bg);
   color: var(--er-ink);
 }
 
-html .font-mono {
+.font-mono {
   font-family: var(--font-mono);
 }

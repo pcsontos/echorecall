@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { SettingsSaveState } from '../composables/useSettingsSaveStatus'
 
-// v2 Settings as a full page (#117; this is the #146 tracer bullet, Paper "Beállítások —
-// Desktop"): header and section nav on the left with the "Saved automatically" indicator,
-// the sections on the right: Connection (#147), Defaults (#148) and Appearance.
+// Settings as a full page (#117, at /settings since the cutover #152; #146 was the
+// tracer bullet, Paper "Beállítások — Desktop"): header and section nav on the left
+// with the "Saved automatically" indicator, the sections on the right: Connection
+// (#147), Defaults (#148) and Appearance.
 const { t } = useI18n()
 const { state: saveState, reset: resetSaveState } = useSettingsSaveStatus()
 resetSaveState()
