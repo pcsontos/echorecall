@@ -57,17 +57,6 @@ describe('useViewPreferences — genSettings last-selected', () => {
     expect(b.genSettings.value).toEqual({ voiceId: 'nova', model: 'tts-1' })
   })
 
-  it('per-field reset drops only that field (falls back to configured default on load)', () => {
-    const a = useViewPreferences()
-    a.setGenSetting('voiceId', 'nova')
-    a.setGenSetting('format', 'flac')
-    a.resetGenSetting('voiceId')
-
-    expect(a.genSettings.value).toEqual({ format: 'flac' })
-    const b = useViewPreferences()
-    expect(b.genSettings.value).toEqual({ format: 'flac' })
-  })
-
   it('ignores unknown/mistyped stored values (SSR-safe, tolerant read)', () => {
     ;(g.localStorage as MemoryStorage).setItem(
       KEY,

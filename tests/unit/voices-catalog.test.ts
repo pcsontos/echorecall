@@ -1,12 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { VOICES, isKnownVoice } from '../../src/core/tts/provider'
 
-// GET /api/voices is a thin pass-through that returns `{ voices: VOICES }`
-// (server/api/voices.get.ts). This integration test pins the catalog the route
-// serves and the membership check that the generate route uses to reject an
-// unknown voice (INVALID_VOICE).
-describe('GET /api/voices', () => {
-  it('serves a non-empty catalog of well-formed voices', () => {
+// Pins the built-in voice catalog and the membership check that the generate route
+// uses to reject an unknown voice (INVALID_VOICE).
+describe('built-in voice catalog', () => {
+  it('exposes a non-empty catalog of well-formed voices', () => {
     expect(VOICES.length).toBeGreaterThan(0)
     for (const voice of VOICES) {
       expect(typeof voice.id).toBe('string')

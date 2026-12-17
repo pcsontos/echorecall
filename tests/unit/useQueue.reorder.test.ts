@@ -49,7 +49,7 @@ describe('useQueue.reorder (007)', () => {
     const a = q.addItem('a')!
     const b = q.addItem('b')!
     // A per-row metadata edit on b must survive the reorder unchanged.
-    q.updateItem(b.clientId, { metadata: { title: 'Kept' } })
+    Object.assign(b, { metadata: { title: 'Kept' }, metadataEdited: true })
     q.reorder([b.clientId, a.clientId])
     expect(q.items.value.map((i) => i.clientId)).toEqual([b.clientId, a.clientId])
     expect(q.items.value[0]!.metadata.title).toBe('Kept')

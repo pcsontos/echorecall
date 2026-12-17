@@ -59,7 +59,6 @@ export function useLibrary() {
   const { t } = useI18n()
   const items = ref<LibraryItem[]>([])
   const total = ref(0)
-  const loading = ref(false)
   const error = ref<string | null>(null)
 
   // The single source of truth for search/filter/sort/page; the page binds it to
@@ -73,7 +72,6 @@ export function useLibrary() {
 
   async function load() {
     const read = ++latestRead
-    loading.value = true
     error.value = null
     try {
       const res = await $fetch<{
@@ -96,8 +94,6 @@ export function useLibrary() {
       }
     } catch {
       if (read === latestRead) error.value = t('library.loadError')
-    } finally {
-      if (read === latestRead) loading.value = false
     }
   }
 
@@ -221,18 +217,6 @@ export function useLibrary() {
   }
 
   /**
-   * 006 · R-BULK — overwrite one editable tag field across the selection (the old
-   * /library dialog); a one-change call of `bulkRetagFields`.
-   */
-  function bulkRetag(
-    ids: string[],
-    field: keyof Metadata,
-    value: unknown,
-  ): Promise<BulkResult> {
-    return bulkRetagFields(ids, [{ field, value }])
-  }
-
-  /**
    * Overwrite several tag fields across the selection (006 · R-BULK, extended to many
    * fields in #136), reusing the per-item retag (`update`): ONE update per Recording
    * carrying every change. Runs SEQUENTIALLY (keeps the single-writer behaviour +
@@ -330,7 +314,6 @@ export function useLibrary() {
   return {
     items,
     total,
-    loading,
     error,
     query,
     load,
@@ -339,7 +322,6 @@ export function useLibrary() {
     bulkClean,
     countMatching,
     removeMany,
-    bulkRetag,
     bulkRetagFields,
     getOne,
     hasPrev,

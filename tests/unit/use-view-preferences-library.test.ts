@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ref, watch } from 'vue'
 import { useViewPreferences } from '../../app/composables/useViewPreferences'
 
-// 006 · R-COLUMNS — the Library view preferences added to useViewPreferences: an
-// ORDERED, toggleable file-table column set (Filename is always-on and NOT in the
-// set) and an ORDERED, toggleable inspector field set (Name is always-on and NOT in
-// the set). Both persist to localStorage, merge stored-over-defaults (new ids
-// default visible), and enforce a not-all-hidden guard. Node-env unit test: shim the
-// Vue reactivity auto-imports and provide an in-memory localStorage (SSR-safe).
+// 006 · R-FIELDS — the Library view preferences in useViewPreferences: an ORDERED,
+// toggleable inspector field set (Name is always-on and NOT in the set) that persists
+// to localStorage, merges stored-over-defaults (new ids default visible), and enforces
+// a not-all-hidden guard; plus the SSR fallback of the Library table's column set.
+// Node-env unit test: shim the Vue reactivity auto-imports and provide an in-memory
+// localStorage (SSR-safe).
 
 const g = globalThis as unknown as Record<string, unknown>
 g.ref = ref
@@ -68,46 +68,6 @@ const INSPECTOR_IDS = [
   'rating',
 ]
 
-describe('useViewPreferences – library columns (R-COLUMNS)', () => {
-  it('exposes the 11 toggleable columns as an ordered array, all visible by default', () => {
-    const { libraryColumns } = useViewPreferences()
-    expect(libraryColumns.value.map((c) => c.id)).toEqual(LIBRARY_IDS)
-    expect(libraryColumns.value.every((c) => c.visible)).toBe(true)
-  })
-
-  it('never includes the always-on Filename column in the toggle set', () => {
-    const { libraryColumns } = useViewPreferences()
-    expect(libraryColumns.value.some((c) => (c.id as string) === 'filename')).toBe(false)
-  })
-
-  it('persists visibility + order and restores them for a fresh instance', () => {
-    const { libraryColumns, setLibraryColumns } = useViewPreferences()
-    // Hide one column and move it to the front (a reorder + a toggle in one commit).
-    const next = [
-      { id: 'genre' as const, visible: false },
-      ...libraryColumns.value.filter((c) => c.id !== 'genre'),
-    ]
-    setLibraryColumns(next)
-    const fresh = useViewPreferences()
-    expect(fresh.libraryColumns.value[0]).toEqual({ id: 'genre', visible: false })
-    expect(fresh.libraryColumns.value.find((c) => c.id === 'genre')!.visible).toBe(false)
-  })
-
-  it('refuses a commit that would hide every column (not-all-hidden guard)', () => {
-    const { libraryColumns, setLibraryColumns } = useViewPreferences()
-    setLibraryColumns(libraryColumns.value.map((c) => ({ ...c, visible: false })))
-    expect(libraryColumns.value.some((c) => c.visible)).toBe(true)
-  })
-
-  it('resets to the default ordered, all-visible set', () => {
-    const { libraryColumns, setLibraryColumns, resetLibraryColumns } = useViewPreferences()
-    setLibraryColumns([{ id: 'genre' as const, visible: false }, ...libraryColumns.value.filter((c) => c.id !== 'genre')])
-    resetLibraryColumns()
-    expect(libraryColumns.value.map((c) => c.id)).toEqual(LIBRARY_IDS)
-    expect(libraryColumns.value.every((c) => c.visible)).toBe(true)
-  })
-})
-
 describe('useViewPreferences – inspector fields (R-FIELDS)', () => {
   it('exposes the 15 toggleable inspector fields as an ordered array, all visible by default', () => {
     const { inspectorFields } = useViewPreferences()
@@ -155,8 +115,8 @@ describe('useViewPreferences – SSR safety', () => {
   it('falls back to defaults without localStorage (no throw)', () => {
     delete g.localStorage
     expect(() => {
-      const { libraryColumns, inspectorFields } = useViewPreferences()
-      expect(libraryColumns.value).toHaveLength(LIBRARY_IDS.length)
+      const { libraryTableColumns, inspectorFields } = useViewPreferences()
+      expect(libraryTableColumns.value.map((c) => c.id)).toEqual(LIBRARY_IDS)
       expect(inspectorFields.value).toHaveLength(INSPECTOR_IDS.length)
     }).not.toThrow()
   })

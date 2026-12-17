@@ -35,7 +35,6 @@ export function useDefaultTags() {
   const { t } = useI18n()
   const values = reactive<DefaultTagsForm>(emptyForm())
   const saved = ref<Metadata>({})
-  const loading = ref(false)
   const saving = ref(false)
   const error = ref<string | null>(null)
 
@@ -60,15 +59,12 @@ export function useDefaultTags() {
   }
 
   async function load() {
-    loading.value = true
     error.value = null
     try {
       const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')
       apply(defaultTags ?? {})
     } catch {
       error.value = t('settings.defaultTags.errors.load')
-    } finally {
-      loading.value = false
     }
   }
 
@@ -109,5 +105,5 @@ export function useDefaultTags() {
     }
   }
 
-  return { values, saved, hasSaved, loading, saving, error, load, save, clear }
+  return { values, saved, hasSaved, error, load, save, clear }
 }

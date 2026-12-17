@@ -25,15 +25,15 @@ describe('useQueue queueCost (US5)', () => {
 
   it('sums every estimable model into totalUsd, including gpt-4o-mini-tts', () => {
     // The form model is now a live batch setting (it re-tags every queued row on change), so
-    // heterogeneous per-row models come from the per-row path (updateItem / a loaded queue),
+    // heterogeneous per-row models come from a per-row value (an imported or loaded queue),
     // not from changing the form between adds.
     const q = useQueue()
     const a = q.addItem('aaaa')! // 4 chars → tts-1
     const b = q.addItem('bbbb')! // 1 word → gpt-4o-mini-tts (audio-duration estimate)
     const c = q.addItem('cc')! // 2 chars → tts-1-hd
-    q.updateItem(a.clientId, { model: 'tts-1' })
-    q.updateItem(b.clientId, { model: 'gpt-4o-mini-tts' })
-    q.updateItem(c.clientId, { model: 'tts-1-hd' })
+    a.model = 'tts-1'
+    b.model = 'gpt-4o-mini-tts'
+    c.model = 'tts-1-hd'
 
     // gpt-4o-mini-tts 'bbbb': 1 word → 1/150 min audio + ⌈4/4⌉=1 text token
     const gptCost = (1 / 150) * 0.015 + (1 / 1_000_000) * 0.6
@@ -86,8 +86,8 @@ describe('useQueue queueCost (US5)', () => {
     const q = useQueue({ gatewayRates: () => rates })
     const priced = q.addItem('abcd')!
     const unpriced = q.addItem('xyz')!
-    q.updateItem(priced.clientId, { model: 'elevenlabs/eleven_multilingual_v2' })
-    q.updateItem(unpriced.clientId, { model: 'unknown-custom' })
+    priced.model = 'elevenlabs/eleven_multilingual_v2'
+    unpriced.model = 'unknown-custom'
     await nextTick()
 
     expect(q.queueCost.value.perItem.get(priced.clientId)).toEqual({ amountUsd: 4 * 0.00003 })

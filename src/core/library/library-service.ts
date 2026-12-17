@@ -1,5 +1,3 @@
-import type { Readable } from 'node:stream'
-import { ZipArchive } from 'archiver'
 import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, Model } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
@@ -7,7 +5,6 @@ import { DomainError, InvalidFilenameError, NotFoundError } from '../shared/erro
 import { formatInfo } from '../tts/provider'
 import { slugify } from '../naming/slug'
 import { allocateFilename, datedDir } from '../naming/filename'
-import { resolveArchiveEntries } from '../batch/archive'
 import { tagAudio } from '../tagging/tag-audio'
 import type { AudioTagger } from '../tagging/tagger'
 import type { BulkCleanFilter, GenerationRepository, LibraryListResult } from './repository'
@@ -35,7 +32,7 @@ export interface SaveResult extends Generation {
 
 /**
  * Composes the metadata repository and the path-based audio store into the
- * library use-cases (save / list / get / read audio / delete / archive). Audio is
+ * library use-cases (save / list / get / read audio / delete). Audio is
  * resolved by the stored `path`, so legacy `audio/<id>.mp3` files and new dated
  * files both work.
  */
@@ -173,31 +170,6 @@ export class LibraryService {
     const generation = this.repo.get(id)
     if (!generation || !(await this.audio.existsAt(generation.path))) throw new NotFoundError(id)
     return this.audio.readAt(generation.path)
-  }
-
-  /**
-   * Bundle the given generations into a single `.zip` stream (FR-008). Entries are
-   * named by each item's filename, with duplicate basenames disambiguated. Unknown
-   * ids are skipped; if none resolve, NotFound is thrown (the caller maps to 404).
-   */
-  async archive(ids: string[]): Promise<Readable> {
-    const generations = ids
-      .map((id) => this.repo.get(id))
-      .filter((g): g is Generation => g !== undefined)
-    if (generations.length === 0) throw new NotFoundError(ids.join(', ') || '(none)')
-
-    const byId = new Map(generations.map((g) => [g.id, g]))
-    const zip = new ZipArchive({ zlib: { level: 9 } })
-    for (const entry of resolveArchiveEntries(generations)) {
-      const bytes = await this.audio.readAt(byId.get(entry.id)!.path)
-      zip.append(bytes, { name: entry.name })
-    }
-    // Finalize without awaiting: the caller (route / test) drains the stream.
-    // Swallow the finalize promise so a failure can't surface as an unhandled
-    // rejection — any real error still reaches the consumer via the stream's
-    // 'error' event.
-    zip.finalize().catch(() => {})
-    return zip
   }
 
   /**
