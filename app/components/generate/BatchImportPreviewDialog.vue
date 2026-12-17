@@ -4,8 +4,7 @@ import type { BatchIssue, BatchPreview, ImportCandidate } from '#core/client'
 // Batch import preview (#125, Paper "Dialógusok" › "Köteg importálás előnézet"): the file
 // name, valid / rejected / blank counts, and the candidates a page at a time, each with
 // its voice · model · format and, when rejected, why. Confirm appends only the valid
-// candidates (the page does it); a dismiss is a cancel. The data-test names are the old
-// BatchImportPreviewDialog's, so its tests port with small edits.
+// candidates (the page does it); a dismiss is a cancel.
 const props = defineProps<{ open: boolean; preview: BatchPreview }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const { t } = useI18n()

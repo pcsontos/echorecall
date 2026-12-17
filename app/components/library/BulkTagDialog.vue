@@ -11,7 +11,7 @@ import { splitFilename } from '../../utils/splitFilename'
 // and feeds the succeeded / failed `result` back. `bulk-field` and
 // `bulk-value` repeat once per row.
 
-/** The fields offered: the scalar text Tags of the old dialog (overwrite-safe). */
+/** The fields offered: the scalar text Tags (overwrite-safe). */
 type BulkField =
   | 'title'
   | 'artist'

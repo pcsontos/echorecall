@@ -7,8 +7,7 @@ import { CalendarDate } from '@internationalized/date'
 // button deletes them with their audio. The dialog is the confirmation itself (the band says
 // it cannot be undone), so the button stays disabled with no filter, while counting and with
 // 0 matches. The page owns the filter (v-model:filter), counts the matches and deletes them;
-// a dismiss (Escape, backdrop, ✕) is a cancel. Paper's "Listázás" link is out of scope. The
-// data-test names are the old BulkCleanDialog's.
+// a dismiss (Escape, backdrop, ✕) is a cancel. Paper's "Listázás" link is out of scope.
 const props = defineProps<{
   open: boolean
   voices: { id: string; label: string }[]
@@ -32,10 +31,10 @@ const voiceId = computed({
 })
 
 // The range filters the creation time: the first day from local midnight, the last to the
-// end of its local day, as UTC instants (as the old dialog did), so the days match the
-// calendar the user sees. The calendar reports the first day on its own before the second
-// is picked: the filter takes the range only once it is finished (or cleared), so a half
-// range never counts, or deletes, everything from one day on.
+// end of its local day, as UTC instants, so the days match the calendar the user sees. The
+// calendar reports the first day on its own before the second is picked: the filter takes
+// the range only once it is finished (or cleared), so a half range never counts, or
+// deletes, everything from one day on.
 type DateRange = { start: CalendarDate | undefined; end: CalendarDate | undefined }
 function toCalendar(iso?: string): CalendarDate | undefined {
   if (!iso) return undefined

@@ -431,7 +431,7 @@ describe('Library Columns dialog (#134)', () => {
     await click('columns-apply')
     await settle()
     expect(headers(w)).toEqual(['Cím', 'Album', 'Hossz'])
-    // The old /library's own column choice is not touched.
+    // The pre-cutover /library column key (libraryColumns) is not written.
     expect(localStorage.getItem('echorecall:viewprefs:libraryColumns')).toBeNull()
     expect(localStorage.getItem(COLUMNS_KEY)).not.toBeNull()
   })
