@@ -14,8 +14,8 @@ function builtinCatalog(): SpeechCatalog {
 
 /**
  * Load the merged Generate catalog from GET /api/tts/catalog. Falls back to the
- * built-in catalog (with catalogError) when the request itself fails, so Voice
- * and Model menus never go empty.
+ * built-in catalog (with catalogError UNKNOWN) when the request itself fails, so Voice
+ * and Model menus never go empty and Generate can say the Gateway list is missing.
  */
 export function useSpeechCatalog() {
   const catalog = ref<SpeechCatalog>(builtinCatalog())
@@ -26,7 +26,7 @@ export function useSpeechCatalog() {
     } catch {
       // Our own catalog route is best-effort. Gateway discovery errors arrive as
       // a 200 payload with catalogError set; a failed fetch keeps builtins only.
-      catalog.value = builtinCatalog()
+      catalog.value = { ...builtinCatalog(), catalogError: 'UNKNOWN' }
     }
   }
 
