@@ -53,10 +53,10 @@ function select(id: string) {
 </script>
 
 <template>
-  <div ref="root" data-test="v2-settings" class="flex gap-14 px-10 pt-9 pb-12">
+  <div ref="root" data-test="settings" class="flex gap-14 px-10 pt-9 pb-12">
     <div class="flex w-45 shrink-0 flex-col gap-7">
       <header class="flex flex-col gap-1.5">
-        <p data-test="v2-settings-eyebrow" class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">
+        <p data-test="settings-eyebrow" class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">
           {{ t('shell.settings.eyebrow') }}
         </p>
         <h1 class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
@@ -72,7 +72,7 @@ function select(id: string) {
           v-for="section in sections"
           :key="section.id"
           :href="`#${section.id}`"
-          :data-test="`v2-settings-nav-${section.id}`"
+          :data-test="`settings-nav-${section.id}`"
           :aria-current="current === section.id ? 'location' : undefined"
           class="-ml-px border-l-2 border-transparent px-3.5 py-[7px] text-sm text-muted hover:text-highlighted aria-[current=location]:border-inverted aria-[current=location]:font-semibold aria-[current=location]:text-highlighted"
           @click.prevent="select(section.id)"
@@ -80,7 +80,7 @@ function select(id: string) {
       </nav>
 
       <p
-        data-test="v2-settings-save-status"
+        data-test="settings-save-status"
         :data-state="saveState"
         role="status"
         class="flex items-center gap-2 text-[13px] leading-4 text-muted data-[state=error]:text-error"
@@ -91,23 +91,23 @@ function select(id: string) {
     </div>
 
     <div class="flex max-w-180 min-w-0 flex-1 flex-col gap-10 pt-[62px]">
-      <V2SettingsSection
+      <SettingsSection
         id="connection"
         :title="t('shell.settings.connection.title')"
         :description="t('shell.settings.connection.description')"
       >
-        <V2SettingsConnection />
-      </V2SettingsSection>
-      <V2SettingsSection
+        <SettingsConnection />
+      </SettingsSection>
+      <SettingsSection
         id="defaults"
         :title="t('shell.settings.defaults.title')"
         :description="t('shell.settings.defaults.description')"
       >
-        <V2SettingsDefaults />
-      </V2SettingsSection>
-      <V2SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
-        <V2SettingsAppearance />
-      </V2SettingsSection>
+        <SettingsDefaults />
+      </SettingsSection>
+      <SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
+        <SettingsAppearance />
+      </SettingsSection>
     </div>
   </div>
 </template>

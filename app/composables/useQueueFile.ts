@@ -27,7 +27,7 @@ export interface QueueFileDocument {
   items: QueueFileItem[]
 }
 
-/** A picked queue file or batch file that could not be used, as the v2 Queue panel shows it
+/** A picked queue file or batch file that could not be used, as the Queue panel shows it
  * (`source` picks the alert's data-test). */
 export interface FileError {
   source: 'queue' | 'batch'

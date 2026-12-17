@@ -1,7 +1,7 @@
-// The Library's Recording count as the v2 sidebar shows it (#114). Read once by the
+// The Library's Recording count as the sidebar shows it (#114). Read once by the
 // sidebar; a screen that adds or deletes Recordings calls `refreshLibraryTotal` so the
-// count follows (#135: deleting on the v2 Library).
-const LIBRARY_TOTAL_KEY = 'v2-library-total'
+// count follows (#135: deleting on the Library).
+const LIBRARY_TOTAL_KEY = 'library-total'
 
 export function useLibraryTotal() {
   return useFetch('/api/generations', {

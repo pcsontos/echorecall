@@ -89,8 +89,8 @@ export interface LibraryColumnPref {
 
 /**
  * Toggleable inspector fields (Name is always-on and not in this set). `sourceText` is the
- * read-only spoken text block; only the v2 inspector lets it be switched off (#133), the old
- * inspector always shows it. `text` is the editable Notes tag.
+ * read-only spoken text block, which the inspector lets be switched off (#133). `text` is
+ * the editable Notes tag.
  */
 export type InspectorFieldId =
   | 'sourceText'
@@ -115,7 +115,7 @@ export interface InspectorFieldPref {
 }
 
 /**
- * The metadata-field ids the shared MetadataFields form knows how to render (007). Each id is
+ * The metadata-field ids the Generate Tags section knows how to render (007). Each id is
  * 1:1 with a {@link Metadata} key. The Generate page's *configurable* subset — the fields the
  * Configure Visible Fields dialog toggles/reorders and that are saved onto queue rows — is the
  * narrower {@link METADATA_FIELD_IDS} below: it EXCLUDES `title` and `track`, which are derived
@@ -194,36 +194,53 @@ export function defaultInspectorFields(): InspectorFieldPref[] {
 }
 
 const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
-// The v2 Library's own column choice (#134), apart from the old /library's: there Title can
-// be hidden and every column shows by default.
-const V2_LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:v2LibraryColumns'
-/** v2 Library columns shown by default, as in Paper's table; the rest start hidden. */
-const V2_LIBRARY_DEFAULT_VISIBLE = new Set<LibraryColumnId>(['title', 'album', 'duration'])
+// The Library table's column choice (#134), apart from the pre-cutover /library's under
+// LIBRARY_COLUMNS_KEY: there Title could be hidden and every column showed by default.
+const LIBRARY_TABLE_COLUMNS_KEY = 'echorecall:viewprefs:libraryTableColumns'
+// Where the choice was kept while the new screens lived under /v2; read once, then dropped
+// (#153).
+const LEGACY_V2_LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:v2LibraryColumns'
+/** Library table columns shown by default, as in Paper's table; the rest start hidden. */
+const LIBRARY_TABLE_DEFAULT_VISIBLE = new Set<LibraryColumnId>(['title', 'album', 'duration'])
 
 /**
- * The v2 Library column set (#134): every column in the stored order, Title always visible.
+ * The Library table's column set (#134): every column in the stored order, Title always visible.
  * A column the stored choice lacks takes its default visibility, at its canonical end place.
  */
-function sanitizeV2LibraryColumns(input: unknown): LibraryColumnPref[] {
+function sanitizeLibraryTableColumns(input: unknown): LibraryColumnPref[] {
   const stored = Array.isArray(input) ? input : []
   const storedIds = new Set(stored.map((e) => (e as { id?: unknown } | null)?.id))
   return sanitizeOrdered(input, LIBRARY_COLUMN_IDS).map((c) => ({
     id: c.id,
-    visible: c.id === 'title' || (storedIds.has(c.id) ? c.visible : V2_LIBRARY_DEFAULT_VISIBLE.has(c.id)),
+    visible: c.id === 'title' || (storedIds.has(c.id) ? c.visible : LIBRARY_TABLE_DEFAULT_VISIBLE.has(c.id)),
   }))
 }
 
-/** The v2 Library's starting column set (the dialog's "Restore defaults" state). */
-export function defaultV2LibraryColumns(): LibraryColumnPref[] {
-  return sanitizeV2LibraryColumns(undefined)
+/** The Library table's starting column set (the dialog's "Restore defaults" state). */
+export function defaultLibraryTableColumns(): LibraryColumnPref[] {
+  return sanitizeLibraryTableColumns(undefined)
 }
 
-function readV2LibraryColumns(): LibraryColumnPref[] {
+/**
+ * The stored column choice. One saved under the /v2-era key moves to the current key the
+ * first time it is read, so the choice survives the rename; a choice under the current key
+ * wins over a leftover old one.
+ */
+function readLibraryTableColumns(): LibraryColumnPref[] {
   try {
-    const raw = storage()?.getItem(V2_LIBRARY_COLUMNS_KEY)
-    return sanitizeV2LibraryColumns(raw ? JSON.parse(raw) : undefined)
+    const store = storage()
+    let raw = store?.getItem(LIBRARY_TABLE_COLUMNS_KEY)
+    const legacy = store?.getItem(LEGACY_V2_LIBRARY_COLUMNS_KEY)
+    if (legacy != null) {
+      if (raw == null) {
+        raw = legacy
+        store?.setItem(LIBRARY_TABLE_COLUMNS_KEY, legacy)
+      }
+      store?.removeItem(LEGACY_V2_LIBRARY_COLUMNS_KEY)
+    }
+    return sanitizeLibraryTableColumns(raw ? JSON.parse(raw) : undefined)
   } catch {
-    return defaultV2LibraryColumns()
+    return defaultLibraryTableColumns()
   }
 }
 const INSPECTOR_FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
@@ -367,11 +384,11 @@ export function useViewPreferences() {
     libraryColumns.value = sanitizeOrdered(undefined, LIBRARY_COLUMN_IDS)
   }
 
-  // #134 — the v2 Library's ordered column set (Title always visible).
-  const v2LibraryColumns = ref<LibraryColumnPref[]>(readV2LibraryColumns())
-  watch(v2LibraryColumns, (v) => persistRaw(V2_LIBRARY_COLUMNS_KEY, v), { deep: true, flush: 'sync' })
-  function setV2LibraryColumns(next: LibraryColumnPref[]): void {
-    v2LibraryColumns.value = sanitizeV2LibraryColumns(next)
+  // #134 — the Library table's ordered column set (Title always visible).
+  const libraryTableColumns = ref<LibraryColumnPref[]>(readLibraryTableColumns())
+  watch(libraryTableColumns, (v) => persistRaw(LIBRARY_TABLE_COLUMNS_KEY, v), { deep: true, flush: 'sync' })
+  function setLibraryTableColumns(next: LibraryColumnPref[]): void {
+    libraryTableColumns.value = sanitizeLibraryTableColumns(next)
   }
 
   /** Commit a (possibly reordered + retoggled) inspector field set; refuses to hide all. */
@@ -421,8 +438,8 @@ export function useViewPreferences() {
     libraryColumns,
     setLibraryColumns,
     resetLibraryColumns,
-    v2LibraryColumns,
-    setV2LibraryColumns,
+    libraryTableColumns,
+    setLibraryTableColumns,
     inspectorFields,
     setInspectorFields,
     resetInspectorFields,

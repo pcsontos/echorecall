@@ -34,25 +34,15 @@ function hasPath(tree: Tree, path: string): boolean {
 const enLibrary = (en as unknown as { library: Tree }).library
 const huLibrary = (hu as unknown as { library: Tree }).library
 
-// Namespaces the 006 redesign owns (filter bar, file-table columns + dialogs, bulk ops,
-// the tag-editor inspector + its fields dialog, the waveform footer, and the status bar).
+// Namespaces from the 006 redesign that the current Library still reads (filters,
+// columns and their dialog, the inspector, select all).
 const LIBRARY_006_NAMESPACES = [
   'filters',
   'columns',
   'columnsDialog',
-  'bulkActions',
-  'bulkTagEdit',
   'inspector',
-  'inspectorFields',
-  'waveform',
-  'status',
-  'toggleInspector',
   'selectAll',
-  'selectRow',
 ] as const
-
-// The US6 status-bar leaf keys (codec/encoding values are data, not translated — T054).
-const STATUS_KEYS = ['saved', 'unsaved', 'files', 'selection', 'noSelection'] as const
 
 describe('i18n library parity (en ⇄ hu)', () => {
   it('library subtree has identical key structure in both locales', () => {
@@ -63,13 +53,6 @@ describe('i18n library parity (en ⇄ hu)', () => {
     for (const ns of LIBRARY_006_NAMESPACES) {
       expect(hasPath(enLibrary, ns), `en missing library.${ns}`).toBe(true)
       expect(hasPath(huLibrary, ns), `hu missing library.${ns}`).toBe(true)
-    }
-  })
-
-  it('declares every US6 status-bar key in both locales', () => {
-    for (const key of STATUS_KEYS) {
-      expect(hasPath(enLibrary, `status.${key}`), `en missing library.status.${key}`).toBe(true)
-      expect(hasPath(huLibrary, `status.${key}`), `hu missing library.status.${key}`).toBe(true)
     }
   })
 })

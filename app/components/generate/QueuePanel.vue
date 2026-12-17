@@ -1,220 +1,376 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
-import type { QueueCost, QueueItem } from '../../composables/useQueue'
+import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
+import type { FileError } from '../../composables/useQueueFile'
+import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
-// 007 · The pending-queue list as a Nuxt UI UTable with drag-and-drop reordering
-// (https://ui.nuxt.com/docs/components/table#with-drag-and-drop). Columns: select (checkbox,
-// with select-all in the header) · text (also the drag handle) · cost (US5) · status · remove.
-// Dragging a row reorders the queue via the `reorder` emit; because the derived Track is the
-// row's queue position (useQueue.stampDerivedMetadata), a reorder renumbers the tracks at
-// generation time. A bulk toolbar (shown only when there are items) offers Delete selected +
-// Clear queue. Selection state is owned by the page (useQueue's checkedIds) via `selectedIds`;
-// the panel is otherwise stateless and emits the intents.
-const props = defineProps<{ items: QueueItem[]; cost?: QueueCost; selectedIds?: Set<string> }>()
+// Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
+// numbered Queue items with their voice · format · cost line, a Status dot and ✕
+// remove, and an empty state. Items reorder by drag and drop on the number (the
+// handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. #122 adds a
+// selection checkbox per item and the Selection bar (shown only while ≥1 item is
+// selected). The panel holds no queue state: the selection is the page's useQueue
+// `checkedIds`, and the panel only emits intents. The footer shows the estimated cost of
+// the generate target (`targetCost`: the selected items if any, otherwise the Queue).
+const props = defineProps<{
+  items: QueueItem[]
+  cost: QueueCost
+  targetCost: TargetCost
+  selectedIds: Set<string>
+  /** A queue file or batch file that could not be read (#125); `source` keeps the data-test. */
+  fileError?: FileError | null
+}>()
 const emit = defineEmits<{
   remove: [clientId: string]
+  reorder: [orderedClientIds: string[]]
   toggle: [clientId: string]
   'toggle-all': []
-  clear: []
   'delete-selected': []
-  reorder: [orderedClientIds: string[]]
+  clear: []
+  'save-queue': []
+  'load-queue': []
+  'download-batch-example': []
+  'import-batch': []
+  'dismiss-file-error': []
+  generate: []
+  retry: [clientId: string]
 }>()
-const { t, locale } = useI18n()
+// "Number from" (#123): the first track number of the run, owned by the page.
+const startTrack = defineModel<number>('startTrack', { default: 1 })
+const { t } = useI18n()
 
-// UTable renders from this local mirror so sortablejs can reorder it directly. It holds the SAME
-// row objects as props.items (shallow copy), so per-row status/cost updates still reflect live;
-// it is only re-mirrored when the queue's id set/order changes (add/remove/reorder from the
-// page), not on in-row edits.
+// What Generate processes: the selected items if any, otherwise the whole Queue.
+const generateCount = computed(() =>
+  props.targetCost.selectedCount > 0 ? props.targetCost.selectedCount : props.items.length,
+)
+
+// Count only selections still present in the Queue (useQueue drops removed ids, but the
+// label must never go stale).
+const selectedCount = computed(() =>
+  props.items.reduce((n, i) => n + (props.selectedIds.has(i.clientId) ? 1 : 0), 0),
+)
+// Tri-state "select all": checked when every item is, indeterminate for a partial selection.
+const allState = computed<boolean | 'indeterminate'>(() =>
+  selectedCount.value === props.items.length ? true : 'indeterminate',
+)
+
+// Sortable reorders this mirror (same row objects as props.items); re-mirrored when
+// the page changes the id order.
 const rows = ref<QueueItem[]>([...props.items])
 watch(
   () => props.items.map((i) => i.clientId).join(','),
   () => { rows.value = [...props.items] },
 )
 
-const columns: TableColumn<QueueItem>[] = [
-  { id: 'select' },
-  { id: 'text', accessorKey: 'text' },
-  { id: 'cost' },
-  { id: 'status' },
-  { id: 'remove' },
-]
-
-// --- Drag-and-drop reorder (Nuxt UI table pattern via useSortable) --------------
-const panel = ref<HTMLElement | null>(null)
-// The <tbody> only exists while the table is rendered (a non-empty queue). Track it in a
-// reactive ref so useSortable (watchElement) attaches when rows appear and detaches when the
-// queue empties. The `.queue-drag-handle` (the text cell) is the drag handle, so the row
-// checkbox and remove button stay click-safe. Sync from onMounted (panel is bound by then) and
-// re-sync whenever the row count crosses to/from zero — a plain reactive watch can't rely on
-// its first (immediate) run landing after the ref is bound.
-const tbody = ref<HTMLElement | null>(null)
-function syncTbody() {
-  tbody.value = props.items.length > 0 ? (panel.value?.querySelector('tbody') ?? null) : null
-}
-onMounted(async () => {
-  await nextTick()
-  syncTbody()
-})
-watch(
-  () => props.items.length > 0,
-  async () => {
-    await nextTick()
-    syncTbody()
-  },
-)
-useSortable(tbody, rows, {
+const list = ref<HTMLElement | null>(null)
+useSortable(list, rows, {
   animation: 150,
   handle: '.queue-drag-handle',
   watchElement: true,
   onUpdate: (e) => {
     const { oldIndex, newIndex } = e
     if (oldIndex === undefined || newIndex === undefined) return
-    // Reconcile the DOM + local mirror, then emit the resulting order for the page to apply to
-    // useQueue (which owns the queue). rows.value updates on the next tick.
     moveArrayElement(rows, oldIndex, newIndex, e)
     nextTick(() => emit('reorder', rows.value.map((r) => r.clientId)))
   },
 })
 
-// --- Selection + bulk actions ---------------------------------------------------
-const selected = computed(() => props.selectedIds ?? new Set<string>())
-// Count only selections still present in the queue (a removed row is dropped from the set by
-// useQueue, but guard anyway so the label/enabled-state can never go stale).
-const selectedCount = computed(() =>
-  props.items.reduce((n, i) => n + (selected.value.has(i.clientId) ? 1 : 0), 0),
-)
-const allChecked = computed(
-  () => props.items.length > 0 && props.items.every((i) => selected.value.has(i.clientId)),
-)
-function isChecked(clientId: string): boolean {
-  return selected.value.has(clientId)
+// The Status dot has two visible states (Paper "Queue item — állapotpötty"): a successful
+// item leaves the Queue and the page is inert during a run, so anything not failed reads
+// as queued.
+const dotState = (item: QueueItem): 'queued' | 'failed' => (item.status === 'failed' ? 'failed' : 'queued')
+
+const positionLabel = (index: number) => String(index + 1).padStart(2, '0')
+
+function costLabel(clientId: string): string {
+  const estimate = props.cost.perItem.get(clientId)
+  if (!estimate) return ''
+  return estimate === 'unavailable' ? t('generateNext.cost.unavailable') : formatUsdEstimate(estimate.amountUsd)
 }
 
-// --- Cost -----------------------------------------------------------------------
-/** Format a USD amount in the active locale; sub-cent estimates keep up to 4 decimals. */
-function formatUsd(amount: number): string {
-  return new Intl.NumberFormat(locale.value, {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  }).format(amount)
-}
-/** A row's cost label: the "unavailable" text for token-priced models, else the amount. */
-function costLabel(clientId: string): string {
-  const estimate = props.cost?.perItem.get(clientId)
-  if (!estimate) return ''
-  return estimate === 'unavailable'
-    ? t('generateNext.cost.unavailable')
-    : formatUsd(estimate.amountUsd)
+const BATCH_GUIDE_URL = 'https://github.com/pcsontos/echorecall/blob/master/docs/batch-import.md'
+
+// "⋯" menu (Paper "Generálás — Desktop · Sor menü nyitva"): queue files, the batch
+// helpers (#125), then the destructive Clear queue (#122).
+const moreItems = computed(() => [
+  [{
+    label: t('generateNext.actionBar.saveQueue'),
+    icon: 'i-lucide-save',
+    slot: 'save' as const,
+    disabled: props.items.length === 0,
+    onSelect: () => emit('save-queue'),
+  }, {
+    label: t('generateNext.actionBar.loadQueue'),
+    icon: 'i-lucide-folder-open',
+    slot: 'load' as const,
+    onSelect: () => emit('load-queue'),
+  }],
+  [{
+    label: t('generateNext.actionBar.downloadBatchExample'),
+    icon: 'i-lucide-file-down',
+    slot: 'example' as const,
+    onSelect: () => emit('download-batch-example'),
+  }, {
+    label: t('generateNext.actionBar.batchDocumentation'),
+    icon: 'i-lucide-book-open',
+    slot: 'guide' as const,
+    to: BATCH_GUIDE_URL,
+    target: '_blank',
+  }],
+  [{
+    label: t('generateNext.queue.clear'),
+    icon: 'i-lucide-eraser',
+    color: 'error' as const,
+    slot: 'clear' as const,
+    disabled: props.items.length === 0,
+    onSelect: () => emit('clear'),
+  }],
+])
+
+// --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
+const announcement = ref('')
+async function move(index: number, delta: -1 | 1) {
+  const target = index + delta
+  if (target < 0 || target >= props.items.length) return
+  const ids = props.items.map((i) => i.clientId)
+  const [moved] = ids.splice(index, 1)
+  ids.splice(target, 0, moved!)
+  emit('reorder', ids)
+  announcement.value = t('shell.generate.queue.moved', { position: target + 1, total: ids.length })
+  await nextTick()
+  list.value?.querySelectorAll<HTMLElement>('.queue-drag-handle')[target]?.focus()
 }
 </script>
 
 <template>
-  <div ref="panel" data-test="queue-panel" class="flex flex-col gap-2">
-    <p v-if="items.length === 0" data-test="queue-empty" class="text-sm text-muted">
+  <aside
+    data-test="queue-panel"
+    :aria-label="t('shell.generate.queue.title')"
+    class="flex w-80 shrink-0 flex-col border-l border-default bg-default xl:w-105"
+  >
+    <header class="flex items-center gap-2.5 px-6 pt-7 pb-4.5">
+      <h2 class="text-xl font-bold tracking-[-0.02em] text-highlighted">{{ t('shell.generate.queue.title') }}</h2>
+      <UBadge
+        data-test="queue-count-badge"
+        color="neutral"
+        variant="soft"
+        :label="String(items.length)"
+        class="rounded-full px-2 font-mono font-semibold text-highlighted"
+      />
+      <UButton
+        data-test="action-import-batch"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-download"
+        class="ms-auto h-8"
+        @click="emit('import-batch')"
+      >
+        {{ t('shell.generate.queue.import') }}
+      </UButton>
+      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
+        <UButton
+          data-test="queue-more"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-ellipsis"
+          :aria-label="t('shell.generate.queue.more')"
+          class="size-8 justify-center"
+        />
+        <template #save-label="{ item }">
+          <span data-test="action-save-queue">{{ item.label }}</span>
+        </template>
+        <template #load-label="{ item }">
+          <span data-test="action-load-queue">{{ item.label }}</span>
+        </template>
+        <template #example-label="{ item }">
+          <span data-test="action-download-batch-example">{{ item.label }}</span>
+        </template>
+        <template #guide-label="{ item }">
+          <span data-test="action-batch-documentation">{{ item.label }}</span>
+        </template>
+        <template #clear-label="{ item }">
+          <span data-test="queue-clear">{{ item.label }}</span>
+        </template>
+        <template #clear-trailing>
+          <span class="font-mono text-xs text-muted">{{ t('shell.generate.queue.itemCount', items.length) }}</span>
+        </template>
+      </UDropdownMenu>
+    </header>
+
+    <div v-if="fileError" class="shrink-0 px-3 pb-2">
+      <UAlert
+        :data-test="fileError.source === 'queue' ? 'queue-import-error' : 'batch-import-error'"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :description="fileError.message"
+        close
+        :ui="{ description: '[overflow-wrap:anywhere]' }"
+        @update:open="emit('dismiss-file-error')"
+      />
+    </div>
+
+    <div v-if="selectedCount > 0" data-test="queue-selection-bar" class="flex shrink-0 px-3 pb-1">
+      <div class="flex h-10 grow items-center gap-3.5 rounded-[10px] bg-elevated pr-1.5 pl-3">
+        <UCheckbox
+          data-test="queue-select-all"
+          :model-value="allState"
+          :aria-label="t('generateNext.queue.selectAll')"
+          class="shrink-0"
+          @update:model-value="emit('toggle-all')"
+        />
+        <p class="text-sm font-semibold text-highlighted">
+          {{ t('generateNext.queue.selectedCount', { count: selectedCount }) }}
+          <span class="font-normal text-muted">/ {{ items.length }}</span>
+        </p>
+        <UButton
+          data-test="queue-delete-selected"
+          color="error"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-trash-2"
+          class="ms-auto"
+          @click="emit('delete-selected')"
+        >
+          {{ t('generateNext.queue.deleteSelected', { count: selectedCount }) }}
+        </UButton>
+      </div>
+    </div>
+
+    <p v-if="items.length === 0" data-test="queue-empty" class="px-6 py-4 text-sm text-muted">
       {{ t('generateNext.queue.empty') }}
     </p>
-    <template v-else>
-      <!-- Bulk toolbar: selected count, delete selected, clear queue (select-all lives in the
-           table's select-column header). -->
-      <div data-test="queue-toolbar" class="flex flex-wrap items-center gap-2">
-        <span class="text-xs text-muted">
-          {{ t('generateNext.queue.selectedCount', { count: selectedCount }) }}
-        </span>
-        <div class="ms-auto flex items-center gap-2">
-          <UButton
-            data-test="queue-delete-selected"
-            color="error"
-            variant="outline"
-            icon="i-lucide-trash-2"
-            size="sm"
-            :disabled="selectedCount === 0"
-            @click="emit('delete-selected')"
-          >
-            {{ t('generateNext.queue.deleteSelected', { count: selectedCount }) }}
-          </UButton>
-          <UButton
-            data-test="queue-clear"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-eraser"
-            size="sm"
-            @click="emit('clear')"
-          >
-            {{ t('generateNext.queue.clear') }}
-          </UButton>
-        </div>
-      </div>
-
-      <UTable
-        :data="rows"
-        :columns="columns"
-        :get-row-id="(row: QueueItem) => row.clientId"
-        class="rounded-lg border border-default"
+    <ol v-else ref="list" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
+      <li
+        v-for="(item, index) in rows"
+        :key="item.clientId"
+        data-test="queue-row"
+        :class="[
+          'flex gap-3.5 rounded-[10px] px-3 py-3.5',
+          item.status === 'failed' ? 'bg-error/10' : 'hover:bg-muted/60',
+        ]"
       >
-        <!-- select -->
-        <template #select-header>
-          <UCheckbox
-            data-test="queue-select-all"
-            :model-value="allChecked"
-            :aria-label="t('generateNext.queue.selectAll')"
-            @update:model-value="emit('toggle-all')"
-          />
-        </template>
-        <template #select-cell="{ row }">
-          <UCheckbox
-            data-test="queue-row-checkbox"
-            :model-value="isChecked(row.original.clientId)"
-            :aria-label="t('generateNext.queue.selectRow')"
-            @update:model-value="emit('toggle', row.original.clientId)"
-          />
-        </template>
-
-        <!-- text (also the drag handle) -->
-        <template #text-header>
-          <span class="font-medium">{{ t('generateNext.queue.columns.text') }}</span>
-        </template>
-        <template #text-cell="{ row }">
-          <span
-            data-test="queue-row"
-            class="queue-drag-handle block w-full cursor-move select-none whitespace-normal break-words text-sm"
-            :title="t('generateNext.queue.dragHandle')"
-          >{{ row.original.text }}</span>
-        </template>
-
-        <!-- cost -->
-        <template #cost-header>
-          <span class="font-medium">{{ t('generateNext.queue.columns.cost') }}</span>
-        </template>
-        <template #cost-cell="{ row }">
-          <span data-test="queue-row-cost" class="whitespace-nowrap text-xs text-muted">
-            {{ costLabel(row.original.clientId) }}
+        <UCheckbox
+          data-test="queue-row-checkbox"
+          :model-value="selectedIds.has(item.clientId)"
+          :aria-label="t('shell.generate.queue.selectItem', { position: index + 1, total: rows.length })"
+          class="shrink-0 pt-0.5"
+          @update:model-value="emit('toggle', item.clientId)"
+        />
+        <UButton
+          data-test="queue-row-handle"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          :class="[
+            'queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium',
+            item.status === 'failed' ? 'text-error' : 'text-muted',
+          ]"
+          :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length })"
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          :title="t('generateNext.queue.dragHandle')"
+          @keydown.alt.up.prevent="move(index, -1)"
+          @keydown.alt.down.prevent="move(index, 1)"
+        >
+          {{ positionLabel(index) }}
+        </UButton>
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+          <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
+          <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
+            <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
+                 whole message in the tooltip. -->
+            <UTooltip
+              :text="item.error"
+              :ui="{ content: 'h-auto max-w-80 py-1.5', text: 'whitespace-normal [overflow-wrap:anywhere]' }"
+            >
+              <span data-test="queue-row-error" class="line-clamp-3 min-w-0 font-mono text-xs [overflow-wrap:anywhere] text-error">{{ item.error }}</span>
+            </UTooltip>
+            <UButton
+              data-test="queue-row-retry"
+              color="neutral"
+              variant="link"
+              size="xs"
+              icon="i-lucide-rotate-ccw"
+              class="p-0 font-semibold text-highlighted"
+              @click="emit('retry', item.clientId)"
+            >
+              {{ t('shell.generate.queue.retry') }}
+            </UButton>
+          </div>
+          <p v-else class="font-mono text-xs text-muted">
+            {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+          </p>
+        </div>
+        <!-- No Nuxt UI component fits a standalone status dot (UChip marks another element). -->
+        <UTooltip :text="t(`shell.generate.queue.status.${dotState(item)}`)">
+          <span class="flex h-5 w-5 shrink-0 items-center justify-end">
+            <span
+              data-test="queue-row-status"
+              role="img"
+              :aria-label="t(`shell.generate.queue.status.${dotState(item)}`)"
+              :class="[
+                'size-2 rounded-full border-[1.5px]',
+                dotState(item) === 'failed' ? 'border-error bg-error' : 'border-(--ui-color-neutral-400)',
+              ]"
+            />
           </span>
-        </template>
-
-        <!-- status -->
-        <template #status-header>
-          <span class="font-medium">{{ t('generateNext.queue.columns.status') }}</span>
-        </template>
-        <template #status-cell="{ row }">
-          <span data-test="queue-row-status" class="text-xs uppercase text-muted">{{ row.original.status }}</span>
-        </template>
-
-        <!-- remove -->
-        <template #remove-header><span class="sr-only">{{ t('generateNext.queue.remove') }}</span></template>
-        <template #remove-cell="{ row }">
-          <UButton
-            data-test="remove-item"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-x"
-            :aria-label="t('generateNext.queue.remove')"
-            @click="emit('remove', row.original.clientId)"
+        </UTooltip>
+        <UButton
+          data-test="remove-item"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          icon="i-lucide-x"
+          :aria-label="t('generateNext.queue.remove')"
+          class="size-5 shrink-0 justify-center p-0 text-muted"
+          @click="emit('remove', item.clientId)"
+        />
+      </li>
+    </ol>
+    <footer class="mt-auto flex shrink-0 flex-col gap-4 border-t border-default px-6 pt-5 pb-6">
+      <div class="flex items-end justify-between gap-3">
+        <div class="flex min-w-0 flex-col gap-1">
+          <p data-test="queue-cost-label" class="text-sm text-muted">
+            {{ t('shell.generate.queue.cost.label') }} <span v-if="targetCost.selectedCount > 0" class="font-medium text-highlighted">{{ t('shell.generate.queue.cost.selected', { count: targetCost.selectedCount }) }}</span>
+          </p>
+          <p class="flex items-baseline gap-2">
+            <span data-test="queue-total-cost" class="font-mono text-[22px] leading-7 font-semibold tracking-[-0.02em] text-highlighted">
+              {{ formatUsdEstimate(targetCost.totalUsd) }}
+            </span>
+            <span v-if="targetCost.unavailableCount > 0" data-test="queue-unavailable-note" class="text-xs text-muted">
+              {{ t('generateNext.cost.unavailableNote', { count: targetCost.unavailableCount }) }}
+            </span>
+          </p>
+        </div>
+        <UFormField
+          :label="t('shell.generate.queue.numberFrom')"
+          class="shrink-0"
+          :ui="{ root: 'flex flex-col items-end gap-1', label: 'text-sm font-normal text-muted' }"
+        >
+          <UInputNumber
+            v-model="startTrack"
+            data-test="start-track-input"
+            :min="1"
+            size="sm"
+            class="w-24"
+            :ui="{ base: 'font-mono' }"
           />
-        </template>
-      </UTable>
-    </template>
-  </div>
+        </UFormField>
+      </div>
+      <UButton
+        data-test="action-generate"
+        size="xl"
+        icon="i-lucide-audio-lines"
+        block
+        :disabled="items.length === 0"
+        class="h-13 rounded-[10px] text-[15px] font-bold shadow-[0_6px_16px_rgb(242_85_44/0.28)]"
+        @click="emit('generate')"
+      >
+        {{ t('shell.generate.queue.generate', generateCount) }}
+      </UButton>
+    </footer>
+    <p data-test="queue-announcement" role="status" aria-live="polite" class="sr-only">{{ announcement }}</p>
+  </aside>
 </template>

@@ -34,11 +34,7 @@ function hasPath(tree: Tree, path: string): boolean {
 
 /** Namespaces newly introduced by feature 005 (keys filled in per user story). */
 const NEW_NAMESPACES = [
-  'generate.toolbar',
-  'generate.columns',
   'library.tags',
-  'library.waveform',
-  'settings.modal',
   'generateNext.settings.catalogError',
   'settings.openaiKey.testCodes',
 ] as const

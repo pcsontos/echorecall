@@ -5,7 +5,7 @@ type Field = 'voiceId' | 'model' | 'format'
 type ConfiguredDefaults = { voiceId?: string; model?: string; format?: string }
 
 /**
- * Voice / Model / Format for the v2 Composer (#120). Each resolves on mount as
+ * Voice / Model / Format for the Composer (#120). Each resolves on mount as
  * last-selected (`genSettings`) → configured default (GET /api/settings/generation-defaults)
  * → built-in fallback. A choice the user makes
  * while the defaults request is pending is never overwritten by that resolution, and every

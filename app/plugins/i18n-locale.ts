@@ -2,7 +2,7 @@ import type { ComputedRef } from 'vue'
 
 // Restore the user's persisted locale (US7, FR-039) on app init. Browser
 // auto-detection is intentionally off (Hungarian is the deterministic default),
-// so we re-apply the explicit choice saved by LanguageSettings in the `locale`
+// so we re-apply the explicit choice saved by SettingsAppearance in the `locale`
 // cookie. Runs universally so SSR renders in the chosen language (no flash), and
 // declares `dependsOn: ['i18n:plugin']` so `$i18n` is guaranteed initialised.
 export default defineNuxtPlugin({
@@ -13,7 +13,7 @@ export default defineNuxtPlugin({
     if (!saved) return
 
     // The i18n composer's runtime extras (`locale`/`locales`/`setLocale`) aren't
-    // visible to the type-checker here (see LanguageSettings.vue), so annotate
+    // visible to the type-checker here (see SettingsAppearance.vue), so annotate
     // exactly what we touch.
     const i18n = nuxtApp.$i18n as unknown as
       | {

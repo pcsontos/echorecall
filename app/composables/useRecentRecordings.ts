@@ -4,7 +4,7 @@ import type { LibraryItem } from './useLibrary'
 const RECENT_LIMIT = 5
 
 /**
- * The last few **Recordings** of the **Library**, newest first, for the v2 Generate
+ * The last few **Recordings** of the **Library**, newest first, for the Generate
  * screen's "Recently generated" section (#124). Reads the existing generations API with a
  * short, newest-first page; `load` is called on mount and again after a Generate run, so
  * new Recordings show up without a page reload. A failed read keeps the previous list and
