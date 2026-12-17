@@ -35,6 +35,11 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, catalog })
+// #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
+const catalogNotice = computed(() => {
+  const code = catalog.value.catalogError
+  return code ? t(`generateNext.settings.catalogError.${code}`) : ''
+})
 const {
   recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
 } = useRecentRecordings()
@@ -219,6 +224,18 @@ onMounted(async () => {
         </h1>
       </header>
 
+      <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
+           only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
+      <UAlert
+        v-if="catalogNotice"
+        data-test="catalog-notice"
+        aria-hidden="true"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :description="catalogNotice"
+      />
+
       <Composer
         :voice-id="voiceId"
         :model="model"
@@ -300,6 +317,9 @@ onMounted(async () => {
       @change="onBatchFileChosen"
     >
 
+    <!-- Always on the page, so the text that appears in it is announced. Native <p>: @nuxt/ui
+         has no live-region component, and a v-if'd UAlert would arrive with its text. -->
+    <p data-test="catalog-status" role="status" aria-live="polite" class="sr-only">{{ catalogNotice }}</p>
     <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
 
     <BatchImportPreviewDialog
