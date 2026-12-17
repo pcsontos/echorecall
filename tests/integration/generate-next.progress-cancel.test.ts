@@ -101,7 +101,6 @@ describe('generation progress — full run (US4)', () => {
     }])
     expect(p.notGenerated).toEqual([])
     expect(q.items.value.map((item) => item.text)).toEqual(['dead'])
-    expect(gen.lastBatchIds.value).toEqual(['id-failover', 'id-later'])
   })
 })
 

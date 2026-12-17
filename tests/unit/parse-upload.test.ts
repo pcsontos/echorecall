@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BatchBaseInput, BatchParseResult } from '../../src/core/batch/contract'
 import { parseBatch } from '../../src/core/batch/parse-batch'
-import { parseUploadText } from '../../src/core/batch/parse-upload'
 import { MAX_INPUT_LENGTH } from '../../src/core/tts/generate'
 
 const base: BatchBaseInput = {
@@ -83,18 +82,6 @@ describe('plain-text batch preview (008 · US3)', () => {
         counts: { valid: 0, rejected: 0, blank: 0 },
         canConfirm: false,
       },
-    })
-  })
-})
-
-describe('parseUploadText compatibility export (008 · US3)', () => {
-  it('retains the legacy append summary for existing callers during migration', () => {
-    const long = 'a'.repeat(MAX_INPUT_LENGTH + 1)
-    expect(parseUploadText(` one \n\n${long}\ntwo\n`)).toEqual({
-      items: [{ text: 'one' }, { text: 'two' }],
-      added: 2,
-      skippedBlank: 1,
-      rejectedTooLong: 1,
     })
   })
 })

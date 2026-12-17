@@ -1,69 +1,22 @@
 import { isAcceptableModel, isAcceptableVoice, isKnownFormat } from '#core/client'
 
-// Per-device client view preferences (005 · US3 / FR-012, research §R5, data-model
-// §4). The queue table's visible-column set is persisted in localStorage so a user's
-// layout choice survives reloads — no server, no schema. SSR-safe: when there is no
+// Per-device client view preferences, persisted in localStorage so a user's layout
+// choice survives reloads — no server, no schema. SSR-safe: when there is no
 // localStorage (server render, or a stripped environment) the composable simply
 // falls back to the defaults and skips persistence.
-
-/**
- * The user-toggleable queue columns. The structural `select` (checkbox) and
- * `actions` columns and the primary `text` column are always shown (so a row can
- * always be selected), so they are intentionally NOT part of this set.
- */
-export type QueueColumnId = 'source' | 'voice' | 'format' | 'recordedAt' | 'language' | 'status'
-
-const COLUMN_IDS: QueueColumnId[] = ['source', 'voice', 'format', 'recordedAt', 'language', 'status']
-const DEFAULT_COLUMNS: Record<QueueColumnId, boolean> = {
-  source: true,
-  voice: true,
-  format: true,
-  recordedAt: true,
-  language: true,
-  status: true,
-}
-const STORAGE_KEY = 'echorecall:viewprefs:queueColumns'
 
 /** localStorage when present (browser), else undefined (SSR / test without a stub). */
 function storage(): Storage | undefined {
   return typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : undefined
 }
 
-/** Read the persisted visibility map, keeping only known boolean column flags. */
-function readStored(): Partial<Record<QueueColumnId, boolean>> {
-  try {
-    const raw = storage()?.getItem(STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    // JSON.parse can yield null or a primitive (e.g. "null", "42"); only an object
-    // has column flags to read, so anything else falls back to the defaults.
-    if (!parsed || typeof parsed !== 'object') return {}
-    const result: Partial<Record<QueueColumnId, boolean>> = {}
-    for (const id of COLUMN_IDS) {
-      const value = (parsed as Record<string, unknown>)[id]
-      if (typeof value === 'boolean') result[id] = value
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
-
-function persist(value: Record<QueueColumnId, boolean>): void {
-  try {
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(value))
-  } catch {
-    // Storage may be unavailable or full; preferences are best-effort.
-  }
-}
-
 // ---------------------------------------------------------------------------
 // 006 · R-COLUMNS / R-FIELDS — Library view preferences (data-model §3.1).
 //
-// Two ORDERED, toggleable sets persisted per-device. Unlike the (unordered) queue
-// columns above, the design's Configure dialogs reorder rows as well as toggle them,
-// so each set is an ordered `{ id, visible }[]` (array order == display order). The
-// always-on Filename column / Name field are NOT in their sets. Reads merge stored
+// ORDERED, toggleable sets persisted per-device. The design's Configure dialogs
+// reorder rows as well as toggle them, so each set is an ordered `{ id, visible }[]`
+// (array order == display order). The always-on Filename column / Name field are NOT
+// in their sets. Reads merge stored
 // over defaults (a newly-added id defaults visible), and a not-all-hidden guard keeps
 // at least one entry visible (FR-017/FR-020).
 // ---------------------------------------------------------------------------
@@ -193,9 +146,8 @@ export function defaultInspectorFields(): InspectorFieldPref[] {
   return sanitizeOrdered(undefined, INSPECTOR_FIELD_IDS)
 }
 
-const LIBRARY_COLUMNS_KEY = 'echorecall:viewprefs:libraryColumns'
-// The Library table's column choice (#134), apart from the pre-cutover /library's under
-// LIBRARY_COLUMNS_KEY: there Title could be hidden and every column showed by default.
+// The Library table's column choice (#134). The pre-cutover /library kept its own choice
+// under `echorecall:viewprefs:libraryColumns`; that key is no longer read or written.
 const LIBRARY_TABLE_COLUMNS_KEY = 'echorecall:viewprefs:libraryTableColumns'
 // Where the choice was kept while the new screens lived under /v2; read once, then dropped
 // (#153).
@@ -350,39 +302,9 @@ function persistRaw(key: string, value: unknown): void {
 }
 
 export function useViewPreferences() {
-  // Stored value merged over the defaults so a newly-added column defaults to visible.
-  const queueColumns = ref<Record<QueueColumnId, boolean>>({ ...DEFAULT_COLUMNS, ...readStored() })
-  // Persist on any change (the columns dialog mutates this via v-model, FR-012). Sync
-  // flush keeps a fresh instance's read deterministic right after a change.
-  watch(queueColumns, (value) => persist(value), { deep: true, flush: 'sync' })
-
-  /**
-   * Set a column's visibility, enforcing the not-all-hidden guard (FR-012): the last
-   * remaining visible column can't be hidden.
-   */
-  function setColumn(id: QueueColumnId, visible: boolean): void {
-    if (!visible && queueColumns.value[id]) {
-      const visibleCount = COLUMN_IDS.filter((c) => queueColumns.value[c]).length
-      if (visibleCount <= 1) return
-    }
-    queueColumns.value = { ...queueColumns.value, [id]: visible }
-  }
-
-  // 006 — ordered, toggleable Library column + inspector field sets.
-  const libraryColumns = ref<LibraryColumnPref[]>(readOrdered(LIBRARY_COLUMNS_KEY, LIBRARY_COLUMN_IDS))
+  // 006 — the ordered, toggleable inspector field set.
   const inspectorFields = ref<InspectorFieldPref[]>(readInspectorFields())
-  watch(libraryColumns, (v) => persistRaw(LIBRARY_COLUMNS_KEY, v), { deep: true, flush: 'sync' })
   watch(inspectorFields, (v) => persistRaw(INSPECTOR_FIELDS_KEY, v), { deep: true, flush: 'sync' })
-
-  /** Commit a (possibly reordered + retoggled) column set; refuses to hide all. */
-  function setLibraryColumns(next: LibraryColumnPref[]): void {
-    const clean = sanitizeOrdered(next, LIBRARY_COLUMN_IDS)
-    if (!clean.some((c) => c.visible)) return
-    libraryColumns.value = clean
-  }
-  function resetLibraryColumns(): void {
-    libraryColumns.value = sanitizeOrdered(undefined, LIBRARY_COLUMN_IDS)
-  }
 
   // #134 — the Library table's ordered column set (Title always visible).
   const libraryTableColumns = ref<LibraryColumnPref[]>(readLibraryTableColumns())
@@ -397,9 +319,6 @@ export function useViewPreferences() {
     if (!clean.some((f) => f.visible)) return
     inspectorFields.value = clean
   }
-  function resetInspectorFields(): void {
-    inspectorFields.value = sanitizeOrdered(undefined, INSPECTOR_FIELD_IDS)
-  }
 
   // 007 — ordered, toggleable Generate metadata fields (only visible fields are saved onto
   // queue rows; see useQueue's metadata projection).
@@ -412,9 +331,6 @@ export function useViewPreferences() {
     if (!clean.some((f) => f.visible)) return
     metadataFields.value = clean
   }
-  function resetMetadataFields(): void {
-    metadataFields.value = defaultMetadataFields()
-  }
 
   // 007 · US3 — last-selected generation settings (per-device).
   const genSettings = ref<GenSettingsPref>(readGenSettings())
@@ -425,29 +341,14 @@ export function useViewPreferences() {
     genSettings.value = { ...genSettings.value, [field]: value }
   }
 
-  /** Forget a field's last-selected value so it falls back to the configured default. */
-  function resetGenSetting(field: GenSettingField): void {
-    genSettings.value = Object.fromEntries(
-      Object.entries(genSettings.value).filter(([key]) => key !== field),
-    ) as GenSettingsPref
-  }
-
   return {
-    queueColumns,
-    setColumn,
-    libraryColumns,
-    setLibraryColumns,
-    resetLibraryColumns,
     libraryTableColumns,
     setLibraryTableColumns,
     inspectorFields,
     setInspectorFields,
-    resetInspectorFields,
     metadataFields,
     setMetadataFields,
-    resetMetadataFields,
     genSettings,
     setGenSetting,
-    resetGenSetting,
   }
 }

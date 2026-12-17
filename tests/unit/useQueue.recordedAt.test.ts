@@ -41,7 +41,7 @@ describe('recording-date default at successful generation time', () => {
     const queue = useQueue()
     const blank = queue.addItem('blank')!
     const explicit = queue.addItem('explicit')!
-    queue.updateItem(explicit.clientId, { metadata: { recordedAt: '2020-01-01' } })
+    Object.assign(explicit, { metadata: { recordedAt: '2020-01-01' }, metadataEdited: true })
     const generation = useGeneration()
 
     await generation.generateAll(queue.items.value, queue.speed.value)

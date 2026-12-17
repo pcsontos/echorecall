@@ -7,7 +7,7 @@ import type {
   Model,
   ResolvedQueueInput,
 } from '#core/client'
-import { MAX_INPUT_LENGTH, estimateItemCost, formatInfo, parseUploadText } from '#core/client'
+import { MAX_INPUT_LENGTH, estimateItemCost } from '#core/client'
 import { toRaw } from 'vue'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
@@ -34,12 +34,6 @@ export interface QueueItem extends ListItem {
    * metadata survives generation instead of being overwritten by the shared form set.
    */
   metadataEdited?: boolean
-}
-
-export interface UploadSummary {
-  added: number
-  skippedBlank: number
-  rejectedTooLong: number
 }
 
 export interface AppendImportedOptions {
@@ -70,32 +64,11 @@ export interface TargetCost {
   selectedCount: number
 }
 
-/** Fields a single queue row can be edited with (US3); each key is optional. */
-export type ItemPatch = Partial<Pick<ListItem, 'text' | 'voiceId' | 'model' | 'format' | 'instructions' | 'metadata'>>
-
-/**
- * Client-side queue filters (005 · US3 / FR-010, data-model §2). Each set field
- * narrows the visible rows; an unset field imposes no constraint. Applied in-memory
- * over the queue alongside the free-text search.
- */
-export interface QueueFilters {
-  voiceId?: string
-  format?: Format
-  album?: string
-  recordedAt?: string
-  language?: string
-}
-
 /** Why a text edit was refused (empty after trim, or over the input cap). */
 export type TextRejection = 'empty' | 'tooLong'
 
-/** Outcome of {@link useQueue.updateItem}: a refused edit, or the applied row. */
-export type UpdateResult =
-  | { ok: false; reason: TextRejection | 'notFound' }
-  | { ok: true; item: QueueItem; tagsSkipped: boolean }
-
 /**
- * Validate queue-row text the same way uploads and generation do: trimmed,
+ * Validate queue-row text the same way imports and generation do: trimmed,
  * non-blank, within {@link MAX_INPUT_LENGTH}. Returns the trimmed value to store
  * on success, or the rejection reason so the editor can keep the previous value.
  */
@@ -104,11 +77,6 @@ export function validateItemText(text: string): { ok: true; text: string } | { o
   if (trimmed.length === 0) return { ok: false, reason: 'empty' }
   if (trimmed.length > MAX_INPUT_LENGTH) return { ok: false, reason: 'tooLong' }
   return { ok: true, text: trimmed }
-}
-
-/** True when a format carries no tags (AAC/PCM), so embedded metadata is skipped. */
-export function isUntaggableFormat(format: Format): boolean {
-  return formatInfo(format)?.taggable === 'none'
 }
 
 /** Options for {@link useQueue}. */
@@ -138,16 +106,9 @@ export function useQueue(options?: UseQueueOptions) {
   // Form-level metadata applied to every newly-added row (US2). Each row gets its
   // own deep copy so later per-row edits (US3) never mutate the shared defaults.
   const metadata = ref<Metadata>({})
-  // Which row is shown in the detail editor (005 redesign); driven by list
-  // selection and toolbar prev/next navigation.
-  const activeId = ref<string | null>(null)
   // Multi-select set (by clientId) backing the checkbox column — used for bulk
   // delete and as the Generate target (checked-else-all).
   const checkedIds = ref<Set<string>>(new Set())
-  // Free-text search (over item text + uploaded filename) and per-field filters that
-  // narrow the visible rows client-side (US3 / FR-009/010).
-  const searchTerm = ref('')
-  const filters = ref<QueueFilters>({})
 
   // The configurable metadata fields (mirrors useViewPreferences' METADATA_FIELD_IDS). Only
   // the currently-visible subset is written onto a row; a hidden configurable field is dropped
@@ -204,7 +165,7 @@ export function useQueue(options?: UseQueueOptions) {
     { deep: true },
   )
 
-  function makeItem(text: string, source: QueueItem['source'], sourceName?: string): QueueItem {
+  function makeItem(text: string): QueueItem {
     // A new row inherits only the visible fields of the shared form metadata (007); the
     // recording date is NOT pre-stamped here (007 · US6 / FR-020). useGeneration fills it
     // for each attempt and retains it only on success, which also keeps failed retries fresh.
@@ -217,8 +178,7 @@ export function useQueue(options?: UseQueueOptions) {
       format: format.value,
       metadata: itemMetadata,
       status: 'queued',
-      source,
-      ...(sourceName ? { sourceName } : {}),
+      source: 'text',
     }
   }
 
@@ -226,30 +186,9 @@ export function useQueue(options?: UseQueueOptions) {
   function addItem(text: string): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
-    const item = makeItem(trimmed, 'text')
+    const item = makeItem(trimmed)
     items.value.push(item)
     return items.value.at(-1) ?? null
-  }
-
-  function addItems(texts: string[]): void {
-    for (const text of texts) addItem(text)
-  }
-
-  /**
-   * Parse uploaded `.txt` content into appended rows and report the summary. Each
-   * row is tagged `source: 'upload'` and carries the originating `filename` (when
-   * provided) so the queue's source column can show it (FR-006).
-   */
-  function addFromUpload(content: string, filename?: string): UploadSummary {
-    const parsed = parseUploadText(content)
-    for (const parsedItem of parsed.items) {
-      items.value.push(makeItem(parsedItem.text, 'upload', filename))
-    }
-    return {
-      added: parsed.added,
-      skippedBlank: parsed.skippedBlank,
-      rejectedTooLong: parsed.rejectedTooLong,
-    }
   }
 
   /** Append already-normalized import inputs without disturbing existing queue state. */
@@ -280,14 +219,13 @@ export function useQueue(options?: UseQueueOptions) {
     forget([clientId])
   }
 
-  /** Drop client ids from the checked set and clear the active id if it was removed. */
+  /** Drop client ids from the checked set. */
   function forget(clientIds: string[]): void {
     if (checkedIds.value.size > 0) {
       const next = new Set(checkedIds.value)
       for (const id of clientIds) next.delete(id)
       checkedIds.value = next
     }
-    if (activeId.value !== null && clientIds.includes(activeId.value)) activeId.value = null
   }
 
   /** Remove several rows at once (multi-select delete), clearing their state. */
@@ -307,8 +245,8 @@ export function useQueue(options?: UseQueueOptions) {
 
   /**
    * Header-checkbox behaviour over the given rows: if every one is already
-   * checked, clear them; otherwise check them all. Operates on the rows passed in
-   * (the currently visible/filtered set), leaving any off-list selection intact.
+   * checked, clear them; otherwise check them all. Operates on the rows passed in,
+   * leaving any off-list selection intact.
    */
   function toggleAll(rows: QueueItem[]): void {
     const ids = rows.map((r) => r.clientId)
@@ -319,39 +257,9 @@ export function useQueue(options?: UseQueueOptions) {
     checkedIds.value = next
   }
 
-  /**
-   * Apply a per-row edit to a single queue item, affecting only that row (US3).
-   * Text is revalidated (empty/over-cap edits are refused and the previous value
-   * kept); `instructions` are retained across model changes (the server applies
-   * them only for the instructions-capable model); `metadata` is never discarded
-   * when switching to an untaggable format — the caller is warned via
-   * `tagsSkipped` instead. Mutates the row in place to preserve its identity.
-   */
-  function updateItem(clientId: string, patch: ItemPatch): UpdateResult {
-    const item = items.value.find((i) => i.clientId === clientId)
-    if (!item) return { ok: false, reason: 'notFound' }
-
-    if (patch.text !== undefined) {
-      const validated = validateItemText(patch.text)
-      if (!validated.ok) return { ok: false, reason: validated.reason }
-      item.text = validated.text
-    }
-    if (patch.voiceId !== undefined) item.voiceId = patch.voiceId
-    if (patch.model !== undefined) item.model = patch.model
-    if (patch.format !== undefined) item.format = patch.format
-    if (patch.instructions !== undefined) item.instructions = patch.instructions
-    if (patch.metadata !== undefined) {
-      item.metadata = cloneMetadata(patch.metadata)
-      item.metadataEdited = true
-    }
-
-    return { ok: true, item, tagsSkipped: isUntaggableFormat(item.format) }
-  }
-
   function clear(): void {
     items.value = []
     checkedIds.value = new Set()
-    activeId.value = null
   }
 
   /**
@@ -441,33 +349,10 @@ export function useQueue(options?: UseQueueOptions) {
     }
   }
 
-  // The rows currently shown by the list pane: the queue narrowed by the free-text
-  // search and the per-field filters (US3 / FR-009/010), order preserved. A simple
-  // O(n) scan per change — adequate well past the ≥200-row target (SC-003) without
-  // virtualization. `generateTarget` and the prev/next navigation derive from it so
-  // they always track what the user can see.
-  const visibleItems = computed(() => {
-    const term = searchTerm.value.trim().toLowerCase()
-    const f = filters.value
-    return items.value.filter((item) => {
-      if (term && !`${item.text} ${item.sourceName ?? ''}`.toLowerCase().includes(term)) return false
-      if (f.voiceId && item.voiceId !== f.voiceId) return false
-      if (f.format && item.format !== f.format) return false
-      if (f.album && (item.metadata?.album ?? '') !== f.album) return false
-      if (f.recordedAt && (item.metadata?.recordedAt ?? '') !== f.recordedAt) return false
-      if (f.language && !(item.metadata?.languages ?? []).includes(f.language)) return false
-      return true
-    })
-  })
-
   /**
    * What a Generate run processes (FR-005a): the checked rows if any are checked,
-   * otherwise the ENTIRE queue. Derived from `items`, not `visibleItems`: search and
-   * filters are a view-only concern (US3) and must never change what gets generated —
-   * a checked row hidden by a filter is still processed, and with nothing checked the
-   * whole queue runs regardless of any active filter. (Only metadata stamping and the
-   * prev/next navigation track the visible set.) A fresh array so removing rows on
-   * success (US2) can't disturb the in-flight iteration.
+   * otherwise the ENTIRE queue. A fresh array so removing rows on success (US2) can't
+   * disturb the in-flight iteration.
    */
   const generateTarget = computed(() =>
     checkedIds.value.size > 0
@@ -493,20 +378,6 @@ export function useQueue(options?: UseQueueOptions) {
     const selectedCount = checkedIds.value.size > 0 ? generateTarget.value.length : 0
     return { ...sumEstimates(generateTarget.value.map((i) => perItem.get(i.clientId))), selectedCount }
   })
-
-  // Active-selection navigation for the toolbar prev/next (FR-005), over the
-  // visible rows; disabled at the boundaries.
-  const activeIndex = computed(() => visibleItems.value.findIndex((i) => i.clientId === activeId.value))
-  const hasPrev = computed(() => activeIndex.value > 0)
-  const hasNext = computed(
-    () => activeIndex.value >= 0 && activeIndex.value < visibleItems.value.length - 1,
-  )
-  function selectPrev(): void {
-    if (hasPrev.value) activeId.value = visibleItems.value[activeIndex.value - 1]!.clientId
-  }
-  function selectNext(): void {
-    if (hasNext.value) activeId.value = visibleItems.value[activeIndex.value + 1]!.clientId
-  }
 
   /** Snapshot the queue as a versioned saved-queue document (regeneratable inputs only). */
   function serialize(): QueueFileDocument {
@@ -547,7 +418,6 @@ export function useQueue(options?: UseQueueOptions) {
       ...(fileItem.sourceName !== undefined ? { sourceName: fileItem.sourceName } : {}),
     }))
     checkedIds.value = new Set()
-    activeId.value = null
   }
 
   return {
@@ -557,31 +427,19 @@ export function useQueue(options?: UseQueueOptions) {
     format,
     speed,
     metadata,
-    activeId,
     checkedIds,
-    searchTerm,
-    filters,
-    visibleItems,
     generateTarget,
     queueCost,
     targetCost,
-    activeIndex,
-    hasPrev,
-    hasNext,
-    selectPrev,
-    selectNext,
     serialize,
     loadDocument,
     projectMetadata,
     addItem,
-    addItems,
-    addFromUpload,
     appendImported,
     removeItem,
     removeMany,
     toggleChecked,
     toggleAll,
-    updateItem,
     reorder,
     applyMetadataToPending,
     stampDerivedMetadata,

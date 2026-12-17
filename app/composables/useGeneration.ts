@@ -1,4 +1,3 @@
-import type { Voice } from '#core/client'
 import type { QueueItem } from './useQueue'
 import { useGatewayStatus } from './useGatewayStatus'
 
@@ -57,28 +56,16 @@ function itemLabel(item: QueueItem): string {
  * Drives batch generation: one request per queue row with per-item progress and
  * isolated failures (a failing item never aborts the rest, FR-006/007). On the
  * 005 redesign each successfully generated row is removed from the queue while
- * failures remain for retry (FR-005b); the run's successful generation ids are
- * kept in {@link useGeneration.lastBatchIds} so the page can still offer a single
- * `.zip` download of that batch after the rows have left the queue (FR-022).
+ * failures remain for retry (FR-005b).
  */
 export function useGeneration() {
-  const voices = ref<Voice[]>([])
   const generating = ref(false)
-  // Saved generation ids of the most recent run's successes — drives the post-run
-  // "download this batch" affordance. Reset at the start of every run, so a run
-  // with zero successes offers no download (FR-022).
-  const lastBatchIds = ref<string[]>([])
   // 007 · US4 (G-CANCEL): live run progress for the modal, plus a cancel flag checked
   // BETWEEN items — the in-flight file finishes, then the loop breaks before the next
   // (graceful stop, not an AbortController). `cancelRequested` is cleared at each run's
   // start so a stale request never leaks into a fresh run.
   const progress = ref<GenerationProgress>(idleProgress())
   const cancelRequested = ref(false)
-
-  async function loadVoices() {
-    const res = await $fetch<{ voices: Voice[] }>('/api/voices')
-    voices.value = res.voices
-  }
 
   const gateway = useGatewayStatus()
 
@@ -140,7 +127,7 @@ export function useGeneration() {
   /**
    * Generate every not-yet-done item in the target list in order, isolating
    * per-item failures. The target is chosen by the caller (checked-else-all,
-   * FR-005a). Each success is recorded in {@link lastBatchIds} and, when a
+   * FR-005a). Each success is recorded in the run's {@link progress} and, when a
    * `remove` callback is given, dropped from the queue (FR-005b); failures stay.
    *
    * 007 · US4: publishes live {@link progress} (current file + succeeded/failed tally)
@@ -206,43 +193,14 @@ export function useGeneration() {
       }
     } finally {
       generating.value = false
-      lastBatchIds.value = succeeded
     }
   }
 
-  /** Download the given saved items as one `.zip` via the archive endpoint. */
-  async function downloadArchive(ids: string[]) {
-    if (ids.length === 0) return
-    const blob = await $fetch<Blob>('/api/generations/archive', {
-      method: 'POST',
-      body: { ids },
-      responseType: 'blob',
-    })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'echorecall-batch.zip'
-    document.body.appendChild(link)
-    link.click()
-    // Firefox handles synthetic clicks asynchronously; revoking the object URL
-    // synchronously on the next line aborts the download before it starts.
-    setTimeout(() => {
-      link.remove()
-      URL.revokeObjectURL(url)
-    }, 1000)
-  }
-
   return {
-    voices,
     generating,
-    lastBatchIds,
     progress,
-    cancelRequested,
-    loadVoices,
-    generateItem,
     generateAll,
     requestCancel,
     reset,
-    downloadArchive,
   }
 }

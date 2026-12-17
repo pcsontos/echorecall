@@ -81,17 +81,6 @@ describe('useViewPreferences – metadata fields (007)', () => {
     expect(metadataFields.value.some((f) => f.visible)).toBe(true)
   })
 
-  it('resets to the default ordered, all-visible set', () => {
-    const { metadataFields, setMetadataFields, resetMetadataFields } = useViewPreferences()
-    setMetadataFields([
-      { id: 'artist' as const, visible: false },
-      ...metadataFields.value.filter((f) => f.id !== 'artist'),
-    ])
-    resetMetadataFields()
-    expect(metadataFields.value.map((f) => f.id)).toEqual(METADATA_IDS)
-    expect(metadataFields.value.every((f) => f.visible)).toBe(true)
-  })
-
   it('falls back to defaults without localStorage (no throw, SSR-safe)', () => {
     delete g.localStorage
     expect(() => {

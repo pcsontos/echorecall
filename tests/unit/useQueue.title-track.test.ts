@@ -51,7 +51,7 @@ describe('useQueue derived Title (007)', () => {
   it('fills the title only when empty; never overwrites an existing title', () => {
     const q = useQueue()
     const a = q.addItem('some text')!
-    q.updateItem(a.clientId, { metadata: { title: 'Kept Title' } })
+    Object.assign(a, { metadata: { title: 'Kept Title' }, metadataEdited: true })
     q.stampDerivedMetadata(q.items.value)
     expect(a.metadata.title).toBe('Kept Title')
   })
@@ -84,7 +84,7 @@ describe('useQueue derived Track (007)', () => {
   it('always refreshes the track, overwriting any prior value', () => {
     const q = useQueue()
     const a = q.addItem('a')!
-    q.updateItem(a.clientId, { metadata: { track: '99' } })
+    Object.assign(a, { metadata: { track: '99' }, metadataEdited: true })
     q.stampDerivedMetadata(q.items.value)
     expect(a.metadata.track).toBe('1')
   })

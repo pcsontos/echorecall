@@ -35,7 +35,7 @@ function toForm(d: GenerationDefaults): GenerationDefaultsForm {
 
 /**
  * Manage the in-app generation defaults from Settings (007 · US3): load the saved values,
- * save (replace) them, clear them, and reset a single field. Non-secret — stored as plain
+ * save (replace) them and clear them. Non-secret — stored as plain
  * JSON server-side alongside the default tags; the Generate editor resolves the same
  * `GET /api/settings/generation-defaults`, so a save here changes future sessions' fallback.
  */
@@ -43,7 +43,6 @@ export function useGenerationDefaults() {
   const { t } = useI18n()
   const values = reactive<GenerationDefaultsForm>(emptyForm())
   const saved = ref<GenerationDefaults>({})
-  const loading = ref(false)
   const saving = ref(false)
   const error = ref<string | null>(null)
 
@@ -68,7 +67,6 @@ export function useGenerationDefaults() {
   }
 
   async function load() {
-    loading.value = true
     error.value = null
     try {
       const { generationDefaults } = await $fetch<{ generationDefaults: GenerationDefaults }>(
@@ -77,8 +75,6 @@ export function useGenerationDefaults() {
       apply(generationDefaults ?? {})
     } catch {
       error.value = t('settings.generationDefaults.errors.load')
-    } finally {
-      loading.value = false
     }
   }
 
@@ -127,10 +123,5 @@ export function useGenerationDefaults() {
     }
   }
 
-  /** Reset a single field to unset in the form (persisted on the next Save). */
-  function resetField(field: GenerationDefaultField): void {
-    values[field] = ''
-  }
-
-  return { values, saved, hasSaved, loading, saving, error, load, save, clear, resetField }
+  return { values, saved, hasSaved, error, load, save, clear }
 }

@@ -9,9 +9,9 @@ import type { Metadata } from '../../src/core/shared/types'
 
 // 006 · US4 / R-BULK (FR-015/FR-016) — bulk delete + bulk tag edit are client-side
 // orchestration over the existing per-item endpoints. Integration: drive
-// useLibrary.removeMany / bulkRetag against the REAL LibraryService (SQLite +
+// useLibrary.removeMany / bulkRetagFields against the REAL LibraryService (SQLite +
 // updateMetadata/delete) via a $fetch shim. removeMany deletes then reloads once;
-// bulkRetag overwrites one field across the selection and reports succeeded/failed.
+// bulkRetagFields overwrites a field across the selection and reports succeeded/failed.
 
 const g = globalThis as unknown as Record<string, unknown>
 g.ref = ref
@@ -93,7 +93,7 @@ describe('bulk tag edit (R-BULK)', () => {
     const lib = useLibrary()
     lib.query.value = { sort: 'createdAt', order: 'asc', page: 1, pageSize: 20 }
     await lib.load()
-    const res = await lib.bulkRetag(['a', 'c'], 'genre', 'Jazz')
+    const res = await lib.bulkRetagFields(['a', 'c'], [{ field: 'genre', value: 'Jazz' }])
     expect(res).toEqual({ succeeded: 2, failed: [] })
     await lib.load()
     const a = lib.items.value.find((i) => i.id === 'a')!
@@ -105,7 +105,7 @@ describe('bulk tag edit (R-BULK)', () => {
     const lib = useLibrary()
     lib.query.value = { sort: 'createdAt', order: 'asc', page: 1, pageSize: 20 }
     await lib.load()
-    const res = await lib.bulkRetag(['a', 'nope'], 'genre', 'Jazz')
+    const res = await lib.bulkRetagFields(['a', 'nope'], [{ field: 'genre', value: 'Jazz' }])
     expect(res.succeeded).toBe(1)
     expect(res.failed).toEqual(['nope'])
   })
