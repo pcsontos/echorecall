@@ -2,6 +2,67 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v1.0.0 — December 17, 2026
+
+A new EchoRecall from end to end. Generate, Library and Settings are rebuilt on
+one design: a sidebar to move between them, one light and dark theme, and
+screens shaped around the work: write and queue on Generate, browse and retag
+on Library, and set everything up on a single Settings page.
+
+### ✨ New Features
+
+- **New app shell**: A sidebar takes you to Generate, Library and Settings. It
+  shows how many recordings your Library holds, whether the speech gateway is
+  reachable, a light/dark toggle, and the app version.
+- **Generate, redesigned**: Type your text in the composer, pick the voice,
+  model and format, and add it to the Queue beside it. Tags you set below the
+  composer go onto new Queue items, and you choose which tag fields are shown.
+- **Run the Queue your way**: Generate the whole Queue or only the items you
+  selected. Follow the progress in a dialog, stop the run, and retry a failed
+  item right from its row. Choose the first track number of a run, and reorder
+  items by dragging.
+- **Recently generated**: The newest recordings appear on Generate, ready to
+  play inline.
+- **Batch import**: Import a YAML, JSON or plain-text batch file, review the
+  valid and rejected items in a preview, then add them to the Queue. A
+  downloadable example and a format guide show how to write one.
+- **Library, redesigned**: A table of your recordings with a tag inspector
+  beside it. Search, filter with chips, choose and reorder columns, edit tags,
+  select and delete recordings, and bulk-edit tags with a preview before
+  anything is saved.
+- **Player bar**: Play a recording from the Library in a player bar along the
+  bottom of the screen.
+- **Library cleanup**: Delete every recording that matches a voice and/or a
+  date range in one step, with a live count of what will go.
+- **Settings page**: Settings now have their own page: Appearance (theme and
+  language), Connection (API key, gateway URL, connection status with a retest)
+  and Defaults (generation and tag defaults, with a reset).
+- **Third-party models and voices**: Connect a speech gateway (such as LiteLLM)
+  by URL, and its voices and models join the built-in ones. The model's
+  provider is shown next to it, and the composer estimates the cost of your
+  text as you type.
+
+### 🔧 Improvements
+
+- **Title and track filled in for you**: Each generated recording gets its title
+  and track number automatically, and its recording date defaults to the day it
+  was generated.
+- **Know the cost first**: Every Queue item shows its estimated cost, and the
+  Queue shows the total.
+- **Clear notice when the gateway list is missing**: If the gateway's voices and
+  models cannot be loaded, Generate says so and keeps the built-in ones
+  available.
+- **Fixes**: Downloads no longer abort in Firefox, and gpt-4o-mini-tts is priced
+  correctly instead of showing $0.
+
+### ⚠️ Changes
+
+- **New addresses**: The screens live at `/generate`, `/library` and
+  `/settings`; the old `/v2/...` addresses and `/` redirect to them.
+- **Speed control removed** from Generate.
+
+---
+
 ## v0.6.0 — July 4, 2026
 
 The Library, reimagined. The Library tab is now a desktop-style waveform
