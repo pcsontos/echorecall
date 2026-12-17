@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 
 // #133: editing a Recording's Tags in the v2 inspector, and the inspector's Visible fields
-// dialog, tested at the page seam (#113): mount /v2/library and fake only the HTTP API.
+// dialog, tested at the page seam (#113): mount /library and fake only the HTTP API.
 
 interface RecordingFixture {
   id: string

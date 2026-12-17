@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 
 // #132: the v2 Library tracer bullet — the Library as a table with a read-only Tags
-// inspector, tested at the page seam (#113): mount /v2/library and fake only the HTTP API.
+// inspector, tested at the page seam (#113): mount /library and fake only the HTTP API.
 
 interface RecordingFixture {
   id: string

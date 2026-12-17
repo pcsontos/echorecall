@@ -1,14 +1,12 @@
 /*
- * echorecall_new-design theme (#114). Scoped to the `v2` layout, which puts the
- * `v2-theme` class on <html> while a v2 page is open — on <html> rather than a
- * wrapper so teleported overlays (UModal, menus) get it too. Old pages keep the
- * app.config indigo/zinc look until the cutover makes these values global.
+ * echorecall_new-design theme (#114), global since the cutover (#152): on <html>, so
+ * teleported overlays (UModal, menus) get it too.
  *
  * Unlayered on purpose: Nuxt UI writes its variables in `@layer theme`, and an
  * unlayered rule wins over any layered one regardless of specificity.
  */
 
-html.v2-theme {
+html {
   /* Paper tokens (light) */
   --er-bg: #f3f5f7;
   --er-surface: #ffffff;
@@ -61,7 +59,7 @@ html.v2-theme {
 }
 
 /* Dark: same token names, values derived from the light palette (not drawn in Paper). */
-html.v2-theme.dark {
+html.dark {
   --er-bg: #08111d;
   --er-surface: #0e1b2c;
   --er-line: #1e2b3d;
@@ -84,12 +82,12 @@ html.v2-theme.dark {
   --ui-border: var(--er-line);
 }
 
-html.v2-theme body {
+body {
   font-family: var(--font-sans);
   background: var(--er-bg);
   color: var(--er-ink);
 }
 
-html.v2-theme .font-mono {
+.font-mono {
   font-family: var(--font-mono);
 }

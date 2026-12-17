@@ -539,6 +539,10 @@
     }
   },
   "shell": {
+    "themeToggle": {
+      "toDark": "Váltás sötét módra",
+      "toLight": "Váltás világos módra"
+    },
     "nav": {
       "label": "Fő navigáció"
     },

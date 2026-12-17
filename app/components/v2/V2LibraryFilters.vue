@@ -65,7 +65,7 @@ const chips = computed<ValueChip[]>(() => [
 
 // --- Date: the recording date tag, as a range --------------------------------------
 // Date-only `YYYY-MM-DD` bounds, both inclusive, either one alone an open-ended range; no
-// trip through a UTC Date, so no day shift in any timezone (as on the old page). The tag
+// trip through a UTC Date, so no day shift in any timezone. The tag
 // filter only takes a finished range.
 type DateRange = { start: CalendarDate | undefined; end: CalendarDate | undefined }
 function toDateOnly(d: CalendarDate): string {

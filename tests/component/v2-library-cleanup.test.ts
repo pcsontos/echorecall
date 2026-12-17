@@ -5,11 +5,11 @@ import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { CalendarDate } from '@internationalized/date'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 
 // #138: "Könyvtár takarítása" from the v2 Library header's ⋯ menu: delete every Recording
 // that matches a voice and/or creation date range. Tested at the page seam (#113): mount
-// /v2/library and fake only the HTTP API (the list, the catalog and bulk-clean).
+// /library and fake only the HTTP API (the list, the catalog and bulk-clean).
 
 interface RecordingFixture {
   id: string

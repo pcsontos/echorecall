@@ -4,10 +4,10 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2LibraryPage from '~/pages/v2/library.vue'
+import V2LibraryPage from '~/pages/library.vue'
 
 // #136: the "Tömeges címkézés" dialog of the v2 Library (several Tags across the selected
-// Recordings, with a preview), tested at the page seam (#113): mount /v2/library and fake
+// Recordings, with a preview), tested at the page seam (#113): mount /library and fake
 // only the HTTP API.
 
 interface RecordingFixture {

@@ -4,10 +4,11 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
-import V2GeneratePage from '~/pages/v2/generate.vue'
+import V2GeneratePage from '~/pages/generate.vue'
+import AppLayout from '~/layouts/default.vue'
 
 // #124: Recently generated on the v2 Generate screen, tested at the page seam (#113):
-// mount /v2/generate and fake only the HTTP API. The faked Library is a plain array the
+// mount /generate and fake only the HTTP API. The faked Library is a plain array the
 // GET handler reads newest first; a successful POST adds a Recording to it, as the real
 // server does. happy-dom cannot play audio, so play/pause on the media element are spied.
 
@@ -145,6 +146,26 @@ describe('v2 Generate: Recently generated (#124)', () => {
     await settle()
 
     expect(recentNames(w)).toEqual(['new-2.mp3', 'new-1.mp3', 'old.mp3'])
+  })
+
+  it('updates the sidebar Library count after a run adds Recordings (#152)', async () => {
+    library = [recording('old', '2026-12-10T08:00:00.000Z')]
+    const Shell = defineComponent({
+      setup: () => () => h(UApp, null, { default: () => h(AppLayout, null, { default: () => h(V2GeneratePage) }) }),
+    })
+    wrapper = await mountSuspended(Shell)
+    await settle()
+    const w = wrapper
+    const count = () => w.find('[data-test="v2-nav-library-count"]').text()
+    expect(count()).toBe('1')
+
+    await w.find('[data-test="add-text-input"]').setValue('first')
+    await w.find('[data-test="add-text-submit"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-test="action-generate"]').trigger('click')
+    await settle()
+
+    expect(count()).toBe('2')
   })
 
   it('plays a Recording in place, and starting another one stops the previous', async () => {

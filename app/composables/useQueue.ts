@@ -63,7 +63,6 @@ export interface QueueCost {
  * The cost estimate of what a Generate run would process (#122, v2 Queue panel): the
  * checked items if any, otherwise the whole queue. Same rules as `QueueCost` (unavailable
  * items are counted, never summed as $0). `selectedCount` is 0 when nothing is checked.
- * The old page keeps the whole-queue `queueCost` until cutover.
  */
 export interface TargetCost {
   totalUsd: number

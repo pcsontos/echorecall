@@ -15,6 +15,14 @@ export default defineNuxtConfig({
   // @nuxt/ui auto-registers @nuxt/icon, @nuxt/fonts and @nuxtjs/color-mode (default: system).
   modules: ['@nuxt/eslint', '@nuxt/test-utils/module', '@nuxt/ui', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
+  // The redesigned screens lived under /v2/* until the cutover (#152); old bookmarks and
+  // open tabs land on the final addresses (the browser keeps a #hash across the redirect).
+  routeRules: {
+    '/v2': { redirect: '/generate' },
+    '/v2/generate': { redirect: '/generate' },
+    '/v2/library': { redirect: '/library' },
+    '/v2/settings': { redirect: '/settings' },
+  },
   // Flat component names regardless of subdirectory (e.g. components/common/AppHeader.vue → <AppHeader>).
   components: [{ path: '~/components', pathPrefix: false }],
   typescript: {

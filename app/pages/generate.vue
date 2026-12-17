@@ -1,229 +1,108 @@
 <script setup lang="ts">
-import type { BatchBaseInput, Format, Metadata, Model } from '#core/client'
+import type { BatchBaseInput, BatchDocumentError, Format, Metadata, Model } from '#core/client'
+import type { QueueItem } from '../composables/useQueue'
+import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
+import { defaultMetadataFields } from '../composables/useViewPreferences'
 
-// 007 · The Generate surface (FR-002 cutover). Single vertically-scrolling page — page intro →
-// two-column editor (Script / Generation settings) with a full-width Metadata row below →
-// generation action bar + pending-queue panel. A focused queue builder: generated
-// recordings are managed on the separate Library tab (/library), so the Generate page does
-// not embed the Library workspace. Replaced the 005 two-pane QueueList + metadata editor.
-// Accent = the app's `indigo` primary.
-// View preferences are read first so the queue can be told which metadata fields are visible
-// (only visible fields are saved onto rows — Configure Visible Fields, 007).
-const { genSettings, setGenSetting, resetGenSetting, metadataFields, setMetadataFields } =
-  useViewPreferences()
+// The Generate screen (#115, at /generate since the cutover #152; #120 was the tracer
+// bullet): the Composer on the left and the Queue panel on the right, wired to a
+// page-owned useQueue. Tags, selection, running the Queue and Recently generated
+// follow in #122–#125. The Tags section (#121)
+// sits below the Composer: it starts from the Defaults, and only its visible fields
+// (Visible fields dialog, persisted per device) reach new Queue items. #123 runs the
+// generate target (selected items, else the Queue) behind the generation dialog, with the
+// page inert meanwhile; a failed item stays queued with an inline Retry. #125 adds queue
+// files (Save / Load queue, asking before a load replaces a non-empty Queue) and batch
+// import (Import → preview → append the valid candidates).
+const { t } = useI18n()
+
 const { catalog, loadCatalog } = useSpeechCatalog()
+const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
-  items,
-  voiceId,
-  model,
-  format,
-  speed,
-  metadata,
-  checkedIds,
-  generateTarget,
-  queueCost,
-  serialize,
-  loadDocument,
-  projectMetadata,
-  addItem,
-  appendImported,
-  removeItem,
-  removeMany,
-  toggleChecked,
-  toggleAll,
-  reorder,
-  clear: clearQueue,
-  applyMetadataToPending,
-  stampDerivedMetadata,
-  setDefaults,
+  items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
+  addItem, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+  applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
 })
-const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
-const { exportQueue, importQueue } = useQueueFile()
-const toast = useToast()
+const fieldsOpen = ref(false)
+// The field choice lives in localStorage, which the server cannot read: until the page is
+// mounted, render the default field set the server rendered, or hydration keeps the
+// server's fields and order.
+const hydrated = ref(false)
+const tagFields = computed(() =>
+  hydrated.value ? metadataFields.value : defaultMetadataFields(),
+)
+const settings = useComposerSettings({ voiceId, model, format, catalog })
 const {
-  state: batchImportState,
-  preview: batchPreview,
-  error: batchImportError,
-  selectBatchFile,
-  cancelBatchImport,
-  confirmedInputs,
-  finishBatchImport,
-  downloadBatchExample,
-} = useBatchImport()
-const { t } = useI18n()
-const batchStatusMessage = computed(() => {
-  if (batchImportState.value.status === 'reading' || batchImportState.value.status === 'parsing') {
-    return t('generateNext.batchImport.parsing', { filename: batchImportState.value.filename })
-  }
-  if (batchImportState.value.status === 'preview') {
-    return t('generateNext.batchImport.ready', {
-      valid: batchImportState.value.preview.counts.valid,
-      rejected: batchImportState.value.preview.counts.rejected,
-    })
-  }
-  return ''
-})
-const batchErrorMessage = computed(() => {
-  if (!batchImportError.value) return ''
-  const error = batchImportError.value
-  const message = t(`generateNext.batchImport.error.${error.code}`)
-  const location = [
-    error.path,
-    error.line === undefined ? undefined : `line ${error.line}`,
-    error.column === undefined ? undefined : `column ${error.column}`,
-  ].filter(Boolean).join(' · ')
-  return location ? `${message} (${location})` : message
-})
+  recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
+} = useRecentRecordings()
 
-// The first track number the derived Track counts up from (session-only, defaults to 1). Set
-// in the action bar; passed to stampDerivedMetadata so row 1 gets this number and later rows
-// increment from it. Not persisted — a fresh session starts back at 1.
+// --- Running a Generate (#123) -----------------------------------------------------
+const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
+// "Number from": the first track number of the run (session-only).
 const startTrack = ref(1)
+// The generation dialog shows the run's items and stays open on the summary until the
+// user dismisses it.
+const dialogOpen = ref(false)
+const runItems = ref<QueueItem[]>([])
 
-// Configure Visible Fields modal state (007): the applied set persists via useViewPreferences,
-// which drives both the form's rendered fields and the queue's metadata projection.
-const metadataFieldsOpen = ref(false)
-function onApplyMetadataFields(next: typeof metadataFields.value) {
-  setMetadataFields(next)
-}
-
-// 007 · US3 (G-DEFAULTS, FR-012/FR-013). Each of Voice/Model/Format resolves as
-// last-selected (client, `genSettings`) → configured default (server) → built-in fallback.
-// The configured half is fetched once on mount. Explicit update handlers persist user changes
-// and protect choices made while the defaults request is still pending from being overwritten
-// by initialization. A per-field reset forgets the last-selected value and restores the
-// configured default (or the built-in fallback when none is configured). Speed is not resolved here:
-// synthesis always runs at 1× (`speed` stays the queue's fixed default), so it has no
-// UI control and no defaults resolution.
-type ConfiguredDefaults = { voiceId?: string; model?: string; format?: string }
-type GenSettingField = keyof ConfiguredDefaults
-const configuredDefaults = ref<ConfiguredDefaults>({})
-const settingsReady = ref(false)
-const settingsChangedDuringLoad = new Set<GenSettingField>()
-
-const fallbackVoice = () => catalog.value.voices[0]?.id ?? ''
-
-function resolveSettings() {
-  const ls = genSettings.value
-  const cd = configuredDefaults.value
-  if (!settingsChangedDuringLoad.has('voiceId')) {
-    voiceId.value = ls.voiceId ?? cd.voiceId ?? fallbackVoice()
-  }
-  if (!settingsChangedDuringLoad.has('model')) {
-    model.value = (ls.model ?? cd.model ?? 'gpt-4o-mini-tts') as Model
-  }
-  if (!settingsChangedDuringLoad.has('format')) {
-    format.value = (ls.format ?? cd.format ?? 'mp3') as Format
-  }
-}
-
-function onVoiceChanged(value: string) {
-  if (!settingsReady.value) settingsChangedDuringLoad.add('voiceId')
-  voiceId.value = value
-  setGenSetting('voiceId', value)
-}
-
-function onModelChanged(value: Model) {
-  if (!settingsReady.value) settingsChangedDuringLoad.add('model')
-  model.value = value
-  setGenSetting('model', value)
-}
-
-function onFormatChanged(value: Format) {
-  if (!settingsReady.value) settingsChangedDuringLoad.add('format')
-  format.value = value
-  setGenSetting('format', value)
-}
-
-/** Per-field reset (FR-013): forget the last-selected value, restore the configured default. */
-function onResetSetting(field: GenSettingField) {
-  resetGenSetting(field)
-  if (!settingsReady.value) settingsChangedDuringLoad.delete(field)
-  const cd = configuredDefaults.value
-  if (field === 'voiceId') voiceId.value = cd.voiceId ?? fallbackVoice()
-  else if (field === 'model') model.value = (cd.model ?? 'gpt-4o-mini-tts') as Model
-  else format.value = (cd.format ?? 'mp3') as Format
-}
-
-// Hidden inputs: `.json` saved-queue load and the unified batch picker.
-const queueFileInput = ref<HTMLInputElement | null>(null)
-const batchFileInput = ref<HTMLInputElement | null>(null)
-const pendingDoc = ref<ReturnType<typeof serialize> | null>(null)
-const confirmReplace = ref(false)
-const importError = ref<string | null>(null)
-
-onMounted(async () => {
-  // Catalog, default tags, and generation defaults are best-effort: a degraded/offline env
-  // just falls back to built-ins rather than blanking the whole page.
-  try {
-    await loadCatalog()
-  } catch {
-    // catalog optional — useSpeechCatalog already keeps builtin + catalogError
-  }
-  try {
-    const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')
-    if (defaultTags && Object.keys(defaultTags).length > 0) setDefaults(defaultTags)
-  } catch {
-    // defaults optional
-  }
-  try {
-    const { generationDefaults } = await $fetch<{ generationDefaults: ConfiguredDefaults }>(
-      '/api/settings/generation-defaults',
-    )
-    configuredDefaults.value = generationDefaults ?? {}
-  } catch {
-    // generation defaults optional
-  }
-  // Resolve the three controls (last-selected → configured → fallback), preserving any
-  // explicit user choices made while these best-effort requests were pending.
-  resolveSettings()
-  await nextTick()
-  settingsReady.value = true
-})
-
-function onAdd(text: string) {
-  addItem(text)
-}
-
-/** Bulk-remove the currently checked rows from the queue (client-only, no confirm needed). */
-function onDeleteSelected() {
-  removeMany([...checkedIds.value])
-}
-
-// 007 · US4 (G-CANCEL, FR-014): the generation progress modal opens on Generate,
-// disables the page while the run is in flight (`generating`), and — via the modal's
-// in-modal confirm — allows a graceful stop. It stays open on the end summary until the
-// user dismisses it (`done`), which closes it and resets the progress state.
-const progressOpen = ref(false)
-
-async function onGenerate() {
-  if (items.value.length === 0 || generating.value) return
-  // Resolve the target once (checked-else-all), stamp the form metadata onto its
-  // un-edited rows, derive the Title + Track that are not user-editable on Generate,
-  // then generate and drop each success from the queue. useGeneration stamps a blank
-  // recording date per item and retains it only when that item succeeds (US6 / FR-020).
-  const target = generateTarget.value
+/** Generate the given Queue items: each success leaves the Queue, failures stay. */
+async function run(target: QueueItem[]) {
+  if (target.length === 0 || generating.value) return
+  // Stamp the Tags onto un-edited items, then derive Title + Track.
+  // A failed item keeps the Track of its first attempt: earlier items may have left the
+  // Queue since, and renumbering it by its new position would repeat a used number.
+  const failedTracks = new Map(
+    target.filter((i) => i.status === 'failed').map((i) => [i, i.metadata.track]),
+  )
   applyMetadataToPending(target)
   stampDerivedMetadata(target, startTrack.value)
+  for (const [item, track] of failedTracks) item.metadata = { ...item.metadata, track }
   reset()
-  progressOpen.value = true
+  runItems.value = [...target]
+  dialogOpen.value = true
   await generateAll(target, speed.value, removeItem)
-  // Generated recordings are managed on the Library tab (/library); the run's outcome is
-  // shown in the progress modal's end summary.
+  // #124: the run's new Recordings join "Recently generated" (a stopped run included),
+  // and the sidebar's Library count follows (#152).
+  if (progress.value.succeeded.length > 0) {
+    void refreshLibraryTotal()
+    await loadRecent()
+  }
 }
 
-/** The modal's cancel-confirm was accepted: request a graceful stop (finish in-flight). */
-function onProgressConfirmCancel() {
-  requestCancel()
+/** Generate the Queue items with these ids, in Queue order (row Retry, done dialog Retry). */
+function runByIds(ids: string[]) {
+  const wanted = new Set(ids)
+  return run(items.value.filter((i) => wanted.has(i.clientId)))
 }
-
-/** Dismiss the end summary: close the modal and clear the progress state. */
-function onProgressDone() {
-  progressOpen.value = false
+function onDialogDone() {
+  dialogOpen.value = false
   reset()
+}
+
+// --- Queue files and batch import (#125) -------------------------------------------
+const { exportQueue, importQueue } = useQueueFile()
+const {
+  state: batchState, preview: batchPreview, error: batchError, selectBatchFile, cancelBatchImport,
+  confirmedInputs, finishBatchImport, downloadBatchExample,
+} = useBatchImport()
+const toast = useToast()
+// The last queue or batch file that could not be used, shown in the Queue panel until
+// dismissed or replaced by the next pick.
+const fileError = ref<FileError | null>(null)
+const queueFileInput = ref<HTMLInputElement | null>(null)
+const batchFileInput = ref<HTMLInputElement | null>(null)
+// A loaded queue file waiting for the Replace queue answer (the Queue was not empty).
+const pendingDoc = ref<QueueFileDocument | null>(null)
+
+/** Take the file the picker returned and reset the input, so the same file can be picked again. */
+function takePickedFile(event: Event): File | undefined {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  return file
 }
 
 function onSaveQueue() {
@@ -236,52 +115,56 @@ function onSaveQueue() {
   })
 }
 
-function onLoadQueue() {
-  queueFileInput.value?.click()
-}
-
-function onImportBatch() {
-  batchFileInput.value?.click()
-}
-
-/** Validate a picked `.json` queue file and replace the queue with its rows. */
+/** Validate a picked queue file; replace the Queue at once if empty, else ask first. */
 async function onQueueFileChosen(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = '' // allow re-selecting the same file
+  const file = takePickedFile(event)
   if (!file) return
   const result = await importQueue(file)
   if (!result.ok) {
-    importError.value = t(`generate.queueFile.error.${result.reason}`)
+    fileError.value = { source: 'queue', message: t(`generate.queueFile.error.${result.reason}`) }
     return
   }
-  importError.value = null
-  if (items.value.length > 0) {
-    pendingDoc.value = result.doc
-    confirmReplace.value = true
-  } else {
-    loadDocument(result.doc)
-  }
+  fileError.value = null
+  if (items.value.length > 0) pendingDoc.value = result.doc
+  else loadDocument(result.doc)
 }
-
 function onConfirmReplace() {
   if (pendingDoc.value) loadDocument(pendingDoc.value)
   pendingDoc.value = null
-  confirmReplace.value = false
 }
 
-function onCancelReplace() {
-  pendingDoc.value = null
-  confirmReplace.value = false
+/** A batch file that cannot be used: the reason, then where in the file, if known. */
+function batchErrorMessage(error: BatchDocumentError): string {
+  const location = [
+    error.path,
+    error.line === undefined ? undefined : t('shell.generate.batchImport.line', { line: error.line }),
+    error.column === undefined ? undefined : t('shell.generate.batchImport.column', { column: error.column }),
+  ].filter(Boolean).join(' · ')
+  const message = t(`generateNext.batchImport.error.${error.code}`)
+  return location ? `${message} (${location})` : message
 }
+// Screen readers hear the parsing and the preview, which can take a moment for a big file.
+const batchStatus = computed(() => {
+  const state = batchState.value
+  if (state.status === 'reading' || state.status === 'parsing') {
+    return t('generateNext.batchImport.parsing', { filename: state.filename })
+  }
+  if (state.status === 'preview') {
+    return t('generateNext.batchImport.ready', {
+      valid: state.preview.counts.valid, rejected: state.preview.counts.rejected,
+    })
+  }
+  return ''
+})
+watch(batchError, (error) => {
+  if (error) fileError.value = { source: 'batch', message: batchErrorMessage(error) }
+})
 
-/** Freeze current Generate values, then parse a picked batch into a preview. */
+/** Freeze the current voice settings and Tags, then parse the picked batch into a preview. */
 async function onBatchFileChosen(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+  const file = takePickedFile(event)
   if (!file) return
-  importError.value = null
+  fileError.value = null
   const base: BatchBaseInput = {
     voiceId: voiceId.value,
     model: model.value,
@@ -290,129 +173,116 @@ async function onBatchFileChosen(event: Event) {
   }
   await selectBatchFile(file, base)
 }
-
 function onConfirmBatchImport() {
   if (!batchPreview.value?.canConfirm) return
-  const filename = batchPreview.value.filename
-  const metadataMode = batchPreview.value.format === 'text' ? 'text' : 'structured'
-  const appended = appendImported(confirmedInputs(), filename, { metadataMode })
+  const { filename, format: batchFormat, counts } = batchPreview.value
+  const appended = appendImported(confirmedInputs(), filename, {
+    metadataMode: batchFormat === 'text' ? 'text' : 'structured',
+  })
   finishBatchImport(appended.length)
-}
-
-function onCancelBatchImport() {
-  cancelBatchImport()
-  nextTick(() => {
-    document.querySelector<HTMLButtonElement>('[data-test="action-import-batch"]')?.focus()
+  toast.add({
+    title: t('generateNext.batchImport.success', { added: appended.length, rejected: counts.rejected, filename }),
+    color: 'success',
+    icon: 'i-lucide-check',
   })
 }
+function onCancelBatchImport() {
+  cancelBatchImport()
+  nextTick(() => document.querySelector<HTMLElement>('[data-test="action-import-batch"]')?.focus())
+}
+
+onMounted(async () => {
+  hydrated.value = true
+  void loadRecent()
+  try {
+    await loadCatalog()
+  } catch {
+    // useSpeechCatalog already falls back to the built-in catalog
+  }
+  try {
+    const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')
+    if (defaultTags && Object.keys(defaultTags).length > 0) setDefaults(defaultTags)
+  } catch {
+    // Defaults are optional: the Tags then start empty
+  }
+  await settings.resolve()
+})
 </script>
 
 <template>
-  <div data-test="generate-next" class="flex flex-col gap-6" :inert="generating">
-    <!-- Page intro -->
-    <section data-test="gen-page-intro" class="flex flex-col gap-1">
-      <h1 class="text-xl font-semibold">{{ t('generateNext.intro.title') }}</h1>
-      <p class="text-sm text-muted">{{ t('generateNext.intro.subtitle') }}</p>
-    </section>
+  <div data-test="v2-generate" class="flex min-h-0 flex-1" :inert="generating">
+    <div class="flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto px-10 pt-9 pb-8">
+      <header class="flex flex-col gap-1.5">
+        <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.generate') }}</p>
+        <h1 class="text-[28px] leading-[34px] font-bold tracking-[-0.025em] text-highlighted">
+          {{ t('shell.generate.title') }}
+        </h1>
+      </header>
 
-    <!-- Two-column generation editor: Script + Generation settings on the top row,
-         Metadata on its own full-width row below (no resizable split — FR-003). -->
-    <section data-test="gen-editor" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div data-test="gen-col-script" class="flex flex-col gap-2">
-        <ScriptEntryPanel @add="onAdd" />
-      </div>
-      <div data-test="gen-col-settings" class="flex flex-col gap-2">
-        <p
-          v-if="catalog.catalogError"
-          data-test="catalog-error"
-          role="status"
-          class="text-sm text-muted"
-        >
-          {{ t(`generateNext.settings.catalogError.${catalog.catalogError}`) }}
-        </p>
-        <GenerationSettingsPanel
-          :voice-id="voiceId"
-          :model="model"
-          :format="format"
-          :voices="catalog.voices"
-          :models="catalog.models"
-          :rates="catalog.rates"
-          @update:voice-id="onVoiceChanged"
-          @update:model="onModelChanged"
-          @update:format="onFormatChanged"
-          @reset="onResetSetting"
-        />
-      </div>
-      <div data-test="gen-col-metadata" class="flex flex-col gap-2 lg:col-span-2">
-        <MetadataFields
-          v-model="metadata"
-          :fields="metadataFields"
-          @configure="metadataFieldsOpen = true"
-        />
-      </div>
-    </section>
-
-    <!-- Generation action bar + pending-queue panel -->
-    <section data-test="gen-action-bar-region" class="flex flex-col gap-3">
-      <GenerationActionBar
-        v-model:start-track="startTrack"
-        :queue-count="items.length"
-        :busy="generating"
-        :total-usd="queueCost.totalUsd"
-        :unavailable-count="queueCost.unavailableCount"
-        @save-queue="onSaveQueue"
-        @load-queue="onLoadQueue"
-        @import-batch="onImportBatch"
-        @download-batch-example="downloadBatchExample"
-        @generate="onGenerate"
+      <V2Composer
+        :voice-id="voiceId"
+        :model="model"
+        :format="format"
+        :voices="catalog.voices"
+        :models="catalog.models"
+        :rates="catalog.rates"
+        @update:voice-id="(v: string) => settings.set('voiceId', v)"
+        @update:model="(v: Model) => settings.set('model', v)"
+        @update:format="(v: Format) => settings.set('format', v)"
+        @add="addItem"
       />
-      <QueuePanel
-        :items="items"
-        :cost="queueCost"
-        :selected-ids="checkedIds"
-        @remove="removeItem"
-        @toggle="toggleChecked"
-        @toggle-all="toggleAll(items)"
-        @delete-selected="onDeleteSelected"
-        @reorder="reorder"
-        @clear="clearQueue"
-      />
-      <p v-if="importError" data-test="queue-import-error" role="alert" class="text-sm text-error">
-        {{ importError }}
-      </p>
-      <p
-        v-if="batchStatusMessage"
-        data-test="batch-import-status"
-        role="status"
-        aria-live="polite"
-        class="sr-only"
-      >
-        {{ batchStatusMessage }}
-      </p>
-      <p
-        v-if="batchImportError"
-        data-test="batch-import-error"
-        role="alert"
-        class="text-sm text-error"
-      >
-        {{ batchErrorMessage }}
-      </p>
-      <p
-        v-if="batchImportState.status === 'imported'"
-        data-test="batch-import-success"
-        role="status"
-        class="text-sm text-success"
-      >
-        {{ t('generateNext.batchImport.success', {
-          added: batchImportState.added,
-          rejected: batchImportState.rejected,
-          filename: batchImportState.filename,
-        }) }}
-      </p>
-    </section>
 
-    <!-- Hidden saved-queue and unified batch inputs (display:none keeps them out of the
-         tab order / a11y tree; the action-bar buttons are the accessible triggers). -->
+      <V2TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
+
+      <V2RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
+    </div>
+
+    <V2VisibleFieldsDialog
+      v-model:open="fieldsOpen"
+      :fields="metadataFields"
+      :defaults="defaultMetadataFields"
+      :label="(id) => t(`generate.metadata.${id}`)"
+      :title="t('shell.generate.fields.title')"
+      :description="t('shell.generate.fields.description')"
+      field-test-prefix="mfield"
+      dialog-test-prefix="metadata-fields"
+      @apply="setMetadataFields"
+    />
+
+    <!-- Teleports to <body>, so the page's inert never reaches it. -->
+    <V2GenerationDialog
+      :open="dialogOpen"
+      :progress="progress"
+      :items="runItems"
+      @confirm-cancel="requestCancel"
+      @retry-failed="runByIds(progress.failed.map((f) => f.clientId))"
+      @done="onDialogDone"
+    />
+
+    <V2QueuePanel
+      v-model:start-track="startTrack"
+      :items="items"
+      :cost="queueCost"
+      :target-cost="targetCost"
+      :selected-ids="checkedIds"
+      :file-error="fileError"
+      @generate="run(generateTarget)"
+      @retry="(id: string) => runByIds([id])"
+      @remove="removeItem"
+      @reorder="reorder"
+      @toggle="toggleChecked"
+      @toggle-all="toggleAll(items)"
+      @delete-selected="removeMany([...checkedIds])"
+      @clear="clear"
+      @save-queue="onSaveQueue"
+      @load-queue="queueFileInput?.click()"
+      @download-batch-example="downloadBatchExample"
+      @import-batch="batchFileInput?.click()"
+      @dismiss-file-error="fileError = null"
+    />
+
+    <!-- Hidden file pickers (display:none keeps them out of the tab order; the Queue panel's
+         menu items and Import button are the accessible triggers). -->
     <input
       ref="queueFileInput"
       data-test="queue-file-input"
@@ -430,7 +300,9 @@ function onCancelBatchImport() {
       @change="onBatchFileChosen"
     >
 
-    <BatchImportPreviewDialog
+    <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
+
+    <V2BatchImportPreviewDialog
       v-if="batchPreview"
       :open="true"
       :preview="batchPreview"
@@ -438,32 +310,15 @@ function onCancelBatchImport() {
       @cancel="onCancelBatchImport"
     />
 
-    <ConfirmDialog
-      :open="confirmReplace"
-      :title="t('generate.queueFile.replaceTitle')"
-      :message="t('generate.queueFile.replaceMessage', { count: items.length })"
-      :confirm-label="t('generate.queueFile.replaceConfirm')"
-      :cancel-label="t('generate.queueFile.replaceCancel')"
+    <V2ConfirmDialog
+      :open="pendingDoc !== null"
+      :title="t('shell.generate.replaceQueue.title')"
+      :message="t('shell.generate.replaceQueue.message', items.length)"
+      :confirm-label="t('shell.generate.replaceQueue.confirm')"
+      :cancel-label="t('shell.generate.replaceQueue.cancel')"
+      icon="i-lucide-repeat"
       @confirm="onConfirmReplace"
-      @cancel="onCancelReplace"
-    />
-
-    <!-- Generation progress modal (US4 — teleports to body, so the inert root above
-         never disables it). Opens on Generate; the modal's in-modal confirm drives a
-         graceful stop; the end summary stays until dismissed. -->
-    <GenerationProgressModal
-      :open="progressOpen"
-      :progress="progress"
-      @confirm-cancel="onProgressConfirmCancel"
-      @done="onProgressDone"
-    />
-
-    <!-- Configure Visible Fields modal for the metadata editor (007): toggle + reorder the
-         fields; only visible fields render in the form and are saved onto queue rows. -->
-    <MetadataFieldsDialog
-      v-model:open="metadataFieldsOpen"
-      :fields="metadataFields"
-      @apply="onApplyMetadataFields"
+      @cancel="pendingDoc = null"
     />
   </div>
 </template>
