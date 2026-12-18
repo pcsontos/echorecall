@@ -8,7 +8,7 @@ at specs/009-litellm-tts-gateway/plan.md
 
 ### Issue tracker
 
-Issues and specs live as GitHub issues in `pcsontos/echorecall`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in the private `pcsontos/issue-tracker` repo, labelled `project-echorecall`, managed with the `gh` CLI. Never open issues in `pcsontos/echorecall`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
