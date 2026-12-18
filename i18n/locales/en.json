@@ -95,7 +95,6 @@
       "configureFields": "Configure visible fields",
       "fields": {
         "name": "Name",
-        "sourceText": "Source text",
         "title": "Title",
         "artist": "Artist",
         "album": "Album",
@@ -394,6 +393,11 @@
       "inspector": {
         "title": "Tags · ID3v2.4",
         "sourceText": "Source text",
+        "copy": "Copy",
+        "copyLabel": "Copy: Source text",
+        "copied": "Source text copied",
+        "copyFailed": "Could not copy the Source text",
+        "copyFailedHint": "The browser allows copying only on HTTPS or localhost, and with permission.",
         "empty": "Select a recording to see its tags.",
         "edited": "Edited",
         "unsaved": "{n} unsaved change | {n} unsaved changes",

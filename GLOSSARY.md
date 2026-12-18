@@ -25,8 +25,12 @@ _Avoid_: Provider, proxy, backend
 ### Keeping audio
 
 **Recording** _(Magyar UI: Felvétel)_:
-One generated audio file in the **Library**, carrying its **Tags** and source text.
+One generated audio file in the **Library**, carrying its **Tags** and **Source text**.
 _Avoid_: Generation (as a noun), clip, track, file
+
+**Source text** _(Magyar UI: Forrásszöveg)_:
+The exact text a **Recording** was **generated** from; it never changes afterwards.
+_Avoid_: Transcript, script, notes
 
 **Library** _(Magyar UI: Könyvtár)_:
 The permanent collection of all **Recordings**.
