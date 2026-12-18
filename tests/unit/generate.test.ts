@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { generateSpeech, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/generate'
+import { effectiveSpeed, generateSpeech, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/generate'
 import {
   EmptyInputError,
   InputTooLongError,
@@ -146,6 +146,17 @@ describe('generateSpeech', () => {
     const under = recordingProvider()
     await generateSpeech(under.provider, { text: 'hi', voiceId: 'alloy', model: 'tts-1', speed: 0.1 })
     expect(under.calls[0]!.speed).toBe(0.25)
+  })
+
+  it('always runs gpt-4o-mini-tts, the default model too, at 1×', async () => {
+    const { provider, calls } = recordingProvider()
+    await generateSpeech(provider, { text: 'hi', voiceId: 'alloy', model: 'gpt-4o-mini-tts', speed: 1.5 })
+    await generateSpeech(provider, { text: 'hi', voiceId: 'alloy', speed: 1.5 })
+    expect(calls.map((c) => c.speed)).toEqual([1, 1])
+    // What the route stores on the Recording.
+    expect(effectiveSpeed('gpt-4o-mini-tts', 1.5)).toBe(1)
+    expect(effectiveSpeed(undefined, 1.5)).toBe(1)
+    expect(effectiveSpeed('tts-1', 1.5)).toBe(1.5)
   })
 
   it('forwards instructions only for gpt-4o-mini-tts', async () => {

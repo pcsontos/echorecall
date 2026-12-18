@@ -12,6 +12,7 @@ function cloneBase(base: BatchBaseInput): BatchBaseInput {
     voiceId: base.voiceId,
     model: base.model,
     format: base.format,
+    speed: base.speed,
     ...(base.instructions === undefined ? {} : { instructions: base.instructions }),
     metadata: structuredClone(base.metadata),
   }

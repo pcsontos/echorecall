@@ -1,4 +1,4 @@
-import { generateSpeech, normalizeSpeed } from '#core'
+import { effectiveSpeed, generateSpeech } from '#core'
 import type { Format, Metadata, Model } from '#core'
 import { getLibraryService, getTtsProvider } from '../utils/container'
 import { respondError } from '../utils/errors'
@@ -41,9 +41,9 @@ export default defineEventHandler(async (event) => {
         voiceId: input.voiceId,
         model: (input.model as Model | undefined) ?? null,
         format: input.format as Format | undefined,
-        // Persist the speed actually used for synthesis (clamped), not the raw
-        // request value, so the library row matches the produced clip.
-        speed: normalizeSpeed(input.speed),
+        // Persist the speed actually used for synthesis (clamped, 1 where the model
+        // ignores it), not the raw request value, so the library row matches the clip.
+        speed: effectiveSpeed(input.model, input.speed),
         metadata: body?.metadata ?? {},
       },
       bytes,

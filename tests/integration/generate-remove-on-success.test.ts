@@ -38,7 +38,7 @@ describe('Generate target = checked-else-all (FR-005a)', () => {
     q.toggleChecked(c.clientId)
 
     const gen = useGeneration()
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     // a and c succeeded → removed; b was never targeted and remains queued.
     expect(q.items.value.map((i) => i.clientId)).toEqual([b.clientId])
@@ -60,7 +60,7 @@ describe('Remove-on-success, retain failures (FR-005b)', () => {
     const boom = q.addItem('boom')!
 
     const gen = useGeneration()
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     expect(q.items.value.map((i) => i.clientId)).toEqual([boom.clientId])
     expect(q.items.value[0]!.status).toBe('failed')

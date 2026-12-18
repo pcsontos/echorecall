@@ -35,7 +35,7 @@ const hydrated = ref(false)
 const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
-const settings = useComposerSettings({ voiceId, model, format, catalog })
+const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {
   const code = catalog.value.catalogError
@@ -69,7 +69,7 @@ async function run(target: QueueItem[]) {
   reset()
   runItems.value = [...target]
   dialogOpen.value = true
-  await generateAll(target, speed.value, removeItem)
+  await generateAll(target, removeItem)
   // #124: the run's new Recordings join "Recently generated" (a stopped run included),
   // and the sidebar's Library count follows (#152).
   if (progress.value.succeeded.length > 0) {
@@ -180,6 +180,7 @@ async function onBatchFileChosen(event: Event) {
     voiceId: voiceId.value,
     model: model.value,
     format: format.value,
+    speed: speed.value,
     metadata: projectMetadata(metadata.value),
   })
   await selectBatchFile(file, settings.ready.value ? currentBase() : settings.whenResolved.then(currentBase))
@@ -246,12 +247,14 @@ onMounted(async () => {
         :voice-id="voiceId"
         :model="model"
         :format="format"
+        :speed="speed"
         :voices="catalog.voices"
         :models="catalog.models"
         :rates="catalog.rates"
         @update:voice-id="(v: string) => settings.set('voiceId', v)"
         @update:model="(v: Model) => settings.set('model', v)"
         @update:format="(v: Format) => settings.set('format', v)"
+        @update:speed="(v: number) => settings.set('speed', v)"
         @add="addItem"
       />
 

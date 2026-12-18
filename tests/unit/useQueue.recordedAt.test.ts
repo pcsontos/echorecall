@@ -44,7 +44,7 @@ describe('recording-date default at successful generation time', () => {
     Object.assign(explicit, { metadata: { recordedAt: '2020-01-01' }, metadataEdited: true })
     const generation = useGeneration()
 
-    await generation.generateAll(queue.items.value, queue.speed.value)
+    await generation.generateAll(queue.items.value)
 
     expect(requestDates).toEqual(['2026-07-19', '2020-01-01'])
     expect(blank.metadata.recordedAt).toBe('2026-07-19')
@@ -57,13 +57,13 @@ describe('recording-date default at successful generation time', () => {
     const generation = useGeneration()
 
     shouldFail = true
-    await generation.generateAll([item], queue.speed.value)
+    await generation.generateAll([item])
     expect(requestDates).toEqual(['2026-07-19'])
     expect(item.metadata.recordedAt).toBeUndefined()
 
     shouldFail = false
     vi.setSystemTime(new Date(2026, 6, 20, 9, 0, 0))
-    await generation.generateAll([item], queue.speed.value)
+    await generation.generateAll([item])
 
     expect(requestDates).toEqual(['2026-07-19', '2026-07-20'])
     expect(item.metadata.recordedAt).toBe('2026-07-20')
@@ -76,7 +76,7 @@ describe('recording-date default at successful generation time', () => {
     const generation = useGeneration()
     shouldFail = true
 
-    await generation.generateAll([item], queue.speed.value)
+    await generation.generateAll([item])
 
     expect(item.metadata.recordedAt).toBe('')
   })

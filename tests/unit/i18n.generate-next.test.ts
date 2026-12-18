@@ -91,6 +91,7 @@ const BATCH_IMPORT_PATHS = [
   'generateNext.batchImport.issue.invalidVoice',
   'generateNext.batchImport.issue.invalidModel',
   'generateNext.batchImport.issue.invalidFormat',
+  'generateNext.batchImport.issue.invalidSpeed',
   'generateNext.batchImport.issue.invalidMetadata',
 ] as const
 

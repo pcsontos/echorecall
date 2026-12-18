@@ -1,4 +1,4 @@
-import { isAcceptableModel, isAcceptableVoice, isKnownFormat } from '#core/client'
+import { isAcceptableModel, isAcceptableVoice, isKnownFormat, isValidSpeed } from '#core/client'
 
 // Per-device client view preferences, persisted in localStorage so a user's layout
 // choice survives reloads — no server, no schema. SSR-safe: when there is no
@@ -202,19 +202,20 @@ const METADATA_FIELDS_KEY = 'echorecall:viewprefs:metadataFields'
 //
 // The Generate editor resolves each of Voice/Model/Format as last-selected → configured
 // default → built-in fallback (FR-012). The last-selected half lives here: a partial
-// `{ voiceId?, model?, format? }` persisted per-device in localStorage. A per-field reset
+// `{ voiceId?, model?, format?, speed? }` persisted per-device in localStorage. A per-field reset
 // drops just that field so it falls back to the configured default (FR-013). Reads keep
-// only well-typed fields; SSR-safe fallback to {}. Speed is not remembered — synthesis
-// always runs at 1×.
+// only well-typed fields; SSR-safe fallback to {}. The Tempo (`speed`) is remembered too, but
+// has no configured default: it falls back to 1×.
 // ---------------------------------------------------------------------------
 
 /** The generation-settings fields that remember a last-selected value. */
-export type GenSettingField = 'voiceId' | 'model' | 'format'
+export type GenSettingField = 'voiceId' | 'model' | 'format' | 'speed'
 
 export interface GenSettingsPref {
   voiceId?: string
   model?: string
   format?: string
+  speed?: number
 }
 
 const GEN_SETTINGS_KEY = 'echorecall:viewprefs:genSettings'
@@ -227,6 +228,7 @@ function sanitizeGenSettings(input: unknown): GenSettingsPref {
   if (typeof src.voiceId === 'string' && isAcceptableVoice(src.voiceId)) out.voiceId = src.voiceId.trim()
   if (typeof src.model === 'string' && isAcceptableModel(src.model)) out.model = src.model.trim()
   if (typeof src.format === 'string' && isKnownFormat(src.format)) out.format = src.format
+  if (isValidSpeed(src.speed)) out.speed = src.speed
   return out
 }
 
