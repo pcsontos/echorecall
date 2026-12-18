@@ -22,6 +22,18 @@ _Avoid_: Recording, clip, row
 The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
 _Avoid_: Provider, proxy, backend
 
+**Tempo** _(Magyar UI: Tempó)_:
+How fast the voice speaks, as a multiplier of its normal pace (1×).
+_Avoid_: Speed, rate, pace
+
+**Markup** _(Magyar UI: Szövegjelölő)_:
+An instruction in square brackets inside the text, such as `[pause 1s]` or `[slow]…[/slow]`, that shapes how the text is spoken and is never spoken itself.
+_Avoid_: Tag, SSML, control code
+
+**Reaction** _(Magyar UI: Reakció)_:
+A non-verbal sound written in square brackets inside the text, such as `[laughter]` or `[sigh]`, that the voice performs; only some models can.
+_Avoid_: Tag, emotion, sound effect
+
 ### Keeping audio
 
 **Recording** _(Magyar UI: Felvétel)_:
