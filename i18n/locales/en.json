@@ -285,6 +285,33 @@
       "composer": {
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
+        "reactions": {
+          "label": "Reactions",
+          "count": "{count} sounds",
+          "hint": "OmniVoice tags",
+          "hintDisabled": "OmniVoice only",
+          "disabled": "Only OmniVoice models perform Reactions; another model may read the tag aloud.",
+          "groups": {
+            "emotion": "Emotion",
+            "question": "Questioning sound",
+            "surprise": "Surprise"
+          },
+          "names": {
+            "laughter": "Laughter",
+            "sigh": "Sigh",
+            "confirmation-en": "Agreement",
+            "dissatisfaction-hnn": "Dissatisfaction",
+            "question-en": "Question (en)",
+            "question-ah": "Question (ah)",
+            "question-oh": "Question (oh)",
+            "question-ei": "Question (ei)",
+            "question-yi": "Question (yi)",
+            "surprise-ah": "Surprise (ah)",
+            "surprise-oh": "Surprise (oh)",
+            "surprise-wa": "Surprise (wa)",
+            "surprise-yo": "Surprise (yo)"
+          }
+        },
         "tempo": {
           "label": "Tempo",
           "hint": "Applies to new items",

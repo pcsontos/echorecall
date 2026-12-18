@@ -285,6 +285,33 @@
       "composer": {
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
+        "reactions": {
+          "label": "Reakciók",
+          "count": "{count} hang",
+          "hint": "OmniVoice-jelek",
+          "hintDisabled": "Csak OmniVoice",
+          "disabled": "A Reakciókat csak az OmniVoice-modellek adják elő; más modell felolvashatja a jelet.",
+          "groups": {
+            "emotion": "Érzelem",
+            "question": "Kérdő hang",
+            "surprise": "Meglepődés"
+          },
+          "names": {
+            "laughter": "Nevetés",
+            "sigh": "Sóhaj",
+            "confirmation-en": "Helyeslés",
+            "dissatisfaction-hnn": "Elégedetlenség",
+            "question-en": "Kérdés (en)",
+            "question-ah": "Kérdés (ah)",
+            "question-oh": "Kérdés (oh)",
+            "question-ei": "Kérdés (ei)",
+            "question-yi": "Kérdés (yi)",
+            "surprise-ah": "Meglepődés (ah)",
+            "surprise-oh": "Meglepődés (oh)",
+            "surprise-wa": "Meglepődés (wa)",
+            "surprise-yo": "Meglepődés (yo)"
+          }
+        },
         "tempo": {
           "label": "Tempó",
           "hint": "Az új tételekre érvényes",

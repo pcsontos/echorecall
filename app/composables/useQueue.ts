@@ -7,7 +7,7 @@ import type {
   Model,
   ResolvedQueueInput,
 } from '#core/client'
-import { MAX_INPUT_LENGTH, estimateItemCost } from '#core/client'
+import { MAX_INPUT_LENGTH, estimateItemCost, stripReactions } from '#core/client'
 import { toRaw } from 'vue'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
@@ -465,13 +465,13 @@ function sumEstimates(estimates: Iterable<CostEstimate | undefined>): { totalUsd
 }
 
 /**
- * Derive a row's title from its text (007): chopped at the first line break (the script
+ * Derive a row's title from its text (007), without its Reactions: chopped at the first line break (the script
  * textarea allows multi-line text, but a Title tag should hold only the first line — the rest
  * is discarded, not joined in), then the first 120 characters of that line, with an ellipsis
  * appended when longer. A first line of 120 characters or fewer is used as-is.
  */
 function deriveTitle(text: string): string {
-  const firstLine = text.split('\n')[0]!.trim()
+  const firstLine = stripReactions(text).trim().split('\n')[0]!.trim()
   return firstLine.length > 120 ? `${firstLine.slice(0, 120)}…` : firstLine
 }
 

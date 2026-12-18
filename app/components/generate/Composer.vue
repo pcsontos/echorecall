@@ -5,6 +5,7 @@ import {
   OTHER_MODEL_PROVIDER,
   estimateItemCost,
   modelProviderOf,
+  takesReactions,
   type CatalogEntry,
   type Format,
   type GatewayRate,
@@ -13,7 +14,7 @@ import {
 import { validateItemText, type TextRejection } from '../../composables/useQueue'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
-// Composer (#120, Paper "Generálás" › Composer): a large text area with the
+// Composer (#120, Paper "Generálás" › Composer): the Reactions toolbar, a large text area with the
 // character count and cost estimate, and the voice bar — Voice / Model / Format / Tempo pills,
 // the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
 // validated with validateItemText and emitted trimmed; the parent
@@ -87,6 +88,17 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+const textarea = useTemplateRef('textarea')
+/** Insert a tag at the cursor (after a selection, which is kept) and go back to the text. */
+function insertTag(tag: string) {
+  const el = textarea.value?.textareaRef
+  if (!el) return
+  // ponytail: setRangeText is not on the browser's undo stack; execCommand('insertText') would be.
+  el.setRangeText(tag, el.selectionEnd, el.selectionEnd, 'end')
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.focus()
+}
+
 const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accented/60'
 </script>
 
@@ -95,9 +107,16 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
     data-test="composer"
     class="flex flex-col rounded-2xl border border-default bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]"
   >
+    <div data-test="composer-toolbar" class="flex items-center justify-between border-b border-default px-3 py-2">
+      <ReactionsMenu :model="model" @insert="insertTag" />
+      <span aria-hidden="true" class="font-mono text-xs text-muted">
+        {{ t(`shell.generate.composer.reactions.${takesReactions(model) ? 'hint' : 'hintDisabled'}`) }}
+      </span>
+    </div>
     <div class="flex min-h-49 flex-col justify-between gap-3 px-6 pt-6 pb-5">
       <UFormField :error="errorMessage || undefined" :ui="{ error: 'mt-3 text-sm' }">
         <UTextarea
+          ref="textarea"
           v-model="text"
           data-test="add-text-input"
           variant="none"
