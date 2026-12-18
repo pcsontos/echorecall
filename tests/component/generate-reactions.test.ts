@@ -71,7 +71,7 @@ async function openMenu(w: VueWrapper) {
 }
 
 describe('Generate: Reactions', () => {
-  it('lists all 13 Reactions with a name and the exact tag', async () => {
+  it('lists all 13 Reactions with a name and the exact spelling', async () => {
     const w = await mountPage(OMNIVOICE)
     const rows = (await openMenu(w)).map((i) => i.text())
     expect(rows.map((r) => r.match(/\[.*\]$/)?.[0])).toEqual([
@@ -83,7 +83,7 @@ describe('Generate: Reactions', () => {
     expect(rows.join()).not.toContain('shell.') // no missing translation
   })
 
-  it('inserts the chosen tag at the cursor, keeps a selection, and returns focus to the text', async () => {
+  it('inserts the chosen Reaction at the cursor, keeps a selection, and returns focus to the text', async () => {
     const w = await mountPage(OMNIVOICE)
     await input(w).setValue('Jó napot!')
     input(w).element.setSelectionRange(0, 2)
@@ -92,7 +92,7 @@ describe('Generate: Reactions', () => {
 
     expect(input(w).element.value).toBe('Jó[sigh] napot!')
     expect(document.activeElement).toBe(input(w).element)
-    // Not checked: the caret lands after the tag. happy-dom's setRangeText('end') misplaces it.
+    // Not checked: the caret lands after the Reaction. happy-dom's setRangeText('end') misplaces it.
     expect(w.find('[data-test="script-charcount"]').text()).toMatch(/^15 /)
   })
 

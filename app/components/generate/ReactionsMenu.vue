@@ -2,10 +2,10 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { REACTIONS, takesReactions, type Model } from '#core/client'
 
-// The toolbar's Reactions menu (Paper "Generálás — Jelölő eszköztár"): emits the chosen tag.
+// The toolbar's Reactions menu (Paper "Generálás — Jelölő eszköztár"): emits the chosen Reaction.
 // Only OmniVoice performs Reactions, so for any other model the button is disabled and says why.
 const props = defineProps<{ model: Model }>()
-const emit = defineEmits<{ insert: [tag: string] }>()
+const emit = defineEmits<{ insert: [reaction: string] }>()
 const { t } = useI18n()
 
 const enabled = computed(() => takesReactions(props.model))
@@ -15,11 +15,14 @@ let chosen: string | undefined
 const items = computed<DropdownMenuItem[][]>(() =>
   Object.entries(REACTIONS).map(([group, names]) => [
     { type: 'label', label: t(`shell.generate.composer.reactions.groups.${group}`) },
-    ...names.map((name) => ({
-      label: t(`shell.generate.composer.reactions.names.${name}`),
-      tag: `[${name}]`,
-      onSelect: () => { chosen = `[${name}]` },
-    })),
+    ...names.map((name) => {
+      const reaction = `[${name}]`
+      return {
+        label: t(`shell.generate.composer.reactions.names.${name}`),
+        reaction,
+        onSelect: () => { chosen = reaction },
+      }
+    }),
   ]),
 )
 
@@ -63,7 +66,7 @@ const button = 'h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted'
         <span class="font-mono text-xs text-muted">{{ t('shell.generate.composer.reactions.count', { count }) }}</span>
       </div>
     </template>
-    <template #item-trailing="{ item }">{{ item.tag }}</template>
+    <template #item-trailing="{ item }">{{ item.reaction }}</template>
   </UDropdownMenu>
   <!-- aria-disabled, not disabled: the button must take hover and focus to show the reason. -->
   <UTooltip

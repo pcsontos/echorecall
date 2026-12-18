@@ -288,9 +288,9 @@
         "reactions": {
           "label": "Reactions",
           "count": "{count} sounds",
-          "hint": "OmniVoice tags",
+          "hint": "OmniVoice sounds",
           "hintDisabled": "OmniVoice only",
-          "disabled": "Only OmniVoice models perform Reactions; another model may read the tag aloud.",
+          "disabled": "Only OmniVoice models perform Reactions; another model may read them aloud.",
           "groups": {
             "emotion": "Emotion",
             "question": "Questioning sound",

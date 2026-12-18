@@ -89,12 +89,12 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 const textarea = useTemplateRef('textarea')
-/** Insert a tag at the cursor (after a selection, which is kept) and go back to the text. */
-function insertTag(tag: string) {
+/** Insert text at the cursor (after a selection, which is kept) and go back to the text. */
+function insertAtCursor(inserted: string) {
   const el = textarea.value?.textareaRef
   if (!el) return
   // ponytail: setRangeText is not on the browser's undo stack; execCommand('insertText') would be.
-  el.setRangeText(tag, el.selectionEnd, el.selectionEnd, 'end')
+  el.setRangeText(inserted, el.selectionEnd, el.selectionEnd, 'end')
   el.dispatchEvent(new Event('input', { bubbles: true }))
   el.focus()
 }
@@ -108,7 +108,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
     class="flex flex-col rounded-2xl border border-default bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]"
   >
     <div data-test="composer-toolbar" class="flex items-center justify-between border-b border-default px-3 py-2">
-      <ReactionsMenu :model="model" @insert="insertTag" />
+      <ReactionsMenu :model="model" @insert="insertAtCursor" />
       <span aria-hidden="true" class="font-mono text-xs text-muted">
         {{ t(`shell.generate.composer.reactions.${takesReactions(model) ? 'hint' : 'hintDisabled'}`) }}
       </span>
