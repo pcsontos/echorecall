@@ -62,7 +62,7 @@ they are no longer set via environment variables. Upgrading from a release that 
 ```bash
 pnpm test            # core unit + server integration (TTS provider mocked — no live calls)
 pnpm test:component  # Vue component tests (@nuxt/test-utils)
-pnpm test:adapters   # GATED: real taglib-wasm tagger (+ optional live OpenAI if keyed)
+pnpm test:adapters   # GATED: real taglib-wasm tagger and MP3 encoder (+ optional live OpenAI if keyed)
 pnpm typecheck       # nuxt typecheck
 pnpm lint            # eslint
 ```
