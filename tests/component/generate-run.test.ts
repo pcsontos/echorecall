@@ -5,6 +5,7 @@ import { defineEventHandler, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
+import { pickOption } from './select-menu'
 
 // #123: running a Generate from the Queue panel, tested at the page seam (#113): mount
 // /generate and fake only the HTTP API. The faked POST /api/generations holds every
@@ -12,7 +13,10 @@ import GeneratePage from '~/pages/generate.vue'
 // (item 1 running → stop requested → done).
 
 registerEndpoint('/api/tts/catalog', () => ({
-  voices: [{ id: 'nova', label: 'Nova', source: 'builtin' }],
+  voices: [
+    { id: 'nova', label: 'Nova', source: 'builtin' },
+    { id: 'coral', label: 'Coral', source: 'builtin' },
+  ],
   models: [{ id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' }],
   rates: {},
 }))
@@ -22,7 +26,7 @@ registerEndpoint('/api/settings/generation-defaults', () => ({
 }))
 
 type Outcome = { ok: true } | { ok: false; status: number; code: string; message: string }
-type PostedBody = { text: string; metadata: Record<string, unknown> }
+type PostedBody = { text: string; voiceId: string; metadata: Record<string, unknown> }
 interface Pending { body: PostedBody; settle: (o: Outcome) => void }
 
 let posted: PostedBody[] = []
@@ -255,6 +259,27 @@ describe('Generate: a failed Queue item and its Retry (#123)', () => {
 
     expect(posted.map((b) => b.text)).toEqual(['second'])
     expect(rowTexts(w)).toEqual(['third'])
+  })
+
+  it('a failed Queue item takes a working voice from the voice bar and is retried with it', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await generateButton(w).trigger('click')
+    await answer({ ok: false, status: 400, code: 'provider_error', message: 'Unknown voice' })
+    await click('progress-close')
+
+    await pickOption(w, 'voice', 'coral')
+    await w.find('[data-test="queue-row-checkbox"]').trigger('click')
+    await settle()
+    await w.find('[data-test="queue-apply-voice-bar"]').trigger('click')
+    await settle()
+    // The failed item shows the settings the retry will use.
+    expect(w.find('[data-test="queue-row"]').text()).toContain('coral · mp3')
+    await w.find('[data-test="queue-row-retry"]').trigger('click')
+    await answer()
+
+    expect(posted.map((b) => b.voiceId)).toEqual(['nova', 'coral'])
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
   })
 
   it('"Retry" in the done dialog generates the run\'s failed Queue items again, and only those', async () => {

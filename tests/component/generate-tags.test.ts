@@ -99,6 +99,15 @@ describe('Generate: Tags (#121)', () => {
     expect(queueTags(w)).toEqual([{ album: 'Hungarian lessons', comment: 'B1 · lesson 3' }])
   })
 
+  it('an edited Tag also updates the Queue items already waiting', async () => {
+    const w = await mountPage()
+    await addText(w, 'first')
+    await addText(w, 'second')
+    await w.find('[data-test="meta-album"]').setValue('Late album')
+    await flushPromises()
+    expect(queueTags(w)).toEqual([{ album: 'Late album' }, { album: 'Late album' }])
+  })
+
   it('collects Languages as chips with Enter and removes one with its ✕', async () => {
     const w = await mountPage()
     const input = w.find('[data-test="meta-language-input"]')

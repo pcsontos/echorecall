@@ -24,9 +24,6 @@ describe('useQueue queueCost (US5)', () => {
   })
 
   it('sums every estimable model into totalUsd, including gpt-4o-mini-tts', () => {
-    // The form model is now a live batch setting (it re-tags every queued row on change), so
-    // heterogeneous per-row models come from a per-row value (an imported or loaded queue),
-    // not from changing the form between adds.
     const q = useQueue()
     const a = q.addItem('aaaa')! // 4 chars → tts-1
     const b = q.addItem('bbbb')! // 1 word → gpt-4o-mini-tts (audio-duration estimate)
@@ -42,21 +39,20 @@ describe('useQueue queueCost (US5)', () => {
     expect(cost.totalUsd).toBeCloseTo((4 / 1_000_000) * 15 + gptCost + (2 / 1_000_000) * 30, 12)
   })
 
-  it('re-prices every queued row live when the form model changes (batch settings)', async () => {
-    // Regression: changing Voice/Model/Format on the form must rewrite the already-queued
-    // rows so the per-item + total cost recalculates immediately, not only for future rows.
-    // The write-through runs in a watcher (default flush), so await a tick — the same point
-    // the real UI updates the row before re-render.
+  it('keeps waiting Queue items and their price when the voice bar model changes; applying it re-prices the given items', async () => {
     const q = useQueue()
     q.model.value = 'tts-1'
     const a = q.addItem('hello')! // 5 chars
-    expect(q.queueCost.value.perItem.get(a.clientId)).toEqual({ amountUsd: (5 / 1_000_000) * 15 })
+    const b = q.addItem('hello')!
 
     q.model.value = 'tts-1-hd'
     await nextTick()
-    expect(a.model).toBe('tts-1-hd')
+    expect(q.queueCost.value.totalUsd).toBeCloseTo((10 / 1_000_000) * 15, 12)
+
+    q.applyVoiceBar([a])
     expect(q.queueCost.value.perItem.get(a.clientId)).toEqual({ amountUsd: (5 / 1_000_000) * 30 })
-    expect(q.queueCost.value.totalUsd).toBeCloseTo((5 / 1_000_000) * 30, 12)
+    expect(q.queueCost.value.perItem.get(b.clientId)).toEqual({ amountUsd: (5 / 1_000_000) * 15 })
+    expect(q.queueCost.value.totalUsd).toBeCloseTo((5 / 1_000_000) * 45, 12)
   })
 
   it('gives gpt-4o-mini-tts a positive per-item estimate (no longer unavailable)', () => {

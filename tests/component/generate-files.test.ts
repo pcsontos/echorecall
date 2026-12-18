@@ -4,6 +4,7 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
+import { pickOption } from './select-menu'
 
 // #125: queue files (Save / Load queue) and batch import on Generate, tested at the page
 // seam (#113): mount /generate and fake only the HTTP API. A download is observed where
@@ -22,9 +23,12 @@ const catalog = {
 }
 registerEndpoint('/api/tts/catalog', () => catalog)
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: { artist: 'Base artist' } }))
-registerEndpoint('/api/settings/generation-defaults', () => ({
-  generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'flac' },
-}))
+// When set, GET /api/settings/generation-defaults waits until the test releases it.
+let configuredGate: Promise<void> | undefined
+registerEndpoint('/api/settings/generation-defaults', async () => {
+  await configuredGate
+  return { generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'flac' } }
+})
 registerEndpoint('/api/generations', () => ({ generations: [], total: 0, page: 1, pageSize: 5 }))
 
 let wrapper: VueWrapper | undefined
@@ -35,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  configuredGate = undefined
   localStorage.clear()
 })
 
@@ -226,13 +231,6 @@ items:
     format: mp4
 `], 'lessons.yaml', { type: 'application/yaml' })
 
-async function pickVoice(w: VueWrapper, voiceId: string) {
-  w.findAllComponents({ name: 'USelectMenu' })
-    .find((c) => c.find('[data-test="voice"]').exists())!
-    .vm.$emit('update:modelValue', voiceId)
-  await settle()
-}
-
 /** The Queue items as handed to the Queue panel (Tags are not shown in the rows). */
 const panelItems = (w: VueWrapper) =>
   w.findComponent({ name: 'QueuePanel' }).props('items') as { text: string; metadata: Record<string, unknown> }[]
@@ -252,12 +250,12 @@ describe('Generate: batch import (#125)', () => {
   it('previews the counts and candidates, then appends only the valid ones with the settings and Tags of the pick', async () => {
     const w = await mountPage()
     await addText(w, 'existing')
-    await pickVoice(w, 'coral')
+    await pickOption(w, 'voice', 'coral')
     await w.find('[data-test="meta-album"]').setValue('Lessons')
 
     await pick(w, 'batch-file-input', mixedYaml())
     // Changes made while the preview is open do not reach the import.
-    await pickVoice(w, 'nova')
+    await pickOption(w, 'voice', 'nova')
     await w.find('[data-test="meta-album"]').setValue('Changed')
     await settle()
 
@@ -285,6 +283,22 @@ describe('Generate: batch import (#125)', () => {
       expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
     ])
     expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: lessons.yaml.')
+  })
+
+  it('shows a file picked while the defaults load as being read, then previews it with the resolved settings', async () => {
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File(['Only line'], 'lines.txt', { type: 'text/plain' }))
+    const importButton = () => w.find('[data-test="action-import-batch"]')
+    expect(importButton().attributes('disabled')).toBeDefined()
+    expect(w.find('[data-test="batch-import-status"]').text()).toContain('lines.txt')
+    expect(dialog('batch-import-preview-dialog')).toBeNull()
+
+    release()
+    await vi.waitFor(() => expect(dialog('batch-preview-row')).not.toBeNull())
+    expect(dialog('batch-preview-row')!.textContent).toContain('nova · tts-1 · flac')
+    expect(importButton().attributes('disabled')).toBeUndefined()
   })
 
   it('shows each candidate\'s own voice · model · format (#153)', async () => {

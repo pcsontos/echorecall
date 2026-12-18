@@ -23,7 +23,8 @@ export function useBatchImport() {
   const preview = computed(() => state.value.status === 'preview' ? state.value.preview : null)
   const error = computed(() => state.value.status === 'blocked' ? state.value.error : null)
 
-  async function selectBatchFile(file: File, base: BatchBaseInput): Promise<void> {
+  /** `base` may still be loading: the state reads `reading` until it arrives. */
+  async function selectBatchFile(file: File, base: BatchBaseInput | Promise<BatchBaseInput>): Promise<void> {
     const filename = file.name
     const format = filename.match(/\.txt$/i)
       ? 'text'
@@ -41,8 +42,8 @@ export function useBatchImport() {
       return
     }
 
-    const frozenBase = structuredClone(base)
     state.value = { status: 'reading', filename }
+    const frozenBase = structuredClone(await base)
     let content: string
     try {
       content = await file.text()

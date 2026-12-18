@@ -253,7 +253,8 @@
       "remove": "Elem eltávolítása",
       "selectAll": "Összes elem kijelölése",
       "selectedCount": "{count} kijelölve",
-      "deleteSelected": "Kijelöltek törlése ({count})",
+      "applyVoiceBar": "Hangsáv alkalmazása",
+      "deleteSelected": "Törlés",
       "clear": "Sor törlése",
       "dragHandle": "Húzd az átrendezéshez"
     },

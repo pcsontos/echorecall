@@ -19,12 +19,15 @@ const props = defineProps<{
   selectedIds: Set<string>
   /** A queue file or batch file that could not be read (#125); `source` keeps the data-test. */
   fileError?: FileError | null
+  /** A picked batch file is being read: Import shows it and takes no other file. */
+  importing?: boolean
 }>()
 const emit = defineEmits<{
   remove: [clientId: string]
   reorder: [orderedClientIds: string[]]
   toggle: [clientId: string]
   'toggle-all': []
+  'apply-voice-bar': []
   'delete-selected': []
   clear: []
   'save-queue': []
@@ -163,6 +166,7 @@ async function move(index: number, delta: -1 | 1) {
         variant="outline"
         size="sm"
         icon="i-lucide-download"
+        :loading="importing"
         class="ms-auto h-8"
         @click="emit('import-batch')"
       >
@@ -213,7 +217,8 @@ async function move(index: number, delta: -1 | 1) {
     </div>
 
     <div v-if="selectedCount > 0" data-test="queue-selection-bar" class="flex shrink-0 px-3 pb-1">
-      <div class="flex h-10 grow items-center gap-3.5 rounded-[10px] bg-elevated pr-1.5 pl-3">
+      <!-- On the narrow panel the two actions wrap below the count, staying on one line. -->
+      <div class="flex min-h-10 grow flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] bg-elevated py-1.5 pr-1.5 pl-3">
         <UCheckbox
           data-test="queue-select-all"
           :model-value="allState"
@@ -221,21 +226,33 @@ async function move(index: number, delta: -1 | 1) {
           class="shrink-0"
           @update:model-value="emit('toggle-all')"
         />
-        <p class="text-sm font-semibold text-highlighted">
+        <p class="text-[13px] font-semibold whitespace-nowrap text-highlighted">
           {{ t('generateNext.queue.selectedCount', { count: selectedCount }) }}
           <span class="font-normal text-muted">/ {{ items.length }}</span>
         </p>
-        <UButton
-          data-test="queue-delete-selected"
-          color="error"
-          variant="ghost"
-          size="sm"
-          icon="i-lucide-trash-2"
-          class="ms-auto"
-          @click="emit('delete-selected')"
-        >
-          {{ t('generateNext.queue.deleteSelected', { count: selectedCount }) }}
-        </UButton>
+        <div class="ms-auto flex shrink-0 items-center gap-1">
+          <UButton
+            data-test="queue-apply-voice-bar"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="h-7 px-2 text-[13px] whitespace-nowrap"
+            @click="emit('apply-voice-bar')"
+          >
+            {{ t('generateNext.queue.applyVoiceBar') }}
+          </UButton>
+          <UButton
+            data-test="queue-delete-selected"
+            color="error"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-trash-2"
+            class="h-7 px-2 text-[13px] whitespace-nowrap"
+            @click="emit('delete-selected')"
+          >
+            {{ t('generateNext.queue.deleteSelected') }}
+          </UButton>
+        </div>
       </div>
     </div>
 
@@ -278,6 +295,10 @@ async function move(index: number, delta: -1 | 1) {
         </UButton>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
+          <!-- On a failed item too, so "Apply voice bar" visibly changes it. -->
+          <p class="font-mono text-xs text-muted">
+            {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+          </p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the
                  whole message in the tooltip. -->
@@ -299,9 +320,6 @@ async function move(index: number, delta: -1 | 1) {
               {{ t('shell.generate.queue.retry') }}
             </UButton>
           </div>
-          <p v-else class="font-mono text-xs text-muted">
-            {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
-          </p>
         </div>
         <!-- No Nuxt UI component fits a standalone status dot (UChip marks another element). -->
         <UTooltip :text="t(`shell.generate.queue.status.${dotState(item)}`)">

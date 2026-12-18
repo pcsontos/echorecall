@@ -20,11 +20,12 @@ const { catalog, loadCatalog } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
-  addItem, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+  addItem, applyVoiceBar, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
   applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
+  onVoiceBarTaken: (taken) => settings.fillWhenResolved(taken),
 })
 const fieldsOpen = ref(false)
 // The field choice lives in localStorage, which the server cannot read: until the page is
@@ -165,18 +166,23 @@ watch(batchError, (error) => {
   if (error) fileError.value = { source: 'batch', message: batchErrorMessage(error) }
 })
 
-/** Freeze the current voice settings and Tags, then parse the picked batch into a preview. */
+const batchImporting = computed(() => ['reading', 'parsing'].includes(batchState.value.status))
+
+/**
+ * Parse the picked batch into a preview, with the voice settings and Tags as of the pick. During
+ * the page load that waits for the defaults: candidates without their own values take them.
+ */
 async function onBatchFileChosen(event: Event) {
   const file = takePickedFile(event)
   if (!file) return
   fileError.value = null
-  const base: BatchBaseInput = {
+  const currentBase = (): BatchBaseInput => ({
     voiceId: voiceId.value,
     model: model.value,
     format: format.value,
     metadata: projectMetadata(metadata.value),
-  }
-  await selectBatchFile(file, base)
+  })
+  await selectBatchFile(file, settings.ready.value ? currentBase() : settings.whenResolved.then(currentBase))
 }
 function onConfirmBatchImport() {
   if (!batchPreview.value?.canConfirm) return
@@ -283,12 +289,14 @@ onMounted(async () => {
       :target-cost="targetCost"
       :selected-ids="checkedIds"
       :file-error="fileError"
+      :importing="batchImporting"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"
       @reorder="reorder"
       @toggle="toggleChecked"
       @toggle-all="toggleAll(items)"
+      @apply-voice-bar="applyVoiceBar(items.filter((i) => checkedIds.has(i.clientId)))"
       @delete-selected="removeMany([...checkedIds])"
       @clear="clear"
       @save-queue="onSaveQueue"

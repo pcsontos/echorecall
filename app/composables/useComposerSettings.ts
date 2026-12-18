@@ -1,25 +1,39 @@
-import type { Format, Model, SpeechCatalog } from '#core/client'
+import type { Format, SpeechCatalog } from '#core/client'
 import type { Ref } from 'vue'
+import type { QueueItem, VoiceSettings } from './useQueue'
 
-type Field = 'voiceId' | 'model' | 'format'
-type ConfiguredDefaults = { voiceId?: string; model?: string; format?: string }
+type Field = keyof VoiceSettings
+type ConfiguredDefaults = Partial<VoiceSettings>
+const FIELDS: readonly Field[] = ['voiceId', 'model', 'format']
+
+/** Copy one field between two sets of voice settings, keeping the field's own type. */
+function copyField<K extends Field>(field: K, from: VoiceSettings, to: Pick<VoiceSettings, K>) {
+  to[field] = from[field]
+}
 
 /**
  * Voice / Model / Format for the Composer (#120). Each resolves on mount as
  * last-selected (`genSettings`) → configured default (GET /api/settings/generation-defaults)
  * → built-in fallback. A choice the user makes
  * while the defaults request is pending is never overwritten by that resolution, and every
- * explicit choice is remembered as the new last-selected value.
+ * explicit choice is remembered as the new last-selected value. Queue items that took the
+ * voice bar's values before that resolution get the resolved ones too (`fillWhenResolved`).
  */
-export function useComposerSettings(refs: {
-  voiceId: Ref<string>
-  model: Ref<Model>
-  format: Ref<Format>
-  catalog: Ref<SpeechCatalog>
-}) {
+export function useComposerSettings(
+  refs: { [K in Field]: Ref<VoiceSettings[K]> } & { catalog: Ref<SpeechCatalog> },
+) {
   const { genSettings, setGenSetting } = useViewPreferences()
+  // As of the page load: a choice made during the load must not pose as the earlier one.
+  const last = { ...genSettings.value }
   const ready = ref(false)
+  /** Settles once `resolve` has set the voice bar's values. */
+  const whenResolved = new Promise<void>((done) => {
+    watch(ready, () => done(), { once: true, flush: 'sync' })
+  })
   const changedDuringLoad = new Set<Field>()
+  // Queue items holding placeholders, with the fields the user had not chosen by then.
+  const unresolvedItems = new Map<QueueItem, Field[]>()
+  const voiceBar = reactive({ voiceId: refs.voiceId, model: refs.model, format: refs.format }) as VoiceSettings
 
   async function resolve() {
     let configured: ConfiguredDefaults = {}
@@ -29,29 +43,34 @@ export function useComposerSettings(refs: {
     } catch {
       // configured defaults are optional
     }
-    const last = genSettings.value
-    if (!changedDuringLoad.has('voiceId')) {
-      refs.voiceId.value = last.voiceId ?? configured.voiceId ?? refs.catalog.value.voices[0]?.id ?? ''
+    const resolved: VoiceSettings = {
+      voiceId: last.voiceId ?? configured.voiceId ?? refs.catalog.value.voices[0]?.id ?? '',
+      model: last.model ?? configured.model ?? 'gpt-4o-mini-tts',
+      format: (last.format ?? configured.format ?? 'mp3') as Format,
     }
-    if (!changedDuringLoad.has('model')) {
-      refs.model.value = (last.model ?? configured.model ?? 'gpt-4o-mini-tts') as Model
+    for (const field of unchosenFields()) copyField(field, resolved, voiceBar)
+    for (const [item, fields] of unresolvedItems) {
+      for (const field of fields) copyField(field, resolved, item)
     }
-    if (!changedDuringLoad.has('format')) {
-      refs.format.value = (last.format ?? configured.format ?? 'mp3') as Format
-    }
+    unresolvedItems.clear()
     ready.value = true
   }
 
-  function set(field: 'voiceId', value: string): void
-  function set(field: 'model', value: Model): void
-  function set(field: 'format', value: Format): void
-  function set(field: Field, value: string) {
+  function unchosenFields(): Field[] {
+    return FIELDS.filter((field) => !changedDuringLoad.has(field))
+  }
+
+  /** Call for items that just took the voice bar's values; does nothing once resolved. */
+  function fillWhenResolved(items: QueueItem[]) {
+    if (ready.value) return
+    for (const item of items) unresolvedItems.set(item, unchosenFields())
+  }
+
+  function set<K extends Field>(field: K, value: VoiceSettings[K]) {
     if (!ready.value) changedDuringLoad.add(field)
-    if (field === 'voiceId') refs.voiceId.value = value
-    else if (field === 'model') refs.model.value = value as Model
-    else refs.format.value = value as Format
+    voiceBar[field] = value
     setGenSetting(field, value)
   }
 
-  return { resolve, set }
+  return { ready, resolve, set, fillWhenResolved, whenResolved }
 }

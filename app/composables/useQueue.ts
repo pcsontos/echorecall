@@ -36,6 +36,9 @@ export interface QueueItem extends ListItem {
   metadataEdited?: boolean
 }
 
+/** The voice bar's values, stored on each Queue item when it is added. */
+export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format'>
+
 export interface AppendImportedOptions {
   metadataMode: 'structured' | 'text'
 }
@@ -90,12 +93,14 @@ export interface UseQueueOptions {
   visibleMetadataFields?: () => readonly MetadataFieldId[]
   /** Gateway-reported rates from GET /api/tts/catalog. Empty/omitted → unknown models unavailable. */
   gatewayRates?: () => Readonly<Record<string, GatewayRate>>
+  /** Called with the Queue items that just took the voice bar's values (added or applied). */
+  onVoiceBarTaken?: (items: QueueItem[]) => void
 }
 
 /**
  * Ephemeral batch queue (FR-001/010). Holds the per-row list plus the form-level
- * voice/model/format/speed applied to every row. Lives only in client state and
- * is never sent anywhere except, row by row, to the generate endpoint.
+ * voice/model/format given to every new Queue item, and the speed of a run. Lives only in
+ * client state and is never sent anywhere except, item by item, to the generate endpoint.
  */
 export function useQueue(options?: UseQueueOptions) {
   const items = ref<QueueItem[]>([])
@@ -134,25 +139,9 @@ export function useQueue(options?: UseQueueOptions) {
     return clone
   }
 
-  // The form-level Voice/Model/Format/Metadata are live batch settings: editing any of them
-  // rewrites that field on every row already in the queue — not just future rows — so the
-  // per-item + total cost recalculates immediately (a Model change is what re-prices a row).
-  // Since the redesigned Generate page has no per-row editor, the form is the only editor, so
-  // a form change is an explicit "apply to all". Already-generated (`done`) rows are left
-  // alone; metadata additionally skips rows edited individually (`metadataEdited`) so their
-  // per-row values survive. Speed is intentionally NOT written through — it is not stored per
-  // row and the cost estimate never depends on it (it applies only at generation time). An
-  // empty queue makes every watcher a no-op, so mount-time resolution and per-field reset
-  // (which both drive these refs) propagate harmlessly.
-  watch(voiceId, (v) => {
-    for (const item of items.value) if (item.status !== 'done') item.voiceId = v
-  })
-  watch(model, (v) => {
-    for (const item of items.value) if (item.status !== 'done') item.model = v
-  })
-  watch(format, (v) => {
-    for (const item of items.value) if (item.status !== 'done') item.format = v
-  })
+  // The form-level Voice/Model/Format are copied onto a Queue item when it is added; a later
+  // change reaches a waiting item only through {@link applyVoiceBar}. The form metadata stays
+  // live: an edit rewrites every waiting item not edited individually (`metadataEdited`).
   // Re-projects on a form-metadata edit AND on a visibility change (showing a field re-adds its
   // value from the form; hiding one drops it from every non-edited row).
   watch(
@@ -165,6 +154,8 @@ export function useQueue(options?: UseQueueOptions) {
     { deep: true },
   )
 
+  const voiceBar = (): VoiceSettings => ({ voiceId: voiceId.value, model: model.value, format: format.value })
+
   function makeItem(text: string): QueueItem {
     // A new row inherits only the visible fields of the shared form metadata (007); the
     // recording date is NOT pre-stamped here (007 · US6 / FR-020). useGeneration fills it
@@ -173,9 +164,7 @@ export function useQueue(options?: UseQueueOptions) {
     return {
       clientId: newClientId(),
       text,
-      voiceId: voiceId.value,
-      model: model.value,
-      format: format.value,
+      ...voiceBar(),
       metadata: itemMetadata,
       status: 'queued',
       source: 'text',
@@ -186,9 +175,16 @@ export function useQueue(options?: UseQueueOptions) {
   function addItem(text: string): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
-    const item = makeItem(trimmed)
-    items.value.push(item)
-    return items.value.at(-1) ?? null
+    items.value.push(makeItem(trimmed))
+    const item = items.value.at(-1)!
+    options?.onVoiceBarTaken?.([item])
+    return item
+  }
+
+  /** Write the form-level voice, model and format onto the given Queue items ("Apply voice bar"). */
+  function applyVoiceBar(target: QueueItem[]): void {
+    for (const item of target) Object.assign(item, voiceBar())
+    options?.onVoiceBarTaken?.(target)
   }
 
   /** Append already-normalized import inputs without disturbing existing queue state. */
@@ -435,6 +431,7 @@ export function useQueue(options?: UseQueueOptions) {
     loadDocument,
     projectMetadata,
     addItem,
+    applyVoiceBar,
     appendImported,
     removeItem,
     removeMany,
