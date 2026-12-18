@@ -35,6 +35,7 @@ const draft = defineModel<TagDraft | null>('draft', { default: null })
 const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; delete: []; 'open-fields-dialog': [] }>()
 
 const { t } = useI18n()
+const toast = useToast()
 
 // The header shows the Title being edited, and the filename split into base + extension.
 const title = computed(() =>
@@ -85,6 +86,24 @@ function onRenameBlur() {
   else stopRename()
 }
 watch(() => props.item?.id, stopRename)
+
+// --- Copying the Source text (pcsontos/issue-tracker#201). The browser offers the clipboard
+// only on HTTPS or localhost, and may still refuse; both end in the same error toast. Not
+// VueUse's useClipboard: its legacy fallback reports success even when nothing was copied.
+async function copySourceText() {
+  if (!props.item) return
+  try {
+    await navigator.clipboard.writeText(props.item.text)
+    toast.add({ title: t('shell.library.inspector.copied'), color: 'success', icon: 'i-lucide-check' })
+  } catch {
+    toast.add({
+      title: t('shell.library.inspector.copyFailed'),
+      description: t('shell.library.inspector.copyFailedHint'),
+      color: 'error',
+      icon: 'i-lucide-circle-alert',
+    })
+  }
+}
 
 type FieldKind = 'text' | 'textarea' | 'integer' | 'language'
 type TagFieldId = Exclude<InspectorFieldId, 'sourceText'>
@@ -282,9 +301,23 @@ function onInput(f: Field, raw: unknown) {
       <div data-test="inspector-fields" class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
         <template v-for="(row, i) in rows" :key="i">
           <section v-if="row.kind === 'source'" class="flex flex-col gap-1.5 rounded-md bg-muted p-3.5">
-            <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-              {{ t('shell.library.inspector.sourceText') }}
-            </h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                {{ t('shell.library.inspector.sourceText') }}
+              </h3>
+              <UButton
+                data-test="copy-source-text"
+                color="neutral"
+                variant="outline"
+                size="xs"
+                icon="i-lucide-copy"
+                class="h-[26px] font-semibold ring-default"
+                :aria-label="t('shell.library.inspector.copyLabel')"
+                @click="copySourceText"
+              >
+                {{ t('shell.library.inspector.copy') }}
+              </UButton>
+            </div>
             <p data-test="source-text" class="text-sm leading-[21px] whitespace-pre-line text-highlighted">{{ item.text }}</p>
           </section>
           <div v-else class="flex gap-2.5">

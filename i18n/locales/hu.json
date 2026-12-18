@@ -95,7 +95,6 @@
       "configureFields": "Látható mezők beállítása",
       "fields": {
         "name": "Név",
-        "sourceText": "Forrás szöveg",
         "title": "Cím",
         "artist": "Előadó",
         "album": "Album",
@@ -394,6 +393,11 @@
       "inspector": {
         "title": "Címkék · ID3v2.4",
         "sourceText": "Forrásszöveg",
+        "copy": "Másolás",
+        "copyLabel": "Másolás: Forrásszöveg",
+        "copied": "Forrásszöveg a vágólapra másolva",
+        "copyFailed": "A másolás nem sikerült",
+        "copyFailedHint": "A böngésző csak HTTPS-en vagy localhoston, engedéllyel enged a vágólapra írni.",
         "empty": "Válassz egy felvételt a címkéi megtekintéséhez.",
         "edited": "Módosítva",
         "unsaved": "{n} nem mentett módosítás",
