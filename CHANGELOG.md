@@ -2,6 +2,16 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v1.1.0 — December 18, 2026
+
+### ✨ New Features
+
+- **Copy the source text**: A Copy button in the Library's tag inspector puts a
+  recording's full source text on the clipboard. Browsers allow this only on
+  HTTPS or localhost; elsewhere a message says why it did not work.
+
+---
+
 ## v1.0.0 — December 17, 2026
 
 A new EchoRecall from end to end. Generate, Library and Settings are rebuilt on
