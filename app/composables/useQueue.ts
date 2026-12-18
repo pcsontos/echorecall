@@ -37,7 +37,7 @@ export interface QueueItem extends ListItem {
 }
 
 /** The voice bar's values, stored on each Queue item when it is added. */
-export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format'>
+export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format' | 'speed'>
 
 export interface AppendImportedOptions {
   metadataMode: 'structured' | 'text'
@@ -99,8 +99,8 @@ export interface UseQueueOptions {
 
 /**
  * Ephemeral batch queue (FR-001/010). Holds the per-row list plus the form-level
- * voice/model/format given to every new Queue item, and the speed of a run. Lives only in
- * client state and is never sent anywhere except, item by item, to the generate endpoint.
+ * Voice/Model/Format/Tempo given to every new Queue item. Lives only in client state and is
+ * never sent anywhere except, item by item, to the generate endpoint.
  */
 export function useQueue(options?: UseQueueOptions) {
   const items = ref<QueueItem[]>([])
@@ -139,7 +139,7 @@ export function useQueue(options?: UseQueueOptions) {
     return clone
   }
 
-  // The form-level Voice/Model/Format are copied onto a Queue item when it is added; a later
+  // The form-level Voice/Model/Format/Tempo are copied onto a Queue item when it is added; a later
   // change reaches a waiting item only through {@link applyVoiceBar}. The form metadata stays
   // live: an edit rewrites every waiting item not edited individually (`metadataEdited`).
   // Re-projects on a form-metadata edit AND on a visibility change (showing a field re-adds its
@@ -154,7 +154,9 @@ export function useQueue(options?: UseQueueOptions) {
     { deep: true },
   )
 
-  const voiceBar = (): VoiceSettings => ({ voiceId: voiceId.value, model: model.value, format: format.value })
+  const voiceBar = (): VoiceSettings => ({
+    voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
+  })
 
   function makeItem(text: string): QueueItem {
     // A new row inherits only the visible fields of the shared form metadata (007); the
@@ -181,7 +183,7 @@ export function useQueue(options?: UseQueueOptions) {
     return item
   }
 
-  /** Write the form-level voice, model and format onto the given Queue items ("Apply voice bar"). */
+  /** Write the form-level Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"). */
   function applyVoiceBar(target: QueueItem[]): void {
     for (const item of target) Object.assign(item, voiceBar())
     options?.onVoiceBarTaken?.(target)
@@ -199,6 +201,7 @@ export function useQueue(options?: UseQueueOptions) {
       voiceId: input.voiceId,
       model: input.model,
       format: input.format,
+      speed: input.speed,
       ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
       metadata: cloneMetadata(input.metadata),
       metadataEdited: options.metadataMode === 'structured',
@@ -386,6 +389,7 @@ export function useQueue(options?: UseQueueOptions) {
           voiceId: item.voiceId,
           model: item.model,
           format: item.format,
+          speed: item.speed,
           metadata: cloneMetadata(item.metadata),
           source: item.source,
         }
@@ -406,6 +410,7 @@ export function useQueue(options?: UseQueueOptions) {
       voiceId: fileItem.voiceId,
       model: fileItem.model,
       format: fileItem.format,
+      speed: fileItem.speed ?? 1,
       metadata: cloneMetadata(fileItem.metadata),
       metadataEdited: Object.keys(fileItem.metadata).length > 0,
       status: 'queued',

@@ -1,5 +1,5 @@
 import type { Format, Metadata, Model } from '../shared/types'
-import { MAX_INPUT_LENGTH } from '../tts/generate'
+import { MAX_INPUT_LENGTH, isValidSpeed } from '../tts/generate'
 import { isAcceptableModel, isAcceptableVoice } from '../tts/identifiers'
 import { isKnownFormat } from '../tts/provider'
 import type {
@@ -16,7 +16,7 @@ import type {
 type UnknownRecord = Record<string, unknown>
 
 const ROOT_FIELDS = new Set(['schema', 'version', 'defaults', 'items'])
-const OVERRIDE_FIELDS = new Set(['voiceId', 'model', 'format', 'instructions', 'metadata'])
+const OVERRIDE_FIELDS = new Set(['voiceId', 'model', 'format', 'speed', 'instructions', 'metadata'])
 const ITEM_FIELDS = new Set([...OVERRIDE_FIELDS, 'text'])
 const TEXT_METADATA_FIELDS = new Set([
   'title',
@@ -61,6 +61,7 @@ function cloneBase(base: BatchBaseInput): BatchBaseInput {
     voiceId: base.voiceId,
     model: base.model,
     format: base.format,
+    speed: base.speed,
     ...(base.instructions === undefined ? {} : { instructions: base.instructions }),
     metadata: structuredClone(base.metadata),
   }
@@ -201,6 +202,11 @@ function applyOverrides(
     if (typeof raw.format !== 'string') issues.push(issue('wrongType', `${path}.format`))
     else if (!isKnownFormat(raw.format)) issues.push(issue('invalidFormat', `${path}.format`))
     else value.format = raw.format as Format
+  }
+  if ('speed' in raw) {
+    if (typeof raw.speed !== 'number') issues.push(issue('wrongType', `${path}.speed`))
+    else if (!isValidSpeed(raw.speed)) issues.push(issue('invalidSpeed', `${path}.speed`))
+    else value.speed = raw.speed
   }
   if ('instructions' in raw) {
     if (raw.instructions === null) delete value.instructions

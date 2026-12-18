@@ -28,7 +28,7 @@ describe('batch author documentation contract (008 · US4)', () => {
 
     for (const field of [
       'schema', 'version', 'defaults', 'items',
-      'text', 'voiceId', 'model', 'format', 'instructions', 'metadata',
+      'text', 'voiceId', 'model', 'format', 'speed', 'instructions', 'metadata',
       'title', 'artist', 'album', 'genre', 'comment', 'recordedAt', 'track',
       'languages', 'customText', 'customUrl', 'notes', 'encodedBy',
       'albumArtist', 'composer', 'bpm', 'rating',

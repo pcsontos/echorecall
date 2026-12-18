@@ -40,7 +40,7 @@ export {
   isValidIdentifier,
 } from './tts/identifiers'
 export { parseBaseUrl } from './settings/base-url'
-export { MAX_INPUT_LENGTH, normalizeSpeed } from './tts/generate'
+export { MAX_INPUT_LENGTH, MAX_SPEED, MIN_SPEED, effectiveSpeed, isValidSpeed, normalizeSpeed, takesTempo } from './tts/generate'
 // Per-item cost estimate (007 · US5): pure, browser-safe pricing for the Generate editor.
 export { MODEL_PRICING, estimateItemCost, inputCostPerCharacter } from './tts/pricing'
 export type { CostEstimate } from './tts/pricing'

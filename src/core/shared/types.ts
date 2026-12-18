@@ -116,8 +116,7 @@ export interface GenerationInput {
 }
 
 /**
- * An ephemeral, per-session batch queue row (never persisted). `speed` is NOT
- * here — it is a single form-level value applied to every row.
+ * An ephemeral, per-session batch queue row (never persisted).
  */
 export interface ListItem {
   clientId: string
@@ -125,6 +124,8 @@ export interface ListItem {
   voiceId: string
   model: Model
   format: Format
+  /** The Tempo. Retained across model changes; `effectiveSpeed` says what the model gets. */
+  speed: number
   /** Retained across model changes; sent only for `gpt-4o-mini-tts`. */
   instructions?: string
   metadata: Metadata

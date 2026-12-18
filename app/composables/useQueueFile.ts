@@ -1,11 +1,11 @@
 import type { Format, Metadata, Model } from '#core/client'
-import { MAX_INPUT_LENGTH, isAcceptableModel, isAcceptableVoice, isKnownFormat } from '#core/client'
+import { MAX_INPUT_LENGTH, isAcceptableModel, isAcceptableVoice, isKnownFormat, isValidSpeed } from '#core/client'
 
 // Saved-queue file format (005 · US2 / FR-013, research §R4, data-model §3). The
 // queue is saved as a versioned JSON document the user owns — a browser download,
 // never server storage — and re-opened from a user-picked file after validation.
 // Only the *regeneratable* inputs are carried (text/voice/model/format/
-// instructions/metadata/source/sourceName); the transient status/result/clientId
+// speed/instructions/metadata/source/sourceName); the transient status/result/clientId
 // are never written or read (a fresh clientId is minted on import by the queue).
 
 /** One regeneratable queue row in a saved-queue file (no transient state). */
@@ -14,6 +14,8 @@ export interface QueueFileItem {
   voiceId: string
   model: Model
   format: Format
+  /** Absent in files saved before the Tempo existed: 1×. */
+  speed?: number
   instructions?: string
   metadata: Metadata
   source: 'upload' | 'text'
@@ -51,7 +53,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /**
  * Validate and normalize one raw item, keeping only the regeneratable fields.
  * Returns null when the item is malformed (empty/over-cap text, missing voice,
- * unknown model/format, or a non-object metadata) so import can reject the file.
+ * unknown model/format, out-of-range speed, or a non-object metadata) so import can reject the file.
  */
 function sanitizeItem(raw: unknown): QueueFileItem | null {
   if (!isObject(raw)) return null
@@ -62,6 +64,7 @@ function sanitizeItem(raw: unknown): QueueFileItem | null {
   if (typeof raw.voiceId !== 'string' || !isAcceptableVoice(raw.voiceId)) return null
   if (typeof raw.model !== 'string' || !isAcceptableModel(raw.model)) return null
   if (typeof raw.format !== 'string' || !isKnownFormat(raw.format)) return null
+  if (raw.speed !== undefined && !isValidSpeed(raw.speed)) return null
 
   if (raw.metadata !== undefined && !isObject(raw.metadata)) return null
   const metadata = (raw.metadata ?? {}) as Metadata
@@ -76,6 +79,7 @@ function sanitizeItem(raw: unknown): QueueFileItem | null {
     metadata,
     source,
   }
+  if (raw.speed !== undefined) item.speed = raw.speed
   if (typeof raw.instructions === 'string') item.instructions = raw.instructions
   if (source === 'upload' && typeof raw.sourceName === 'string') item.sourceName = raw.sourceName
   return item

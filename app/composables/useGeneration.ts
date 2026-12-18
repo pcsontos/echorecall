@@ -1,3 +1,4 @@
+import { effectiveSpeed } from '#core/client'
 import type { QueueItem } from './useQueue'
 import { useGatewayStatus } from './useGatewayStatus'
 
@@ -69,7 +70,7 @@ export function useGeneration() {
 
   const gateway = useGatewayStatus()
 
-  async function generateItem(item: QueueItem, speed: number) {
+  async function generateItem(item: QueueItem) {
     item.status = 'generating'
     item.error = undefined
     item.result = undefined // clear any stale result so it signals only this run's success
@@ -82,6 +83,7 @@ export function useGeneration() {
     if (stampedRecordingDate) {
       item.metadata = { ...originalMetadata, recordedAt: todayIso() }
     }
+    const speed = effectiveSpeed(item.model, item.speed)
     try {
       const entry = await $fetch<{ id: string; audioUrl?: string; skippedTags?: string[] }>(
         '/api/generations',
@@ -92,7 +94,8 @@ export function useGeneration() {
             voiceId: item.voiceId,
             model: item.model,
             format: item.format,
-            speed,
+            // 1× is the model's own pace: the request then carries no speed.
+            speed: speed === 1 ? undefined : speed,
             instructions: item.instructions,
             metadata: item.metadata,
           },
@@ -137,7 +140,6 @@ export function useGeneration() {
    */
   async function generateAll(
     items: QueueItem[],
-    speed: number,
     remove?: (clientId: string) => void,
   ) {
     generating.value = true
@@ -162,7 +164,7 @@ export function useGeneration() {
         if (item.status === 'done') continue
         progress.value.index = i
         progress.value.current = item
-        await generateItem(item, speed)
+        await generateItem(item)
         // `result` is set only on success (and cleared at the start of each attempt),
         // so it is the reliable per-run success signal — failures leave it undefined.
         if (item.result) {

@@ -3,8 +3,8 @@ import type { Ref } from 'vue'
 import type { QueueItem, VoiceSettings } from './useQueue'
 
 type Field = keyof VoiceSettings
-type ConfiguredDefaults = Partial<VoiceSettings>
-const FIELDS: readonly Field[] = ['voiceId', 'model', 'format']
+type ConfiguredDefaults = Partial<Omit<VoiceSettings, 'speed'>>
+const FIELDS: readonly Field[] = ['voiceId', 'model', 'format', 'speed']
 
 /** Copy one field between two sets of voice settings, keeping the field's own type. */
 function copyField<K extends Field>(field: K, from: VoiceSettings, to: Pick<VoiceSettings, K>) {
@@ -12,12 +12,12 @@ function copyField<K extends Field>(field: K, from: VoiceSettings, to: Pick<Voic
 }
 
 /**
- * Voice / Model / Format for the Composer (#120). Each resolves on mount as
+ * Voice / Model / Format / Tempo for the Composer (#120). Each resolves on mount as
  * last-selected (`genSettings`) → configured default (GET /api/settings/generation-defaults)
- * → built-in fallback. A choice the user makes
- * while the defaults request is pending is never overwritten by that resolution, and every
- * explicit choice is remembered as the new last-selected value. Queue items that took the
- * voice bar's values before that resolution get the resolved ones too (`fillWhenResolved`).
+ * → built-in fallback (the Tempo has no configured default). A choice the user makes while the
+ * defaults request is pending is never overwritten by that resolution, and every explicit
+ * choice is remembered as the new last-selected value. Queue items that took the voice bar's
+ * values before that resolution get the resolved ones too (`fillWhenResolved`).
  */
 export function useComposerSettings(
   refs: { [K in Field]: Ref<VoiceSettings[K]> } & { catalog: Ref<SpeechCatalog> },
@@ -33,7 +33,7 @@ export function useComposerSettings(
   const changedDuringLoad = new Set<Field>()
   // Queue items holding placeholders, with the fields the user had not chosen by then.
   const unresolvedItems = new Map<QueueItem, Field[]>()
-  const voiceBar = reactive({ voiceId: refs.voiceId, model: refs.model, format: refs.format }) as VoiceSettings
+  const voiceBar = reactive({ voiceId: refs.voiceId, model: refs.model, format: refs.format, speed: refs.speed }) as VoiceSettings
 
   async function resolve() {
     let configured: ConfiguredDefaults = {}
@@ -47,6 +47,7 @@ export function useComposerSettings(
       voiceId: last.voiceId ?? configured.voiceId ?? refs.catalog.value.voices[0]?.id ?? '',
       model: last.model ?? configured.model ?? 'gpt-4o-mini-tts',
       format: (last.format ?? configured.format ?? 'mp3') as Format,
+      speed: last.speed ?? 1,
     }
     for (const field of unchosenFields()) copyField(field, resolved, voiceBar)
     for (const [item, fields] of unresolvedItems) {

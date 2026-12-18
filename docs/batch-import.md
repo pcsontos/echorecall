@@ -27,6 +27,7 @@ malformed root, invalid defaults, or unknown field at document/default scope blo
 | `voiceId` | optional | optional | A supported voice identifier |
 | `model` | optional | optional | `tts-1`, `tts-1-hd`, or `gpt-4o-mini-tts` |
 | `format` | optional | optional | `mp3`, `wav`, `flac`, `opus`, `aac`, or `pcm` |
+| `speed` | optional | optional | Number from `0.25` to `4`; `1` is the voice's normal pace. `gpt-4o-mini-tts` ignores it |
 | `instructions` | optional | optional | String or `null` |
 | `metadata` | optional | optional | Metadata patch object; the object cannot be `null` |
 
@@ -110,6 +111,8 @@ items:
       multiple lines of text.
   - text: The second queue item.
     voiceId: alloy
+    model: tts-1
+    speed: 1.25
     instructions: null
     metadata:
       title: Custom title
@@ -141,6 +144,8 @@ items:
     {
       "text": "The second queue item.",
       "voiceId": "alloy",
+      "model": "tts-1",
+      "speed": 1.25,
       "instructions": null,
       "metadata": {
         "title": "Custom title",

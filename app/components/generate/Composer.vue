@@ -14,14 +14,15 @@ import { validateItemText, type TextRejection } from '../../composables/useQueue
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // Composer (#120, Paper "Generálás" › Composer): a large text area with the
-// character count and cost estimate, and the voice bar — Voice / Model / Format pills,
-// the ▶ preview (interim: opens openai.fm, #119) and "Add to queue ⌘↵". Text is
+// character count and cost estimate, and the voice bar — Voice / Model / Format / Tempo pills,
+// the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
 // validated with validateItemText and emitted trimmed; the parent
-// turns it into a Queue item. Voice / Model / Format are owned by the page.
+// turns it into a Queue item. The voice bar's values are owned by the page.
 const props = defineProps<{
   voiceId: string
   model: Model
   format: Format
+  speed: number
   voices: ReadonlyArray<CatalogEntry>
   models: ReadonlyArray<CatalogEntry>
   rates?: Readonly<Record<string, GatewayRate>>
@@ -31,6 +32,7 @@ const emit = defineEmits<{
   'update:voiceId': [value: string]
   'update:model': [value: Model]
   'update:format': [value: Format]
+  'update:speed': [value: number]
 }>()
 const { t } = useI18n()
 
@@ -119,7 +121,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       </div>
     </div>
 
-    <div data-test="voice-bar" class="flex flex-wrap items-center gap-2 border-t border-default py-3 ps-4 pe-3">
+    <div data-test="voice-bar" class="flex flex-wrap items-center gap-x-2 gap-y-3 border-t border-default px-4 py-3">
       <USelectMenu
         data-test="voice"
         :aria-label="`${t('generateNext.settings.voice')}: ${voiceLabel}`"
@@ -164,6 +166,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       >
         <span class="font-semibold text-highlighted">{{ formatLabel }}</span>
       </USelectMenu>
+      <TempoPill :speed="speed" :model="model" @update:speed="(v: number) => emit('update:speed', v)" />
       <UTooltip :text="t('shell.generate.composer.preview')">
         <UButton
           data-test="voice-preview"
@@ -181,14 +184,15 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       <UButton
         data-test="add-text-submit"
         color="neutral"
-        variant="solid"
-        class="ms-auto h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold"
+        variant="outline"
+        block
+        class="h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold ring-inverted"
         @click="onAdd"
       >
         {{ t('generateNext.script.add') }}
-        <span aria-hidden="true" class="flex opacity-60">
-          <UKbd value="meta" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-inverted' }" />
-          <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-inverted' }" />
+        <span aria-hidden="true" class="flex">
+          <UKbd value="meta" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
+          <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
         </span>
       </UButton>
     </div>

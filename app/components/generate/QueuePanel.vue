@@ -2,10 +2,12 @@
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
 import type { FileError } from '../../composables/useQueueFile'
+import { effectiveSpeed } from '#core/client'
+import { formatTempo } from '../../utils/formatTempo'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
-// numbered Queue items with their voice · format · cost line, a Status dot and ✕
+// numbered Queue items with their voice · format · Tempo (unless 1×) · cost line, a Status dot and ✕
 // remove, and an empty state. Items reorder by drag and drop on the number (the
 // handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. #122 adds a
 // selection checkbox per item and the Selection bar (shown only while ≥1 item is
@@ -296,8 +298,8 @@ async function move(index: number, delta: -1 | 1) {
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
           <!-- On a failed item too, so "Apply voice bar" visibly changes it. -->
-          <p class="font-mono text-xs text-muted">
-            {{ item.voiceId }} · {{ item.format }} · <span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+          <p data-test="queue-row-meta" class="font-mono text-xs text-muted">
+            {{ item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
           </p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the

@@ -4,10 +4,10 @@ import { useViewPreferences } from '../../app/composables/useViewPreferences'
 
 // 007 · US3 (T020 / G-DEFAULTS, FR-011/012/013) — the per-device "last-selected"
 // generation settings added to useViewPreferences under key
-// `echorecall:viewprefs:genSettings`. A partial `{ voiceId?, model?, format? }` persisted
+// `echorecall:viewprefs:genSettings`. A partial `{ voiceId?, model?, format?, speed? }` persisted
 // to localStorage so the editor can restore the user's last picks, with a per-field setter
 // and a per-field reset (reset drops the field so it falls back to the configured default).
-// Reads keep only well-typed known fields; SSR-safe fallback to {}. Speed is not remembered.
+// Reads keep only well-typed known fields; SSR-safe fallback to {}.
 // Node-env unit test: shim the Vue reactivity auto-imports + in-memory localStorage.
 
 const g = globalThis as unknown as Record<string, unknown>
@@ -49,21 +49,22 @@ describe('useViewPreferences — genSettings last-selected', () => {
     const a = useViewPreferences()
     a.setGenSetting('voiceId', 'nova')
     a.setGenSetting('model', 'tts-1')
+    a.setGenSetting('speed', 1.5)
 
     const raw = (g.localStorage as MemoryStorage).getItem(KEY)
-    expect(JSON.parse(raw!)).toEqual({ voiceId: 'nova', model: 'tts-1' })
+    expect(JSON.parse(raw!)).toEqual({ voiceId: 'nova', model: 'tts-1', speed: 1.5 })
 
     const b = useViewPreferences()
-    expect(b.genSettings.value).toEqual({ voiceId: 'nova', model: 'tts-1' })
+    expect(b.genSettings.value).toEqual({ voiceId: 'nova', model: 'tts-1', speed: 1.5 })
   })
 
   it('ignores unknown/mistyped stored values (SSR-safe, tolerant read)', () => {
     ;(g.localStorage as MemoryStorage).setItem(
       KEY,
-      JSON.stringify({ voiceId: 'sage', model: 42, format: '', bogus: 'x', speed: 1.5 }),
+      JSON.stringify({ voiceId: 'sage', model: 42, format: '', bogus: 'x', speed: 9 }),
     )
     const { genSettings } = useViewPreferences()
-    // model 42 (not a string), empty format, the unsupported speed field, and the unknown
+    // model 42 (not a string), empty format, an out-of-range speed, and the unknown
     // key are all dropped.
     expect(genSettings.value).toEqual({ voiceId: 'sage' })
   })

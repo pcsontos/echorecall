@@ -33,6 +33,7 @@ const VALID_DOC: QueueFileDocument = {
       voiceId: 'echo',
       model: 'tts-1',
       format: 'flac',
+      speed: 1.25,
       metadata: {},
       source: 'text',
     },
@@ -94,13 +95,15 @@ describe('useQueueFile.importQueue – rejects malformed/incompatible files', ()
     expect(result).toEqual({ ok: false, reason: 'shape' })
   })
 
-  it('rejects an item with empty text, unknown model, or unknown format (reason "shape")', async () => {
+  it('rejects an item with empty text, unknown model or format, or a bad speed (reason "shape")', async () => {
     const { importQueue } = useQueueFile()
     const cases = [
       { text: '   ', voiceId: 'alloy', model: 'tts-1', format: 'mp3', source: 'text' },
       { text: 'ok', voiceId: 'alloy', model: '@@@', format: 'mp3', source: 'text' },
       { text: 'ok', voiceId: 'alloy', model: 'tts-1', format: 'xyz', source: 'text' },
       { text: 'ok', voiceId: '', model: 'tts-1', format: 'mp3', source: 'text' },
+      { text: 'ok', voiceId: 'alloy', model: 'tts-1', format: 'mp3', speed: 4.5, source: 'text' },
+      { text: 'ok', voiceId: 'alloy', model: 'tts-1', format: 'mp3', speed: '1.5', source: 'text' },
     ]
     for (const item of cases) {
       const raw = JSON.stringify({ schema: 'echorecall.queue', version: 1, items: [item] })

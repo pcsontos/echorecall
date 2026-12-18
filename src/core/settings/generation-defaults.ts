@@ -18,7 +18,7 @@ export interface GenerationDefaultsDeps {
 /**
  * The configurable Voice/Model/Format defaults (FR-011). Every field is optional —
  * an unset field means "no configured default", so the editor falls through to its
- * built-in fallback (FR-012). Speed is not configurable: synthesis always runs at 1×.
+ * built-in fallback (FR-012). The Tempo has no configured default.
  */
 export interface GenerationDefaults {
   voiceId?: string

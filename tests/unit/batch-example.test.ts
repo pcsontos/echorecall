@@ -7,6 +7,7 @@ const base: BatchBaseInput = {
   voiceId: 'echo',
   model: 'tts-1',
   format: 'wav',
+  speed: 1,
   instructions: 'Base instructions',
   metadata: { comment: 'Base comment', genre: 'Base genre' },
 }
@@ -43,6 +44,7 @@ describe('downloadable batch example (008 · US4)', () => {
       text: 'The first queue item can contain\nmultiple lines of text.',
       voiceId: 'nova',
       model: 'gpt-4o-mini-tts',
+      speed: 1,
       format: 'mp3',
       instructions: 'Speak clearly',
       metadata: {
@@ -56,7 +58,8 @@ describe('downloadable batch example (008 · US4)', () => {
     expect(second.input).toEqual({
       text: 'The second queue item.',
       voiceId: 'alloy',
-      model: 'gpt-4o-mini-tts',
+      model: 'tts-1',
+      speed: 1.25,
       format: 'mp3',
       metadata: {
         comment: 'Base comment',

@@ -10,6 +10,7 @@ export interface BatchDefaults {
   voiceId?: string
   model?: Model
   format?: Format
+  speed?: number
   instructions?: string | null
   metadata?: MetadataPatch
 }
@@ -32,6 +33,7 @@ export interface BatchBaseInput {
   voiceId: string
   model: Model
   format: Format
+  speed: number
   instructions?: string
   metadata: Metadata
 }
@@ -56,6 +58,7 @@ export type BatchIssueCode =
   | 'invalidVoice'
   | 'invalidModel'
   | 'invalidFormat'
+  | 'invalidSpeed'
   | 'invalidMetadata'
 
 export interface BatchIssue {

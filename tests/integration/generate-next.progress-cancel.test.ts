@@ -43,7 +43,7 @@ describe('generation progress — full run (US4)', () => {
     q.addItem('c')
     const gen = useGeneration()
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     const p = gen.progress.value
     expect(p.state).toBe('completed')
@@ -61,7 +61,7 @@ describe('generation progress — full run (US4)', () => {
     q.addItem('c')
     const gen = useGeneration()
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     const p = gen.progress.value
     expect(p.state).toBe('completed')
@@ -89,7 +89,7 @@ describe('generation progress — full run (US4)', () => {
     q.addItem('later')
     const gen = useGeneration()
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     const p = gen.progress.value
     expect(p.state).toBe('completed')
@@ -117,7 +117,7 @@ describe('generation progress — confirm-then-stop (US4 / FR-016/FR-017)', () =
       if (text === 'b') gen.requestCancel()
     }
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     const p = gen.progress.value
     expect(p.state).toBe('cancelled')
@@ -144,7 +144,7 @@ describe('generation progress — confirm-then-stop (US4 / FR-016/FR-017)', () =
       if (text === 'b') gen.requestCancel()
     }
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     expect(gen.progress.value.state).toBe('cancelled')
     expect(gen.progress.value.notGenerated.map((item) => item.clientId)).toEqual([retry.clientId])
@@ -157,7 +157,7 @@ describe('generation progress — confirm-then-stop (US4 / FR-016/FR-017)', () =
     q.addItem('b')
     const gen = useGeneration()
 
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
 
     expect(gen.progress.value.state).toBe('completed')
     expect(gen.progress.value.notGenerated).toEqual([])
@@ -171,7 +171,7 @@ describe('generation progress — confirm-then-stop (US4 / FR-016/FR-017)', () =
 
     const q = useQueue()
     q.addItem('a')
-    await gen.generateAll(q.generateTarget.value, q.speed.value, q.removeItem)
+    await gen.generateAll(q.generateTarget.value, q.removeItem)
     // The stale cancel request must not leak into the fresh run.
     expect(gen.progress.value.state).toBe('completed')
   })

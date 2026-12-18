@@ -222,3 +222,32 @@ items:
     )
   })
 })
+
+describe('YAML batch import – speed (pcsontos/issue-tracker#200)', () => {
+  const batch = (defaults: string, speed: string) => parseBatch({
+    content: `schema: echorecall.batch\nversion: 1\n${defaults}items:\n  - text: a\n  - text: b\n    speed: ${speed}\n`,
+    filename: 'batch.yaml',
+    format: 'yaml',
+    base: { ...base, speed: 1.5 },
+  })
+  const speeds = (result: BatchParseResult) =>
+    result.ok ? result.preview.candidates.map((c) => c.valid ? c.input.speed : c.issues) : result.error
+
+  it('resolves base → defaults → item', () => {
+    expect(speeds(batch('', '4'))).toEqual([1.5, 4])
+    expect(speeds(batch('defaults:\n  speed: 0.75\n', '0.25'))).toEqual([0.75, 0.25])
+  })
+
+  it('rejects an item speed outside 0.25–4 or of another type', () => {
+    for (const bad of ['0.2', '4.01', '.nan']) {
+      expect(speeds(batch('', bad))).toEqual([1.5, [{ code: 'invalidSpeed', path: 'items[1].speed' }]])
+    }
+    for (const bad of ['"1.5"', 'null']) {
+      expect(speeds(batch('', bad))).toEqual([1.5, [{ code: 'wrongType', path: 'items[1].speed' }]])
+    }
+  })
+
+  it('blocks the file for a bad default speed', () => {
+    expect(speeds(batch('defaults:\n  speed: 5\n', '1'))).toMatchObject({ code: 'invalidDefaults', path: 'defaults.speed' })
+  })
+})
