@@ -15,8 +15,9 @@ function copyField<K extends Field>(field: K, from: VoiceSettings, to: Pick<Voic
  * Voice / Model / Format / Tempo for the Composer (#120). Each resolves on mount as
  * last-selected (`genSettings`) → configured default (GET /api/settings/generation-defaults)
  * → built-in fallback (the Tempo has no configured default). A choice the user makes while the
- * defaults request is pending is never overwritten by that resolution, and every explicit choice is remembered as the new last-selected value. Queue items that took the
- * voice bar's values before that resolution get the resolved ones too (`fillWhenResolved`).
+ * defaults request is pending is never overwritten by that resolution, and every explicit
+ * choice is remembered as the new last-selected value. Queue items that took the voice bar's
+ * values before that resolution get the resolved ones too (`fillWhenResolved`).
  */
 export function useComposerSettings(
   refs: { [K in Field]: Ref<VoiceSettings[K]> } & { catalog: Ref<SpeechCatalog> },

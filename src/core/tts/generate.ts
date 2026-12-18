@@ -77,13 +77,17 @@ export function normalizeSpeed(speed?: number): number {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed))
 }
 
+/** Whether a model takes a Tempo: `gpt-4o-mini-tts` (the default) follows the instructions instead. */
+export function takesTempo(model: string | undefined): boolean {
+  return (model ?? INSTRUCTIONS_MODEL).trim() !== INSTRUCTIONS_MODEL
+}
+
 /**
- * The Tempo a model really speaks at: `gpt-4o-mini-tts` (the default model) takes its pace
- * from the instructions and ignores `speed`, so it is always 1×. Shared so what the Queue
+ * The Tempo a model really speaks at: always 1× where the model ignores it. Shared so what the Queue
  * shows, what is sent and what the Recording stores agree.
  */
 export function effectiveSpeed(model: string | undefined, speed?: number): number {
-  return (model ?? INSTRUCTIONS_MODEL).trim() === INSTRUCTIONS_MODEL ? DEFAULT_SPEED : normalizeSpeed(speed)
+  return takesTempo(model) ? normalizeSpeed(speed) : DEFAULT_SPEED
 }
 
 /** Whether a value read from a file or storage is a speed within the accepted range. */

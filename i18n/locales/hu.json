@@ -245,7 +245,7 @@
         "invalidVoice": "Nem támogatott hang: {path}",
         "invalidModel": "Nem támogatott modell: {path}",
         "invalidFormat": "Nem támogatott formátum: {path}",
-        "invalidSpeed": "A sebesség 0.25 és 4 közötti szám lehet: {path}",
+        "invalidSpeed": "A Tempó 0.25 és 4 közötti szám lehet: {path}",
         "invalidMetadata": "Érvénytelen metaadatérték: {path}"
       }
     },

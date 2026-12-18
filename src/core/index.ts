@@ -82,7 +82,7 @@ export {
   DEFAULT_TAGS_CONFIG_KEY,
 } from './settings/default-tags'
 export type { DefaultTagsDeps, DefaultTagsInput } from './settings/default-tags'
-// Generation defaults (007 · US3): non-secret, store-backed Voice/Model/Format/Speed
+// Generation defaults (007 · US3): non-secret, store-backed Voice/Model/Format
 // defaults for the Generate editor, editable from the Settings modal alongside Default Tags.
 export {
   getGenerationDefaults,

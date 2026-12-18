@@ -99,7 +99,7 @@ export interface UseQueueOptions {
 
 /**
  * Ephemeral batch queue (FR-001/010). Holds the per-row list plus the form-level
- * voice/model/format/speed given to every new Queue item. Lives only in client state and is
+ * Voice/Model/Format/Tempo given to every new Queue item. Lives only in client state and is
  * never sent anywhere except, item by item, to the generate endpoint.
  */
 export function useQueue(options?: UseQueueOptions) {
@@ -183,7 +183,7 @@ export function useQueue(options?: UseQueueOptions) {
     return item
   }
 
-  /** Write the form-level voice, model, format and speed onto the given Queue items ("Apply voice bar"). */
+  /** Write the form-level Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"). */
   function applyVoiceBar(target: QueueItem[]): void {
     for (const item of target) Object.assign(item, voiceBar())
     options?.onVoiceBarTaken?.(target)

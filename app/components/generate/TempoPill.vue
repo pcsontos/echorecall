@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { INSTRUCTIONS_MODEL, MAX_SPEED, MIN_SPEED, effectiveSpeed, type Model } from '#core/client'
+import { MAX_SPEED, MIN_SPEED, effectiveSpeed, takesTempo, type Model } from '#core/client'
 import { formatTempo } from '../../utils/formatTempo'
 
 // The voice bar's Tempo (Paper "Generálás — Tempó (#200)"): a pill, highlighted unless 1×,
@@ -11,7 +11,7 @@ const { t } = useI18n()
 
 const PRESETS = [0.75, 1, 1.25, 1.5]
 
-const disabled = computed(() => props.model === INSTRUCTIONS_MODEL)
+const disabled = computed(() => !takesTempo(props.model))
 const shown = computed(() => effectiveSpeed(props.model, props.speed))
 const changed = computed(() => shown.value !== 1)
 const label = computed(() => formatTempo(shown.value))

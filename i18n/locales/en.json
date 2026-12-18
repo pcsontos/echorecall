@@ -245,7 +245,7 @@
         "invalidVoice": "Unsupported voice: {path}",
         "invalidModel": "Unsupported model: {path}",
         "invalidFormat": "Unsupported format: {path}",
-        "invalidSpeed": "Speed must be a number from 0.25 to 4: {path}",
+        "invalidSpeed": "Tempo must be a number from 0.25 to 4: {path}",
         "invalidMetadata": "Invalid metadata value: {path}"
       }
     },
@@ -289,7 +289,7 @@
           "label": "Tempo",
           "hint": "Applies to new items",
           "reset": "Back to 1×",
-          "disabled": "gpt-4o-mini-tts takes its pace from the instructions, e.g. “Speak slowly and clearly.”"
+          "disabled": "gpt-4o-mini-tts takes its Tempo from the instructions, e.g. “Speak slowly and clearly.”"
         }
       },
       "queue": {
