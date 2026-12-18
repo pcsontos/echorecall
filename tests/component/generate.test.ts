@@ -6,6 +6,7 @@ import { defineEventHandler } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
+import { pickOption } from './select-menu'
 
 // #120: the Generate tracer bullet — Composer + Queue panel, tested at the page
 // seam (#113): mount /generate and fake only the HTTP API.
@@ -249,10 +250,7 @@ describe('Generate: Composer → Queue (#120)', () => {
 
   it('applies a Voice picked in the voice bar to the next Queue item', async () => {
     const w = await mountPage()
-    w.findAllComponents({ name: 'USelectMenu' })
-      .find((c) => c.find('[data-test="voice"]').exists())!
-      .vm.$emit('update:modelValue', 'coral')
-    await flushPromises()
+    await pickOption(w, 'voice', 'coral')
     await addText(w, 'with coral')
 
     expect(w.find('[data-test="queue-row"]').text()).toContain('coral')
@@ -277,6 +275,47 @@ describe('Generate: Status dot in English (#120)', () => {
   })
 })
 
+describe('Generate: the voice bar and waiting Queue items (pcsontos/issue-tracker#210)', () => {
+  const settings = (w: VueWrapper) =>
+    (w.findComponent({ name: 'QueuePanel' }).props('items') as { voiceId: string; model: string; format: string }[])
+      .map((i) => `${i.voiceId} ${i.model} ${i.format}`)
+
+  it('a changed Voice, Model or Format reaches only the items added afterwards', async () => {
+    const w = await mountPage()
+    for (const text of ['first', 'second', 'third']) await addText(w, text)
+    await pickOption(w, 'voice', 'coral')
+    await pickOption(w, 'model', 'kokoro')
+    await pickOption(w, 'format', 'wav')
+    await addText(w, 'fourth')
+
+    const old = 'nova tts-1 flac'
+    expect(settings(w)).toEqual([old, old, old, 'coral kokoro wav'])
+  })
+
+  it('"Apply voice bar" changes only the selected items, and their cost follows', async () => {
+    const w = await mountPage()
+    for (const text of ['first', 'second', 'third']) await addText(w, text)
+    await pickOption(w, 'voice', 'coral')
+    await pickOption(w, 'model', 'kokoro')
+    await pickOption(w, 'format', 'wav')
+    await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
+    await flushPromises()
+
+    const apply = w.find('[data-test="queue-apply-voice-bar"]')
+    expect(apply.text()).toBe('Hangsáv alkalmazása')
+    await apply.trigger('click')
+    await flushPromises()
+
+    const old = 'nova tts-1 flac'
+    expect(settings(w)).toEqual([old, 'coral kokoro wav', old])
+    const costs = w.findAll('[data-test="queue-row-cost"]').map((c) => c.text())
+    expect(costs[1]).toBe('Nem elérhető')
+    expect(costs[0]).toMatch(/^\$/)
+    // The selection stays, so the items can be generated or corrected again.
+    expect(w.find('[data-test="queue-selection-bar"]').text()).toContain('1 kijelölve / 3')
+  })
+})
+
 describe('Generate: Queue selection and Clear queue (#122)', () => {
   const rowTexts = (w: VueWrapper) =>
     w.findAll('[data-test="queue-row"]').map((r) => r.text().match(/(first|second|third)/)![0])
@@ -295,7 +334,7 @@ describe('Generate: Queue selection and Clear queue (#122)', () => {
     const bar = w.find('[data-test="queue-selection-bar"]')
     expect(bar.exists()).toBe(true)
     expect(bar.text()).toContain('1 kijelölve / 2')
-    expect(w.find('[data-test="queue-delete-selected"]').text()).toBe('Kijelöltek törlése (1)')
+    expect(w.find('[data-test="queue-delete-selected"]').text()).toBe('Törlés')
 
     await w.findAll('[data-test="queue-row-checkbox"]')[1]!.trigger('click')
     await flushPromises()
@@ -404,10 +443,7 @@ describe('Generate: Queue selection and Clear queue (#122)', () => {
   it('counts only the selected Queue items\' "unavailable" prices', async () => {
     const w = await mountPage()
     // kokoro is a Gateway model with no reported rate: its price is unavailable.
-    w.findAllComponents({ name: 'USelectMenu' })
-      .find((c) => c.find('[data-test="model"]').exists())!
-      .vm.$emit('update:modelValue', 'kokoro')
-    await flushPromises()
+    await pickOption(w, 'model', 'kokoro')
     await addText(w, 'first')
     await addText(w, 'second')
     await addText(w, 'third')

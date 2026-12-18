@@ -5,6 +5,7 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
+import { pickOption, selectMenu } from './select-menu'
 
 // Voice / Model / Format on Generate: how they resolve on load (last used → configured
 // default → built-in), and the Gateway entries of the speech catalog. Ported from the old
@@ -78,12 +79,8 @@ const current = (w: VueWrapper) => ({
 })
 
 type Select = 'voice' | 'model' | 'format'
-const selectMenu = (w: VueWrapper, select: Select) =>
-  w.findAllComponents({ name: 'USelectMenu' })
-    .find((c) => c.attributes('data-test') === select || c.find(`[data-test="${select}"]`).exists())!
-
 async function pick(w: VueWrapper, select: Select, value: string) {
-  selectMenu(w, select).vm.$emit('update:modelValue', value)
+  await pickOption(w, select, value)
   await settle()
 }
 
@@ -119,6 +116,46 @@ describe('Generate: Voice / Model / Format resolution', () => {
     release()
     await settle()
     expect(current(w)).toMatchObject({ voiceId: 'omni-anna', format: 'wav' })
+  })
+
+  it('gives an item added while the configured defaults are still loading the resolved values', async () => {
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    configured = { voiceId: 'nova', format: 'wav' }
+    const w = await mountPage()
+    const add = async (text: string) => {
+      await w.find('[data-test="add-text-input"]').setValue(text)
+      await w.find('[data-test="add-text-submit"]').trigger('click')
+    }
+    await add('before any choice')
+    await pick(w, 'voice', 'omni-anna')
+    await add('after choosing a voice')
+
+    release()
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([
+      { voiceId: 'nova', format: 'wav' },
+      { voiceId: 'omni-anna', format: 'wav' },
+    ])
+  })
+
+  it('"Apply voice bar" pressed while the configured defaults are still loading keeps the choice and resolves the rest', async () => {
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    configured = { voiceId: 'nova', format: 'wav' }
+    const w = await mountPage()
+    await w.find('[data-test="add-text-input"]').setValue('early')
+    await w.find('[data-test="add-text-submit"]').trigger('click')
+    await pick(w, 'voice', 'omni-anna')
+    await w.find('[data-test="queue-row-checkbox"]').trigger('click')
+    await settle()
+    await w.find('[data-test="queue-apply-voice-bar"]').trigger('click')
+
+    release()
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([
+      { voiceId: 'omni-anna', format: 'wav' },
+    ])
   })
 
   it('keeps a Voice and Model that left the catalog, offered as "current" in their menus (#153)', async () => {

@@ -253,7 +253,8 @@
       "remove": "Remove item",
       "selectAll": "Select all items",
       "selectedCount": "{count} selected",
-      "deleteSelected": "Delete selected ({count})",
+      "applyVoiceBar": "Apply voice bar",
+      "deleteSelected": "Delete",
       "clear": "Clear queue",
       "dragHandle": "Drag to reorder"
     },

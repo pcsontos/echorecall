@@ -5,6 +5,7 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
+import { selectMenu } from './select-menu'
 
 // The Gateway discovery notice on Generate (#154): when the speech catalog could not
 // load the Gateway voices and models, a non-blocking notice says the built-in list is in
@@ -57,9 +58,7 @@ async function mountPage() {
 const notice = (w: VueWrapper) => w.find('[data-test="catalog-notice"]')
 const status = (w: VueWrapper) => w.find('[data-test="catalog-status"]')
 const menuIds = (w: VueWrapper, select: 'voice' | 'model') =>
-  (w.findAllComponents({ name: 'USelectMenu' })
-    .find((c) => c.find(`[data-test="${select}"]`).exists())!
-    .props('items') as { id: string }[]).map((i) => i.id)
+  (selectMenu(w, select).props('items') as { id: string }[]).map((i) => i.id)
 
 describe('Generate: Gateway discovery notice', () => {
   it('says so when the Gateway rejected the key, and the built-ins stay selectable', async () => {
