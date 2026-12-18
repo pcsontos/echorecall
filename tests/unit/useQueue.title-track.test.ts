@@ -48,6 +48,26 @@ describe('useQueue derived Title (007)', () => {
     expect(a.metadata.title!.length).toBe(121) // 120 chars + the single ellipsis glyph
   })
 
+  // pcsontos/issue-tracker#207: a Reaction is performed, not read, so it stays out of the title.
+  it.each([
+    ['Szia [laughter] világ', 'Szia világ'],
+    ['Hát [sigh], jó [question-en][surprise-wa]', 'Hát, jó'],
+    ['Szia[laughter]világ', 'Szia világ'],
+    ['[laughter]\nMásodik sor', 'Második sor'],
+    ['[sigh]. Jó', 'Jó'],
+    ['[laughter]!? Szia', 'Szia'],
+    ['[sigh].\nMásodik sor', 'Második sor'],
+    ['…és akkor [sigh]… csend', '…és akkor… csend'],
+    ['[sigh]', ''],
+    ['Így írta [sic] és [Laughter]', 'Így írta [sic] és [Laughter]'],
+  ])('leaves Reactions out of the title: %j', (text, title) => {
+    const q = useQueue()
+    const a = q.addItem(text)!
+    q.stampDerivedMetadata(q.items.value)
+    expect(a.metadata.title).toBe(title)
+    expect(a.text).toBe(text)
+  })
+
   it('fills the title only when empty; never overwrites an existing title', () => {
     const q = useQueue()
     const a = q.addItem('some text')!
