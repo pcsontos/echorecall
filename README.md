@@ -76,10 +76,14 @@ exercised only by the opt-in `test:adapters` suite.
 ## Release
 
 ```bash
-pnpm bumpp <patch|minor|major>   # omit the type to choose interactively
+pnpm bumpp <patch|minor|major> --no-commit --no-tag --no-push
 ```
 
-`bumpp` bumps the single `version` in `package.json` and creates a release commit + tag.
+`bumpp` bumps the single `version` in `package.json`. Commit it with the `CHANGELOG.md` entry on a
+release branch and open a PR. After the merge, tag the merge commit on `master` (`v` + the version)
+and push the tag: that publishes the [Docker image](#published-image). Keep the `--no-…` options:
+without them `bumpp` pushes a tag at once, and an image would be published before the merge.
+
 `nuxt.config.ts` reads that version into `runtimeConfig.public.appVersion`, which the
 header displays — so the shown version updates with no further edit.
 
@@ -107,6 +111,29 @@ It starts the image on a free port with a temporary data folder and a fake Gatew
 no API key and leaves `data/` alone. It checks the Node and app versions, an MP3 with a pause, its
 Tags, and that the Recording survives recreating the container. It exits with an error if any of
 these fails, and removes its container and data either way.
+
+### Published image
+
+Each release from v1.2.1 on is a public image for `linux/arm64`, under its version (without the
+`v`) and as `latest`:
+
+```bash
+docker pull ghcr.io/pcsontos/echorecall:1.2.1
+```
+
+It listens on port 3000 and keeps its data in `/app/data`; the environment variables are the ones
+above. Inside a container `localhost` is the container itself, so a Gateway on the host needs
+another address in `NUXT_OPENAI_BASE_URL`.
+
+[`docker-publish.yml`](.github/workflows/docker-publish.yml) builds it when a `v*.*.*` tag is
+pushed: it compares the tag with the `package.json` version, runs the unit and integration tests,
+typecheck and lint, builds the image, runs the check script on it, and then pushes it. If a step
+fails, nothing is published. To try it before a release, start it by hand on `master`; that run
+does everything except the push:
+
+```bash
+gh workflow run docker-publish.yml --ref master
+```
 
 ## Project layout
 
