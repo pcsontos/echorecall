@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { effectiveSpeed, generateSpeech, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/generate'
+import { generateSpeech } from '../../src/core/tts/generate'
+import { effectiveSpeed, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/limits'
 import {
   EmptyInputError,
   InputTooLongError,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeMp3, TagLibAudioTagger } from '#core'
+import { encodeMp3, generateSpeech, TagLibAudioTagger } from '#core'
 
 /** Raw speech audio as the Gateway returns it: 24 kHz, 16-bit, mono. */
 function tone(seconds: number): Buffer {
@@ -37,5 +37,17 @@ describe('encodeMp3 (real WASM)', () => {
     const alone = [await encodeMp3(short), await encodeMp3(long)]
 
     expect(await Promise.all([encodeMp3(short), encodeMp3(long)])).toEqual(alone)
+  })
+
+  it('encodes text with a pause as one MP3 and one WAV that take Tags', async () => {
+    const provider = { synthesize: async () => tone(1) }
+    const input = { text: 'Első. [pause 2s] Második.', voiceId: 'nova', model: 'tts-1' }
+    const tagger = await TagLibAudioTagger.create()
+
+    for (const format of ['mp3', 'wav'] as const) {
+      const audio = await generateSpeech(provider, { ...input, format })
+      const { bytes } = await tagger.tag(format, audio, { title: 'Próba' })
+      expect(await tagger.readAudioProperties(bytes)).toMatchObject({ sampleRate: 24_000, duration: 4 })
+    }
   })
 })

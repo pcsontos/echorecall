@@ -1,9 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { createMp3Encoder } from 'wasm-media-encoders'
+import { BYTES_PER_SAMPLE, SAMPLE_RATE } from './pcm'
 
-// The raw speech audio the Gateway returns for `pcm`: 24 kHz, 16-bit little-endian, mono.
-const SAMPLE_RATE = 24_000
-const BYTES_PER_SAMPLE = 2
 /** Same as the MP3s the Gateway returns. Constant, because the encoder writes no VBR header to read a duration from. */
 const BITRATE = 128
 
