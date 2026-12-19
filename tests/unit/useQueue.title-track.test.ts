@@ -74,6 +74,9 @@ describe('useQueue derived Title (007)', () => {
     ['[pause 2s] Jó [PAUSE] [laughter][pause 500ms], szia [pause 1s].', 'Jó, szia.'],
     ['[pause 1s]\nMásodik sor', 'Második sor'],
     ['Így [pauses] és [pause', 'Így [pauses] és [pause'],
+    ['„Szia [pause 1s]” — mondta', '„Szia” — mondta'],
+    ['„[pause 1s] Szia” ([sigh] hm)', '„Szia” (hm)'],
+    ['Első. [pause 1s] „Második.”', 'Első. „Második.”'],
   ])('leaves pauses out of the title: %j', (text, title) => {
     const q = useQueue()
     const a = q.addItem(text)!

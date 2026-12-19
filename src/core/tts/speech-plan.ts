@@ -28,7 +28,7 @@ const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000 }
 const PAUSE = '\\[[Pp][Aa][Uu][Ss][Ee](?:\\s[^[\\]]*)?\\]'
 const PAUSE_SPLIT = new RegExp(`(${PAUSE})`)
 // A run of Markup and Reactions with the spaces around it, and the punctuation that follows, if any.
-const MARKER_RUN = new RegExp(`[^\\S\\n]*(?:(?:${PAUSE}|${REACTION})[^\\S\\n]*)+([,.;:!?…)]*)`, 'g')
+const MARKER_RUN = new RegExp(`[^\\S\\n]*(?:(?:${PAUSE}|${REACTION})[^\\S\\n]*)+([,.;:!?…)”]*)`, 'g')
 const PAUSE_LENGTH = /^(\d+|\d*\.\d+)\s*(ms|s|m)?$/i
 // Some symbols too, but not all of them: a model may speak `€` or an emoji.
 const ONLY_PUNCTUATION = /^[\p{P}\p{Z}\p{C}~|=+<>^`]*$/u
@@ -62,12 +62,15 @@ export function planSpeech(text: string): SpeechPlan {
 }
 
 /**
- * The text without its Markup and Reactions, with one space (none before punctuation) where they
- * stood. At the start of a line the punctuation after them goes too: it would have nothing to follow.
+ * The text without its Markup and Reactions, with one space where they stood (none before
+ * punctuation, or just inside quotes and brackets). At the start of a line the punctuation after
+ * them goes too: it would have nothing to follow.
  */
 export function stripMarkers(text: string): string {
-  return text.replace(MARKER_RUN, (_run, marks: string, at: number) =>
-    at === 0 || text[at - 1] === '\n' ? '' : marks || ' ')
+  return text.replace(MARKER_RUN, (_run, marks: string, at: number) => {
+    if (at === 0 || text[at - 1] === '\n') return ''
+    return marks || ('„“('.includes(text[at - 1]!) ? '' : ' ')
+  })
 }
 
 /**

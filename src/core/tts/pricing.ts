@@ -2,7 +2,7 @@ import type { Model } from '../shared/types'
 import type { GatewayRate } from './catalog'
 import { planSpeech } from './speech-plan'
 
-// 007 · US5 (G-PRICING, FR-018/FR-019): pure, dependency-free per-item cost estimation.
+// 007 · US5 (G-PRICING, FR-018/FR-019): pure per-item cost estimation.
 // Character-priced models (`tts-1`, `tts-1-hd`) have a published $/1M-characters rate.
 // The token-priced `gpt-4o-mini-tts` has no character rate, so it is estimated from an
 // audio-duration model: words ÷ words-per-minute gives minutes, minutes × $/audio-minute
