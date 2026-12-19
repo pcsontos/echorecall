@@ -1,47 +1,40 @@
-// Proves that a built Docker image works: `node scripts/check-image.mjs <image>`.
+// Proves that a built Docker image works: `node scripts/check-image.ts <image>`.
 // Starts it on an empty temporary data folder with a fake Gateway, so it needs no API key.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { TagLib } from 'taglib-wasm'
 
-const image = process.argv[2]
+const image = process.argv[2] ?? ''
 if (!image) {
-  console.error('Usage: node scripts/check-image.mjs <image>')
+  console.error('Usage: node scripts/check-image.ts <image>')
   process.exit(2)
 }
 
-const repoFile = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
-const { version } = JSON.parse(repoFile('package.json'))
+const repoFile = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
+const { version } = JSON.parse(repoFile('package.json')) as { version: string }
 const nodeVersion = repoFile('.node-version').trim()
 
 const container = `echorecall-check-${randomUUID().slice(0, 8)}`
 const dataDir = mkdtempSync(join(tmpdir(), 'echorecall-check-'))
 
-const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
+const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
 
-// On every way out, Ctrl-C included.
+// On every way out that can be caught: a failure, Ctrl-C, a closed terminal.
 process.on('exit', (code) => {
-  if (code !== 0) {
-    try {
-      execFileSync('docker', ['logs', '--tail', '50', container], { stdio: 'inherit' })
-    } catch {
-      // It never started.
-    }
-  }
-  try {
-    execFileSync('docker', ['rm', '-f', container], { stdio: 'ignore' })
-  } catch {
-    // It never started.
-  }
+  if (code !== 0) spawnSync('docker', ['logs', '--tail', '50', container], { stdio: 'inherit' })
+  // No error if it never started; any other error is shown.
+  spawnSync('docker', ['rm', '-f', container], { stdio: ['ignore', 'ignore', 'inherit'] })
   rmSync(dataDir, { recursive: true, force: true })
 })
+process.on('SIGHUP', () => process.exit(129))
 process.on('SIGINT', () => process.exit(130))
 process.on('SIGTERM', () => process.exit(143))
 
@@ -65,9 +58,12 @@ async function start() {
   docker(
     ...['run', '-d', '--name', container, '-p', '127.0.0.1::3000'],
     // Not root, so that the files it leaves in the data folder can be deleted on Linux.
-    ...['--user', `${process.getuid()}:${process.getgid()}`, '-v', `${dataDir}:/app/data`],
+    ...['--user', `${process.getuid!()}:${process.getgid!()}`, '-v', `${dataDir}:/app/data`],
     ...['--add-host', 'host.docker.internal:host-gateway'],
-    ...['-e', `NUXT_OPENAI_BASE_URL=http://host.docker.internal:${gateway.address().port}/v1`],
+    ...[
+      '-e',
+      `NUXT_OPENAI_BASE_URL=http://host.docker.internal:${(gateway.address() as AddressInfo).port}/v1`,
+    ],
     ...['-e', 'NUXT_OPENAI_API_KEY=fake', image],
   )
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -84,32 +80,33 @@ async function start() {
   assert.fail('the page does not answer')
 }
 
-async function get(url, options) {
+async function get(url: string, options?: RequestInit) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000), ...options })
   assert.ok(response.ok, `${url} answered ${response.status}: ${await response.clone().text()}`)
   return response
 }
-const getAudio = async (url) => Buffer.from(await (await get(url)).arrayBuffer())
+const getAudio = async (url: string) => Buffer.from(await (await get(url)).arrayBuffer())
 
 /** For each frame of an MP3 as `encodeMp3` makes it (24 kHz, 128 kbit/s, mono): does it hold any sound? */
-function mp3Frames(mp3) {
+function framesWithSound(mp3: Buffer): boolean[] {
   const FRAME_BYTES = 384 // 24 ms
   assert.equal(mp3.toString('latin1', 0, 3), 'ID3', 'the MP3 has no ID3 tag')
   const tagSize = mp3.subarray(6, 10).reduce((size, byte) => size * 128 + byte, 0)
   // TagLib adds an old ID3v1 tag at the end too.
-  const end = mp3.toString('latin1', mp3.length - 128, mp3.length - 125) === 'TAG' ? -128 : undefined
+  const end =
+    mp3.toString('latin1', mp3.length - 128, mp3.length - 125) === 'TAG' ? -128 : undefined
   const audio = mp3.subarray(10 + tagSize, end)
   assert.equal(audio.length % FRAME_BYTES, 0, 'the MP3 ends inside a frame')
-  const frames = []
+  const frames: boolean[] = []
   for (let at = 0; at < audio.length; at += FRAME_BYTES) {
     assert.equal(audio.toString('hex', at, at + 3), 'fff3c4', `no MP3 frame at byte ${at}`)
     // `part2_3_length` in the frame's side information: how many bits describe the sound.
-    frames.push((((audio[at + 5] & 0x7f) << 5) | (audio[at + 6] >> 3)) > 0)
+    frames.push((((audio[at + 5]! & 0x7f) << 5) | (audio[at + 6]! >> 3)) > 0)
   }
   return frames
 }
 
-const passed = (what) => console.log(`✓ ${what}`)
+const passed = (what: string) => console.log(`✓ ${what}`)
 
 const first = await start()
 assert.equal(docker('exec', container, 'node', '--version'), `v${nodeVersion}`)
@@ -120,7 +117,7 @@ assert.equal(shown, `v${version}`, 'the page shows another version')
 passed(`the page answers and shows v${version}`)
 
 const metadata = { title: 'Árvíztűrő próba', artist: 'EchoRecall', album: 'Image check' }
-const recording = await (
+const recording = (await (
   await get(`${first.url}/api/generations`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -132,10 +129,10 @@ const recording = await (
       metadata,
     }),
   })
-).json()
+).json()) as { id: string; audioUrl: string }
 const mp3 = await getAudio(first.url + recording.audioUrl)
 // Each part is a second of sound, about 42 frames; the encoder blurs the edges by a few.
-const frames = mp3Frames(mp3)
+const frames = framesWithSound(mp3)
   .map((sound) => (sound ? '#' : '.'))
   .join('')
 assert.match(frames, /^#{40,46}\.{37,43}#{40,46}$/, 'the MP3 is not sound, 1 s of silence, sound')
@@ -143,16 +140,21 @@ passed('a text with [pause 1s] became a valid MP3 with the pause in it')
 
 const file = await (await TagLib.initialize()).open(new Uint8Array(mp3))
 const { title, artist, album } = file.properties()
-assert.deepEqual({ title, artist, album }, {
-  title: [metadata.title],
-  artist: [metadata.artist],
-  album: [metadata.album],
-})
+assert.deepEqual(
+  { title, artist, album },
+  {
+    title: [metadata.title],
+    artist: [metadata.artist],
+    album: [metadata.album],
+  },
+)
 passed('the Tags are in the file')
 
 docker('rm', '-f', container)
 const second = await start()
-const { generations } = await (await get(`${second.url}/api/generations`)).json()
+const { generations } = (await (await get(`${second.url}/api/generations`)).json()) as {
+  generations: { id: string }[]
+}
 assert.deepEqual(
   generations.map(({ id }) => id),
   [recording.id],

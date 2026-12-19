@@ -100,7 +100,7 @@ To check that a built image works, give its name to the check script (after `pnp
 
 ```bash
 docker build -t echorecall .
-node scripts/check-image.mjs echorecall
+node scripts/check-image.ts echorecall
 ```
 
 It starts the image on a free port with a temporary data folder and a fake Gateway, so it needs
@@ -118,7 +118,7 @@ public/        static browser assets, including the canonical batch YAML example
 docs/          user-facing author guides, including the batch import contract
 i18n/locales/  en.json · hu.json
 tests/         unit/ · integration/ · component/ · adapters/ (gated)
-scripts/       check-image.mjs: proves that a built Docker image works
+scripts/       check-image.ts: proves that a built Docker image works
 data/          runtime SQLite DB + audio/ (gitignored; Docker volume)
 specs/         feature specs, plans, data models, API contracts, quickstarts
 ```
