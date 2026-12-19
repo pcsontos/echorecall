@@ -77,7 +77,11 @@ describe('useQueue derived Title (007)', () => {
     ['„Szia [pause 1s]” — mondta', '„Szia” — mondta'],
     ['„[pause 1s] Szia” ([sigh] hm)', '„Szia” (hm)'],
     ['Első. [pause 1s] „Második.”', 'Első. „Második.”'],
-  ])('leaves pauses out of the title: %j', (text, title) => {
+    // pcsontos/issue-tracker#211: so do slow, fast and spell, with no space where there was none.
+    ['Ma [slow]rövid[/slow], [FAST]gyors[/FAST] mondat', 'Ma rövid, gyors mondat'],
+    ['A [spell]TV[/spell]-ben [pause] [slow] „Szia” [/slow] szól', 'A TV-ben „Szia” szól'],
+    ['[slow]… és [pause][spell]OK[/spell]', '… és OK'],
+  ])('leaves Markup out of the title: %j', (text, title) => {
     const q = useQueue()
     const a = q.addItem(text)!
     q.stampDerivedMetadata(q.items.value)

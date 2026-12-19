@@ -288,6 +288,9 @@
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
         "pause": "Pause",
+        "slow": "Slow",
+        "fast": "Fast",
+        "spell": "Spell out",
         "reactions": {
           "label": "Reactions",
           "count": "{count} sounds",
@@ -320,7 +323,8 @@
           "pauseTooLong": "can be 1 minute at most, so the pause will last 1 second.",
           "pauseInvalid": "not a valid length, so the pause will last 1 second.",
           "reaction": "only OmniVoice performs it; it will be sent to this model as text.",
-          "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the pauses need several requests, so the narrator may change within the recording."
+          "tempo": "has no effect with this model and is left out of the text.",
+          "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the Markup needs several requests, so the narrator may change within the recording."
         },
         "tempo": {
           "label": "Tempo",

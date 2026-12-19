@@ -12,7 +12,7 @@ import {
 } from '../shared/errors'
 import type { Format, Model } from '../shared/types'
 import { isAcceptableModel, isAcceptableVoice } from './identifiers'
-import { effectiveSpeed, MAX_INPUT_LENGTH, MAX_MARKUP } from './limits'
+import { MAX_INPUT_LENGTH, MAX_MARKUP } from './limits'
 import {
   INSTRUCTIONS_MODEL,
   isKnownFormat,
@@ -47,10 +47,10 @@ export interface GenerationInput {
  * Validate input and synthesize speech. Validation (text, voice, model,
  * format) runs before the provider is contacted, so invalid requests never hit
  * the network. `model`/`format` default to `gpt-4o-mini-tts`/`mp3` when omitted;
- * `speed` follows {@link effectiveSpeed}; `instructions` is forwarded only for
+ * `speed` follows {@link planSpeech}; `instructions` is forwarded only for
  * `gpt-4o-mini-tts` (FR-013).
  *
- * Text with pauses is requested part by part as raw audio, joined with silence and
+ * Text with pauses or a change of Tempo is requested part by part as raw audio, joined with silence and
  * encoded once (ADR 0001); any other text is one request in the requested format.
  *
  * @returns audio bytes in the requested format.
@@ -70,15 +70,14 @@ export async function generateSpeech(
   const format = (input.format ?? 'mp3') as Format
   if (!isKnownFormat(format)) throw new InvalidFormatError(input.format ?? '')
 
-  const { leadingPauseMs, parts } = planSpeech(checked.text)
+  const { leadingPauseMs, parts } = planSpeech(checked.text, { model, speed: input.speed })
 
-  const speed = effectiveSpeed(model, input.speed)
   const instructions = model === INSTRUCTIONS_MODEL ? input.instructions : undefined
 
-  const request = async (partText: string, as: Format): Promise<Buffer> => {
+  const request = async ({ text, speed }: (typeof parts)[number], as: Format): Promise<Buffer> => {
     try {
       // One provider call per part — no EchoRecall retry/failover loop (gateway-owned).
-      return await provider.synthesize({ text: partText, voiceId, model, format: as, speed, instructions })
+      return await provider.synthesize({ text, voiceId, model, format: as, speed, instructions })
     } catch (err) {
       if (err instanceof DomainError) throw err
       throw new ProviderUnavailableError(err instanceof Error ? err.message : undefined)
@@ -86,19 +85,19 @@ export async function generateSpeech(
   }
 
   const joins = parts.length > 1 || leadingPauseMs > 0 || parts[0]!.pauseAfterMs > 0
-  if (!joins) return request(parts[0]!.text, format)
+  if (!joins) return request(parts[0]!, format)
 
   const encodeJoined = JOINED_ENCODERS[format]
   if (!encodeJoined) {
     throw new InvalidFormatError(
       format,
-      `Text with pauses can be generated as MP3, WAV or PCM, not as ${format.toUpperCase()}.`,
+      `Text with pauses or a change of Tempo can be generated as MP3, WAV or PCM, not as ${format.toUpperCase()}.`,
     )
   }
 
   const spoken = []
   for (const part of parts) {
-    spoken.push({ pcm: await request(part.text, 'pcm'), pauseAfterMs: part.pauseAfterMs })
+    spoken.push({ pcm: await request(part, 'pcm'), pauseAfterMs: part.pauseAfterMs })
   }
   return encodeJoined(joinPcm(leadingPauseMs, spoken))
 }

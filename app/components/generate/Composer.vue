@@ -7,6 +7,7 @@ import {
   findWarnings,
   modelProviderOf,
   takesReactions,
+  takesTempo,
   validateItemText,
   type CatalogEntry,
   type Format,
@@ -16,7 +17,7 @@ import {
 } from '#core/client'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
-// Composer (#120, Paper "Generálás" › Composer): the toolbar (Szünet, Reactions), a large text area with the
+// Composer (#120, Paper "Generálás" › Composer): the toolbar (Markup, Reactions), a large text area with the
 // warnings about what may not be spoken as it looks, the character count and cost estimate,
 // and the voice bar — Voice / Model / Format / Tempo pills,
 // the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
@@ -103,6 +104,26 @@ function insertAtCursor(inserted: string) {
   el.focus()
 }
 
+const wrappers = computed(() => [
+  { tag: 'slow', icon: 'i-lucide-chevrons-left', disabled: !takesTempo(props.model) },
+  { tag: 'fast', icon: 'i-lucide-chevrons-right', disabled: !takesTempo(props.model) },
+  { tag: 'spell', icon: 'i-lucide-spell-check', disabled: false },
+])
+
+/** Put a pair of tags around the selection, which is kept; without one the cursor lands between them. */
+function wrapSelection(tag: string) {
+  const el = textarea.value?.textareaRef
+  if (!el) return
+  const { selectionStart: start, selectionEnd: end } = el
+  const opening = `[${tag}]`
+  el.setRangeText(`${opening}${el.value.slice(start, end)}[/${tag}]`, start, end)
+  el.setSelectionRange(start + opening.length, end + opening.length)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.focus()
+}
+
+const tool = 'h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted'
+
 const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accented/60'
 </script>
 
@@ -112,17 +133,37 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
     class="flex flex-col rounded-2xl border border-default bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]"
   >
     <div data-test="composer-toolbar" class="flex items-center justify-between border-b border-default px-3 py-2">
-      <div class="flex items-center">
+      <div class="flex flex-wrap items-center">
         <UButton
           data-test="insert-pause"
           color="neutral"
           variant="ghost"
           icon="i-lucide-pause"
           :label="t('shell.generate.composer.pause')"
-          class="h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted"
+          :class="tool"
           :ui="{ leadingIcon: 'size-3.5' }"
           @click="insertAtCursor('[pause 1s]')"
         />
+        <!-- aria-disabled, not disabled: the button must take hover and focus to show the reason. -->
+        <UTooltip
+          v-for="{ tag, icon, disabled } in wrappers"
+          :key="tag"
+          :disabled="!disabled"
+          :text="t('shell.generate.composer.tempo.disabled')"
+          :ui="{ content: 'h-auto max-w-70 py-2', text: 'whitespace-normal' }"
+        >
+          <UButton
+            :data-test="`wrap-${tag}`"
+            color="neutral"
+            variant="ghost"
+            :icon="icon"
+            :label="t(`shell.generate.composer.${tag}`)"
+            :aria-disabled="disabled || undefined"
+            :class="[tool, disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent']"
+            :ui="{ leadingIcon: 'size-3.5' }"
+            @click="disabled || wrapSelection(tag)"
+          />
+        </UTooltip>
         <USeparator orientation="vertical" class="mx-1.5 h-5" />
         <ReactionsMenu :model="model" @insert="insertAtCursor" />
       </div>
