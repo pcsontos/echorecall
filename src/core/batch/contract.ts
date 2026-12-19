@@ -1,4 +1,5 @@
 import type { Format, Metadata, Model } from '../shared/types'
+import type { TextRejection } from '../tts/speech-plan'
 
 /** A metadata override may replace or explicitly clear any supported field. */
 export type MetadataPatch = {
@@ -55,11 +56,19 @@ export type BatchIssueCode =
   | 'wrongType'
   | 'emptyText'
   | 'textTooLong'
+  | 'tooMuchMarkup'
   | 'invalidVoice'
   | 'invalidModel'
   | 'invalidFormat'
   | 'invalidSpeed'
   | 'invalidMetadata'
+
+/** The issue that says why a text cannot be generated. */
+export const TEXT_ISSUES: Record<TextRejection, BatchIssueCode> = {
+  empty: 'emptyText',
+  tooLong: 'textTooLong',
+  tooMuchMarkup: 'tooMuchMarkup',
+}
 
 export interface BatchIssue {
   code: BatchIssueCode

@@ -45,8 +45,17 @@ describe('estimateItemCost', () => {
   it('counts only real words for gpt-4o-mini-tts (collapses padding, no empty tokens)', () => {
     const text = '  hello   world  ' // 2 words regardless of surrounding/inner padding
     const audioCost = (2 / 150) * 0.015
-    const textCost = (Math.ceil(text.length / 4) / 1_000_000) * 0.6
+    const textCost = (4 / 1_000_000) * 0.6 // the 13 characters sent, without the padding around them
     expect(estimateItemCost('gpt-4o-mini-tts', text)).toEqual({ amountUsd: audioCost + textCost })
+  })
+
+  it('leaves Markup out, for every way of pricing', () => {
+    const text = 'Egy kettő. [pause 1.5s] Három. [pause 2s]' // sent: 10 + 6 characters, 3 words
+    expect(estimateItemCost('tts-1', text)).toEqual({ amountUsd: (16 / 1_000_000) * 15 })
+    expect(estimateItemCost('gpt-4o-mini-tts', text)).toEqual({ amountUsd: (3 / 150) * 0.015 + (4 / 1_000_000) * 0.6 })
+    expect(estimateItemCost('custom', text, { custom: { inputCostPerCharacter: 0.5 } })).toEqual({ amountUsd: 8 })
+    expect(estimateItemCost('custom', text, { custom: { outputCostPerSecond: 1 } })).toEqual({ amountUsd: (3 / 150) * 60 })
+    expect(estimateItemCost('tts-1', '[pause 1s]')).toEqual({ amountUsd: 0 })
   })
 
   it('costs $0 for empty text on every model (never unavailable, never NaN)', () => {

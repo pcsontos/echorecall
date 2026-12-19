@@ -1,7 +1,9 @@
 import type { Format, Metadata, Model } from '../shared/types'
-import { MAX_INPUT_LENGTH, isValidSpeed } from '../tts/limits'
+import { isValidSpeed } from '../tts/limits'
 import { isAcceptableModel, isAcceptableVoice } from '../tts/identifiers'
 import { isKnownFormat } from '../tts/provider'
+import { validateItemText } from '../tts/speech-plan'
+import { TEXT_ISSUES } from './contract'
 import type {
   BatchBaseInput,
   BatchDocumentError,
@@ -273,8 +275,10 @@ export function validateBatch(
     }
     if (!('text' in raw)) resolved.issues.push(issue('missingField', `${path}.text`))
     else if (typeof raw.text !== 'string') resolved.issues.push(issue('wrongType', `${path}.text`))
-    else if (raw.text.trim().length === 0) resolved.issues.push(issue('emptyText', `${path}.text`))
-    else if (raw.text.trim().length > MAX_INPUT_LENGTH) resolved.issues.push(issue('textTooLong', `${path}.text`))
+    else {
+      const checked = validateItemText(raw.text)
+      if (!checked.ok) resolved.issues.push(issue(TEXT_ISSUES[checked.reason], `${path}.text`))
+    }
 
     const display = displayFor(raw, resolved.value)
     if (resolved.issues.length > 0 || typeof raw.text !== 'string') {

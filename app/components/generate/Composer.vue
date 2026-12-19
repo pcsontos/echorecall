@@ -6,15 +6,16 @@ import {
   estimateItemCost,
   modelProviderOf,
   takesReactions,
+  validateItemText,
   type CatalogEntry,
   type Format,
   type GatewayRate,
   type Model,
+  type TextRejection,
 } from '#core/client'
-import { validateItemText, type TextRejection } from '../../composables/useQueue'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
-// Composer (#120, Paper "Generálás" › Composer): the Reactions toolbar, a large text area with the
+// Composer (#120, Paper "Generálás" › Composer): the toolbar (Szünet, Reactions), a large text area with the
 // character count and cost estimate, and the voice bar — Voice / Model / Format / Tempo pills,
 // the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
 // validated with validateItemText and emitted trimmed; the parent
@@ -43,8 +44,7 @@ const PREVIEW_URL = 'https://www.openai.fm/'
 const text = ref('')
 const error = ref<TextRejection | null>(null)
 const errorMessage = computed(() => {
-  if (error.value === null) return ''
-  return error.value === 'empty' ? t('generateNext.script.empty') : t('generateNext.script.tooLong')
+  return error.value === null ? '' : t(`generateNext.script.${error.value}`)
 })
 
 const estimate = computed(() => estimateItemCost(props.model, text.value, props.rates))
@@ -108,7 +108,20 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
     class="flex flex-col rounded-2xl border border-default bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]"
   >
     <div data-test="composer-toolbar" class="flex items-center justify-between border-b border-default px-3 py-2">
-      <ReactionsMenu :model="model" @insert="insertAtCursor" />
+      <div class="flex items-center">
+        <UButton
+          data-test="insert-pause"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-pause"
+          :label="t('shell.generate.composer.pause')"
+          class="h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted"
+          :ui="{ leadingIcon: 'size-3.5' }"
+          @click="insertAtCursor('[pause 1s]')"
+        />
+        <USeparator orientation="vertical" class="mx-1.5 h-5" />
+        <ReactionsMenu :model="model" @insert="insertAtCursor" />
+      </div>
       <span aria-hidden="true" class="font-mono text-xs text-muted">
         {{ t(`shell.generate.composer.reactions.${takesReactions(model) ? 'hint' : 'hintDisabled'}`) }}
       </span>

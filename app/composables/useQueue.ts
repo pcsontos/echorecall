@@ -7,7 +7,7 @@ import type {
   Model,
   ResolvedQueueInput,
 } from '#core/client'
-import { MAX_INPUT_LENGTH, estimateItemCost, stripReactions } from '#core/client'
+import { estimateItemCost, stripMarkers } from '#core/client'
 import { toRaw } from 'vue'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
@@ -45,7 +45,7 @@ export interface AppendImportedOptions {
 
 /**
  * Client-derived cost aggregate for the queue (007 · US5 / G-PRICING, FR-018/FR-019).
- * `perItem` maps each row's clientId to its estimate (from `item.text.length` +
+ * `perItem` maps each row's clientId to its estimate (from `item.text` without Markup +
  * `item.model`); `totalUsd` sums ONLY estimable amounts (an unavailable item is never
  * counted as $0); `unavailableCount` drives the "+ N unavailable" note. Display-only —
  * derived, never persisted, and never gates Generate.
@@ -65,21 +65,6 @@ export interface TargetCost {
   totalUsd: number
   unavailableCount: number
   selectedCount: number
-}
-
-/** Why a text edit was refused (empty after trim, or over the input cap). */
-export type TextRejection = 'empty' | 'tooLong'
-
-/**
- * Validate queue-row text the same way imports and generation do: trimmed,
- * non-blank, within {@link MAX_INPUT_LENGTH}. Returns the trimmed value to store
- * on success, or the rejection reason so the editor can keep the previous value.
- */
-export function validateItemText(text: string): { ok: true; text: string } | { ok: false; reason: TextRejection } {
-  const trimmed = text.trim()
-  if (trimmed.length === 0) return { ok: false, reason: 'empty' }
-  if (trimmed.length > MAX_INPUT_LENGTH) return { ok: false, reason: 'tooLong' }
-  return { ok: true, text: trimmed }
 }
 
 /** Options for {@link useQueue}. */
@@ -465,13 +450,13 @@ function sumEstimates(estimates: Iterable<CostEstimate | undefined>): { totalUsd
 }
 
 /**
- * Derive a row's title from its text (007), without its Reactions: chopped at the first line break (the script
+ * Derive a row's title from its text (007), without its Markup and Reactions: chopped at the first line break (the script
  * textarea allows multi-line text, but a Title tag should hold only the first line — the rest
  * is discarded, not joined in), then the first 120 characters of that line, with an ellipsis
  * appended when longer. A first line of 120 characters or fewer is used as-is.
  */
 function deriveTitle(text: string): string {
-  const firstLine = stripReactions(text).trim().split('\n')[0]!.trim()
+  const firstLine = stripMarkers(text).trim().split('\n')[0]!.trim()
   return firstLine.length > 120 ? `${firstLine.slice(0, 120)}…` : firstLine
 }
 

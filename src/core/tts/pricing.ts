@@ -1,7 +1,8 @@
 import type { Model } from '../shared/types'
 import type { GatewayRate } from './catalog'
+import { planSpeech } from './speech-plan'
 
-// 007 · US5 (G-PRICING, FR-018/FR-019): pure, dependency-free per-item cost estimation.
+// 007 · US5 (G-PRICING, FR-018/FR-019): pure per-item cost estimation.
 // Character-priced models (`tts-1`, `tts-1-hd`) have a published $/1M-characters rate.
 // The token-priced `gpt-4o-mini-tts` has no character rate, so it is estimated from an
 // audio-duration model: words ÷ words-per-minute gives minutes, minutes × $/audio-minute
@@ -47,11 +48,11 @@ function finiteNonNegative(value: number | undefined): number | undefined {
 }
 
 function wordCount(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length
+  return text.split(/\s+/).filter(Boolean).length
 }
 
 /**
- * Estimate one item's cost from its model and input `text`. Built-in OpenAI table
+ * Estimate one item's cost from its model and `text`, counting only what is sent: no Markup. Built-in OpenAI table
  * wins; otherwise a gateway character or per-second rate; otherwise `'unavailable'`
  * — never `$0.00` for an unpriced non-empty unknown model.
  */
@@ -60,14 +61,16 @@ export function estimateItemCost(
   text: string,
   gatewayRates?: Readonly<Record<string, GatewayRate>>,
 ): CostEstimate {
+  const sent = planSpeech(text).parts.map((part) => part.text)
+  const characters = sent.join('').length
+  const words = wordCount(sent.join(' '))
   const pricing = MODEL_PRICING[model]
   if (pricing) {
     if ('usdPerMillionChars' in pricing) {
-      return { amountUsd: (text.length / 1_000_000) * pricing.usdPerMillionChars }
+      return { amountUsd: (characters / 1_000_000) * pricing.usdPerMillionChars }
     }
-    const words = wordCount(text)
     const audioCost = (words / pricing.wordsPerMinute) * pricing.usdPerAudioMinute
-    const textTokens = Math.ceil(text.length / pricing.charsPerToken)
+    const textTokens = Math.ceil(characters / pricing.charsPerToken)
     const textCost = (textTokens / 1_000_000) * pricing.usdPerMillionTextTokens
     return { amountUsd: audioCost + textCost }
   }
@@ -76,11 +79,11 @@ export function estimateItemCost(
   const perCharacter =
     finiteNonNegative(rate?.inputCostPerCharacter) ?? finiteNonNegative(rate?.outputCostPerCharacter)
   if (perCharacter !== undefined) {
-    return { amountUsd: text.length * perCharacter }
+    return { amountUsd: characters * perCharacter }
   }
   const perSecond = finiteNonNegative(rate?.outputCostPerSecond)
   if (perSecond !== undefined) {
-    return { amountUsd: (wordCount(text) / 150) * 60 * perSecond }
+    return { amountUsd: (words / 150) * 60 * perSecond }
   }
   return 'unavailable'
 }

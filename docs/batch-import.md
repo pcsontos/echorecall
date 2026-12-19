@@ -23,7 +23,7 @@ malformed root, invalid defaults, or unknown field at document/default scope blo
 
 | Field | In `defaults` | In an item | Accepted value |
 |---|---|---|---|
-| `text` | forbidden | required | String, trimmed nonblank, at most 4,096 characters |
+| `text` | forbidden | required | String, trimmed nonblank, at most 4,096 characters and 50 Markup instructions (such as `[pause 1s]`), with something to speak besides them |
 | `voiceId` | optional | optional | A supported voice identifier |
 | `model` | optional | optional | `tts-1`, `tts-1-hd`, or `gpt-4o-mini-tts` |
 | `format` | optional | optional | `mp3`, `wav`, `flac`, `opus`, `aac`, or `pcm` |

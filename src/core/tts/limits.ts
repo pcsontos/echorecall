@@ -1,6 +1,8 @@
 import { INSTRUCTIONS_MODEL } from './provider'
 
 export const MAX_INPUT_LENGTH = 4096
+/** Markup instructions in one text; every one can be a request of its own. Reactions do not count. */
+export const MAX_MARKUP = 50
 
 export const MIN_SPEED = 0.25
 export const MAX_SPEED = 4.0

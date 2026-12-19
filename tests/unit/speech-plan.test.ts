@@ -9,6 +9,7 @@ describe('planSpeech', () => {
         { text: 'Első.', pauseAfterMs: 1000 },
         { text: 'Második.', pauseAfterMs: 0 },
       ],
+      markupCount: 1,
     })
   })
 
@@ -37,6 +38,7 @@ describe('planSpeech', () => {
     expect(planSpeech('[pause 1s][pause 2s] A [pause 1s]\n[pause 500ms]')).toEqual({
       leadingPauseMs: 3000,
       parts: [{ text: 'A', pauseAfterMs: 1500 }],
+      markupCount: 4,
     })
   })
 
@@ -48,6 +50,7 @@ describe('planSpeech', () => {
     expect(planSpeech('„[pause 1s] A”')).toEqual({
       leadingPauseMs: 1000,
       parts: [{ text: '„A”', pauseAfterMs: 0 }],
+      markupCount: 1,
     })
   })
 
@@ -67,7 +70,7 @@ describe('planSpeech', () => {
 
   it('leaves text without Markup whole, other brackets and lone punctuation too', () => {
     for (const text of ['Egy [sic] kettő. [laughter]', '[pauses] [pause', '…']) {
-      expect(planSpeech(text)).toEqual({ leadingPauseMs: 0, parts: [{ text, pauseAfterMs: 0 }] })
+      expect(planSpeech(text)).toEqual({ leadingPauseMs: 0, parts: [{ text, pauseAfterMs: 0 }], markupCount: 0 })
     }
   })
 

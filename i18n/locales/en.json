@@ -177,7 +177,8 @@
       "placeholder": "Enter the text to synthesize…",
       "add": "Add to queue",
       "empty": "Enter some text first.",
-      "tooLong": "This text is too long."
+      "tooLong": "This text is too long.",
+      "tooMuchMarkup": "An item can hold at most 50 Markup instructions, such as [pause 1s]."
     },
     "settings": {
       "voice": "Voice",
@@ -240,8 +241,9 @@
         "missingField": "Required field is missing: {path}",
         "unknownField": "Unknown field: {path}",
         "wrongType": "Wrong value type: {path}",
-        "emptyText": "Text cannot be empty: {path}",
+        "emptyText": "There is no text to speak: {path}",
         "textTooLong": "Text exceeds 4,096 characters: {path}",
+        "tooMuchMarkup": "An item can hold at most 50 Markup instructions: {path}",
         "invalidVoice": "Unsupported voice: {path}",
         "invalidModel": "Unsupported model: {path}",
         "invalidFormat": "Unsupported format: {path}",
@@ -285,6 +287,7 @@
       "composer": {
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
+        "pause": "Pause",
         "reactions": {
           "label": "Reactions",
           "count": "{count} sounds",

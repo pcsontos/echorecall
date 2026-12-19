@@ -2,6 +2,7 @@
 export type ErrorCode =
   | 'EMPTY_INPUT'
   | 'INPUT_TOO_LONG'
+  | 'TOO_MUCH_MARKUP'
   | 'INVALID_VOICE'
   | 'INVALID_MODEL'
   | 'INVALID_FORMAT'
@@ -34,6 +35,12 @@ export class EmptyInputError extends DomainError {
 export class InputTooLongError extends DomainError {
   constructor(public readonly max: number) {
     super('INPUT_TOO_LONG', `Text exceeds the maximum of ${max} characters.`)
+  }
+}
+
+export class TooMuchMarkupError extends DomainError {
+  constructor(public readonly max: number) {
+    super('TOO_MUCH_MARKUP', `Text has more than ${max} Markup instructions, such as [pause 1s].`)
   }
 }
 

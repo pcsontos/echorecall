@@ -56,6 +56,18 @@ describe('plain-text batch preview (008 · US3)', () => {
     expect(result.preview.counts).toEqual({ valid: 2, rejected: 0, blank: 2 })
   })
 
+  it('rejects a line with nothing to speak besides pauses, and one with more than 50 of them', () => {
+    const result = parseText(`[pause 1s] … [pause]\nA${'[pause]'.repeat(51)}\nA${'[pause]'.repeat(50)}[sigh]`)
+    if (!result.ok) throw new Error(`Expected preview, received ${result.error.code}`)
+
+    expect(result.preview.counts).toEqual({ valid: 1, rejected: 2, blank: 0 })
+    expect(result.preview.candidates.map((candidate) => candidate.issues)).toEqual([
+      [{ code: 'emptyText', path: 'lines[1]' }],
+      [{ code: 'tooMuchMarkup', path: 'lines[2]' }],
+      [],
+    ])
+  })
+
   it('keeps an oversized nonblank line visible as an invalid candidate', () => {
     const long = 'a'.repeat(MAX_INPUT_LENGTH + 1)
     const exact = 'b'.repeat(MAX_INPUT_LENGTH)

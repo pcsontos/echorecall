@@ -95,6 +95,18 @@ describe('useQueueFile.importQueue – rejects malformed/incompatible files', ()
     expect(result).toEqual({ ok: false, reason: 'shape' })
   })
 
+  it('rejects an item with only pauses or more than 50 of them, and takes 50 (reason "shape")', async () => {
+    const { importQueue } = useQueueFile()
+    const load = (text: string) => importQueue(fileOf(JSON.stringify({
+      schema: 'echorecall.queue',
+      version: 1,
+      items: [{ text, voiceId: 'alloy', model: 'tts-1', format: 'mp3', source: 'text' }],
+    })))
+    expect(await load('[pause 1s] …')).toEqual({ ok: false, reason: 'shape' })
+    expect(await load(`A${'[pause]'.repeat(51)}`)).toEqual({ ok: false, reason: 'shape' })
+    expect((await load(`A${'[pause]'.repeat(50)}`)).ok).toBe(true)
+  })
+
   it('rejects an item with empty text, unknown model or format, or a bad speed (reason "shape")', async () => {
     const { importQueue } = useQueueFile()
     const cases = [
