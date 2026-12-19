@@ -5,21 +5,21 @@ export const BYTES_PER_SAMPLE = 2
 /** Samples up to this level count as silence: about -50 dB, below what is heard next to speech. */
 const SILENCE_LEVEL = 100
 
-interface Clip {
+interface SpokenPart {
   /** Raw speech audio: 24 kHz, 16-bit, mono. */
   pcm: Buffer
   pauseAfterMs: number
 }
 
 /**
- * Join clips with silence. At every join the clips' own silence is cut, so each pause is
+ * Join spoken parts with silence. At every join the parts' own silence is cut, so each pause is
  * exactly as long as asked; an edge without a pause, at the very start or end, stays as it came.
  */
-export function joinPcm(leadingPauseMs: number, clips: Clip[]): Buffer {
+export function joinPcm(leadingPauseMs: number, parts: SpokenPart[]): Buffer {
   const pieces = [silence(leadingPauseMs)]
-  clips.forEach(({ pcm, pauseAfterMs }, i) => {
+  parts.forEach(({ pcm, pauseAfterMs }, i) => {
     const cutStart = i > 0 || leadingPauseMs > 0
-    const cutEnd = i < clips.length - 1 || pauseAfterMs > 0
+    const cutEnd = i < parts.length - 1 || pauseAfterMs > 0
     pieces.push(trimSilence(pcm, cutStart, cutEnd), silence(pauseAfterMs))
   })
   return Buffer.concat(pieces)

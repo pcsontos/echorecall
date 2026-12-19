@@ -91,9 +91,9 @@ export async function generateSpeech(
     )
   }
 
-  const clips = []
+  const spoken = []
   for (const part of parts) {
-    clips.push({ pcm: await request(part.text, 'pcm'), pauseAfterMs: part.pauseAfterMs })
+    spoken.push({ pcm: await request(part.text, 'pcm'), pauseAfterMs: part.pauseAfterMs })
   }
-  return encodeJoined(joinPcm(leadingPauseMs, clips))
+  return encodeJoined(joinPcm(leadingPauseMs, spoken))
 }

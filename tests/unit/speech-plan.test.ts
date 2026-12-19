@@ -51,6 +51,15 @@ describe('planSpeech', () => {
     })
   })
 
+  it.each(['~', '|', '=', '+', '<', '>', '^', '`'])('treats a lone %s like punctuation', (symbol) => {
+    expect(planSpeech(`A [pause] ${symbol} [pause] B`).parts.map((p) => p.text)).toEqual([`A${symbol}`, 'B'])
+    expect(planSpeech(`[pause] ${symbol}`).parts).toEqual([])
+  })
+
+  it('speaks a lone emoji or currency sign', () => {
+    expect(planSpeech('A [pause] € [pause] 😀').parts.map((p) => p.text)).toEqual(['A', '€', '😀'])
+  })
+
   it('has no parts when there is nothing to speak besides pauses', () => {
     expect(planSpeech('[pause] … [pause 2s]').parts).toEqual([])
     expect(planSpeech('  ').parts).toEqual([])

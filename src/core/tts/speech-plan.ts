@@ -18,7 +18,8 @@ const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000 }
 
 const PAUSE = /\[pause(\s[^[\]]*)?\]/i
 const PAUSE_LENGTH = /^(\d+|\d*\.\d+)\s*(ms|s|m)?$/i
-const ONLY_PUNCTUATION = /^[\p{P}\p{Z}\p{C}]*$/u
+// Some symbols too, but not all of them: a model may speak `€` or an emoji.
+const ONLY_PUNCTUATION = /^[\p{P}\p{Z}\p{C}~|=+<>^`]*$/u
 
 /** Split a text at its pauses. Text without Markup is one part, as it is. */
 export function planSpeech(text: string): SpeechPlan {
