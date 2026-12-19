@@ -288,6 +288,9 @@
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
         "pause": "Szünet",
+        "slow": "Lassú",
+        "fast": "Gyors",
+        "spell": "Betűzés",
         "reactions": {
           "label": "Reakciók",
           "count": "{count} hang",
@@ -320,7 +323,8 @@
           "pauseTooLong": "legfeljebb 1 perc lehet, ezért 1 másodperc szünet lesz.",
           "pauseInvalid": "érvénytelen hossz, ezért 1 másodperc szünet lesz.",
           "reaction": "csak az OmniVoice adja elő, ennek a modellnek szövegként megy el.",
-          "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szünetek miatt több kérés megy el, ezért a narrátor a felvételen belül változhat."
+          "tempo": "ennél a modellnél nincs hatása, kimarad a szövegből.",
+          "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat."
         },
         "tempo": {
           "label": "Tempó",

@@ -28,6 +28,15 @@ describe('findWarnings', () => {
       expect(findWarnings(text, omni)).toEqual([])
     })
 
+  it('reports slow and fast only for the model that ignores them, once for a pair', () => {
+    const text = 'A [slow]B[/slow] [fast]C[/fast] [spell]D[/spell] [/slow]'
+    expect(findWarnings(text, { ...omni, model: 'gpt-4o-mini-tts' })).toEqual([
+      { kind: 'tempo', marker: '[slow]' },
+      { kind: 'tempo', marker: '[fast]' },
+    ])
+    expect(findWarnings(text, omni)).toEqual([])
+  })
+
   it('keeps the order of the text and reports a repeated marker once', () => {
     expect(findWarnings('[x] A [pause 60m] B [x]', omni)).toEqual([
       { kind: 'unknown', marker: '[x]' },
@@ -40,6 +49,15 @@ describe('findWarnings', () => {
 
     it('is reported for a built-in voice with OmniVoice when the text needs two requests', () => {
       expect(findWarnings('A [pause] B', alloy)).toEqual([{ kind: 'narrator' }])
+    })
+
+    it('is reported for a slow passage too, unless it is the whole text', () => {
+      expect(findWarnings('A [slow]B[/slow]', alloy)).toEqual([{ kind: 'narrator' }])
+      expect(findWarnings('[slow]A B[/slow]', alloy)).toEqual([])
+    })
+
+    it('is not reported when the Tempo leaves no difference', () => {
+      expect(findWarnings('A [fast]B[/fast]', { ...alloy, speed: 4 })).toEqual([])
     })
 
     it.each([

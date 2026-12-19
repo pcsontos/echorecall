@@ -161,3 +161,45 @@ describe('generateSpeech with pauses', () => {
     expect(calls).toHaveLength(2)
   })
 })
+
+describe('generateSpeech with slow, fast and spell', () => {
+  it('requests a slow passage at its own speed and joins it without a gap', async () => {
+    const { provider, calls } = fakeProvider(
+      Buffer.concat([pcm(0.5), pcm(0.25, 0)]),
+      Buffer.concat([pcm(0.125, 0), pcm(0.5, 5000), pcm(0.25, 0)]),
+      Buffer.concat([pcm(0.125, 0), pcm(0.5)]),
+    )
+
+    const audio = await generateSpeech(provider, {
+      ...voice, text: 'Ez [slow]nagyon lassú[/slow] volt.', format: 'pcm', speed: 2,
+    })
+
+    expect(calls).toMatchObject([
+      { text: 'Ez', speed: 2, format: 'pcm' },
+      { text: 'nagyon lassú', speed: 1.4, format: 'pcm' },
+      { text: 'volt.', speed: 2, format: 'pcm' },
+    ])
+    expect(runs(audio)).toEqual([[0.5, LEVEL], [0.5, 5000], [0.5, LEVEL]])
+  })
+
+  it.each(['mp3', 'wav', 'pcm', 'flac', 'opus', 'aac'])('makes one request for text entirely inside slow: %s', async (format) => {
+    const { provider, calls } = fakeProvider(Buffer.from('as it came'))
+    const audio = await generateSpeech(provider, { ...voice, text: '[slow]Lassan. Nagyon.[/slow]', format })
+    expect(audio).toEqual(Buffer.from('as it came'))
+    expect(calls).toMatchObject([{ text: 'Lassan. Nagyon.', speed: 0.7, format }])
+  })
+
+  it('sends spelled text in one request', async () => {
+    const { provider, calls } = fakeProvider(Buffer.from('as it came'))
+    await generateSpeech(provider, { ...voice, text: 'A [spell]TV[/spell] szól.', format: 'flac' })
+    expect(calls).toMatchObject([{ text: 'A T V szól.', format: 'flac' }])
+  })
+
+  it('sends gpt-4o-mini-tts the text without slow and fast, in one request', async () => {
+    const { provider, calls } = fakeProvider(Buffer.from('as it came'))
+    await generateSpeech(provider, {
+      voiceId: 'nova', model: 'gpt-4o-mini-tts', text: 'A [slow]B[/slow] [fast]C[/fast]', format: 'opus', speed: 2,
+    })
+    expect(calls).toMatchObject([{ text: 'A B C', speed: 1, format: 'opus' }])
+  })
+})

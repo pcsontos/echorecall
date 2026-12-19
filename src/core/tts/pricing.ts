@@ -61,7 +61,7 @@ export function estimateItemCost(
   text: string,
   gatewayRates?: Readonly<Record<string, GatewayRate>>,
 ): CostEstimate {
-  const sent = planSpeech(text).parts.map((part) => part.text)
+  const sent = planSpeech(text, { model }).parts.map((part) => part.text)
   const characters = sent.join('').length
   const words = wordCount(sent.join(' '))
   const pricing = MODEL_PRICING[model]

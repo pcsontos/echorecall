@@ -55,6 +55,8 @@ describe('estimateItemCost', () => {
     expect(estimateItemCost('gpt-4o-mini-tts', text)).toEqual({ amountUsd: (3 / 150) * 0.015 + (4 / 1_000_000) * 0.6 })
     expect(estimateItemCost('custom', text, { custom: { inputCostPerCharacter: 0.5 } })).toEqual({ amountUsd: 8 })
     expect(estimateItemCost('custom', text, { custom: { outputCostPerSecond: 1 } })).toEqual({ amountUsd: (3 / 150) * 60 })
+    // `T V` and `B`: the spaces that spell adds are sent too.
+    expect(estimateItemCost('tts-1', '[spell]TV[/spell] [slow]B[/slow]')).toEqual({ amountUsd: (4 / 1_000_000) * 15 })
     expect(estimateItemCost('tts-1', '[pause 1s]')).toEqual({ amountUsd: 0 })
   })
 

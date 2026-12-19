@@ -71,7 +71,7 @@ describe('Generate: warnings below the text', () => {
 
     await pickOption(w, 'model', 'omnivoice')
     expect(warnings(w)).toEqual([
-      'Alloy – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szünetek miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.',
+      'Alloy – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.',
     ])
 
     await pickOption(w, 'voice', 'magyar')
