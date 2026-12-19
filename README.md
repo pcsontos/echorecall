@@ -82,7 +82,8 @@ pnpm bumpp <patch|minor|major> --no-commit --no-tag --no-push
 `bumpp` bumps the single `version` in `package.json`. Commit it with the `CHANGELOG.md` entry on a
 release branch and open a PR. After the merge, tag the merge commit on `master` (`v` + the version)
 and push the tag: that publishes the [Docker image](#published-image). Keep the `--no-…` options:
-without them `bumpp` pushes a tag at once, and an image would be published before the merge.
+without them `bumpp` also commits, tags and pushes once you confirm the version, and an image would
+be published before the merge.
 
 `nuxt.config.ts` reads that version into `runtimeConfig.public.appVersion`, which the
 header displays — so the shown version updates with no further edit.
@@ -127,9 +128,9 @@ another address in `NUXT_OPENAI_BASE_URL`.
 
 [`docker-publish.yml`](.github/workflows/docker-publish.yml) builds it when a `v*.*.*` tag is
 pushed: it compares the tag with the `package.json` version, runs the unit and integration tests,
-typecheck and lint, builds the image, runs the check script on it, and then pushes it. If a step
-fails, nothing is published. To try it before a release, start it by hand on `master`; that run
-does everything except the push:
+typecheck and lint, builds the image, runs the check script on it, and then pushes it. If any step
+before the push fails, nothing is published. To try it before a release, start it by hand on
+`master`; that run does everything except the push:
 
 ```bash
 gh workflow run docker-publish.yml --ref master
