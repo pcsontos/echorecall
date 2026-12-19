@@ -102,6 +102,21 @@ items:
     expect(validTexts).toEqual(['Repeated text', 'Repeated text'])
   })
 
+  it('rejects an item with only pauses, and one with more than 50 of them', () => {
+    const result = parse(JSON.stringify({
+      schema: 'echorecall.batch',
+      version: 1,
+      items: [{ text: '[pause 1s]' }, { text: `A${'[pause]'.repeat(51)}` }, { text: `A${'[pause]'.repeat(50)}` }],
+    }))
+    if (!result.ok) throw new Error(`Expected preview, received ${result.error.code}`)
+
+    expect(result.preview.candidates.map((candidate) => candidate.issues)).toEqual([
+      [{ code: 'emptyText', path: 'items[0].text' }],
+      [{ code: 'tooMuchMarkup', path: 'items[1].text' }],
+      [],
+    ])
+  })
+
   it('reports wrong runtime types without hiding best-effort display values', () => {
     const result = parse(`
 schema: echorecall.batch

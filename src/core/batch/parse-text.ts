@@ -1,4 +1,5 @@
-import { MAX_INPUT_LENGTH } from '../tts/limits'
+import { validateItemText } from '../tts/speech-plan'
+import { TEXT_ISSUES } from './contract'
 import type {
   BatchBaseInput,
   BatchParseResult,
@@ -57,12 +58,13 @@ export function parseText(
       model: resolved.model,
       format: resolved.format,
     }
-    if (text.length > MAX_INPUT_LENGTH) {
+    const checked = validateItemText(text)
+    if (!checked.ok) {
       candidates.push({
         valid: false,
         location,
         display,
-        issues: [{ code: 'textTooLong', path: `lines[${number}]` }],
+        issues: [{ code: TEXT_ISSUES[checked.reason], path: `lines[${number}]` }],
       })
       return
     }

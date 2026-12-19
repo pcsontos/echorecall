@@ -1,5 +1,5 @@
 import type { Format, Metadata, Model } from '#core/client'
-import { MAX_INPUT_LENGTH, isAcceptableModel, isAcceptableVoice, isKnownFormat, isValidSpeed } from '#core/client'
+import { isAcceptableModel, isAcceptableVoice, isKnownFormat, isValidSpeed, validateItemText } from '#core/client'
 
 // Saved-queue file format (005 · US2 / FR-013, research §R4, data-model §3). The
 // queue is saved as a versioned JSON document the user owns — a browser download,
@@ -52,14 +52,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * Validate and normalize one raw item, keeping only the regeneratable fields.
- * Returns null when the item is malformed (empty/over-cap text, missing voice,
+ * Returns null when the item is malformed (text that cannot be generated, missing voice,
  * unknown model/format, out-of-range speed, or a non-object metadata) so import can reject the file.
  */
 function sanitizeItem(raw: unknown): QueueFileItem | null {
   if (!isObject(raw)) return null
 
-  const text = typeof raw.text === 'string' ? raw.text.trim() : ''
-  if (text.length === 0 || text.length > MAX_INPUT_LENGTH) return null
+  const checked = validateItemText(typeof raw.text === 'string' ? raw.text : '')
+  if (!checked.ok) return null
 
   if (typeof raw.voiceId !== 'string' || !isAcceptableVoice(raw.voiceId)) return null
   if (typeof raw.model !== 'string' || !isAcceptableModel(raw.model)) return null
@@ -72,7 +72,7 @@ function sanitizeItem(raw: unknown): QueueFileItem | null {
   const source: 'upload' | 'text' = raw.source === 'upload' ? 'upload' : 'text'
 
   const item: QueueFileItem = {
-    text,
+    text: checked.text,
     voiceId: raw.voiceId,
     model: raw.model as Model,
     format: raw.format as Format,

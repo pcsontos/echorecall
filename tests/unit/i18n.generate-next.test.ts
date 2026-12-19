@@ -88,6 +88,7 @@ const BATCH_IMPORT_PATHS = [
   'generateNext.batchImport.issue.wrongType',
   'generateNext.batchImport.issue.emptyText',
   'generateNext.batchImport.issue.textTooLong',
+  'generateNext.batchImport.issue.tooMuchMarkup',
   'generateNext.batchImport.issue.invalidVoice',
   'generateNext.batchImport.issue.invalidModel',
   'generateNext.batchImport.issue.invalidFormat',

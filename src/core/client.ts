@@ -41,7 +41,9 @@ export {
 } from './tts/identifiers'
 export { parseBaseUrl } from './settings/base-url'
 export { MAX_INPUT_LENGTH, MAX_SPEED, MIN_SPEED, effectiveSpeed, isValidSpeed, normalizeSpeed, takesTempo } from './tts/limits'
-export { REACTIONS, stripReactions, takesReactions } from './tts/reactions'
+export { REACTIONS, takesReactions } from './tts/reactions'
+export { stripMarkers, validateItemText } from './tts/speech-plan'
+export type { TextRejection } from './tts/speech-plan'
 // Per-item cost estimate (007 · US5): pure, browser-safe pricing for the Generate editor.
 export { MODEL_PRICING, estimateItemCost, inputCostPerCharacter } from './tts/pricing'
 export type { CostEstimate } from './tts/pricing'

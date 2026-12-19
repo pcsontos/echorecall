@@ -8,16 +8,23 @@ import {
   InvalidModelError,
   InvalidVoiceError,
   ProviderUnavailableError,
+  TooMuchMarkupError,
 } from '../shared/errors'
 import type { Format, Model } from '../shared/types'
 import { isAcceptableModel, isAcceptableVoice } from './identifiers'
-import { effectiveSpeed, MAX_INPUT_LENGTH } from './limits'
+import { effectiveSpeed, MAX_INPUT_LENGTH, MAX_MARKUP } from './limits'
 import {
   INSTRUCTIONS_MODEL,
   isKnownFormat,
   type TtsProvider,
 } from './provider'
-import { planSpeech } from './speech-plan'
+import { planSpeech, validateItemText, type TextRejection } from './speech-plan'
+
+const TEXT_ERRORS: Record<TextRejection, () => DomainError> = {
+  empty: () => new EmptyInputError(),
+  tooLong: () => new InputTooLongError(MAX_INPUT_LENGTH),
+  tooMuchMarkup: () => new TooMuchMarkupError(MAX_MARKUP),
+}
 
 /** How joined raw audio becomes the chosen format. The other formats have no encoder here. */
 const JOINED_ENCODERS: Partial<Record<Format, (pcm: Buffer) => Buffer | Promise<Buffer>>> = {
@@ -37,7 +44,7 @@ export interface GenerationInput {
 }
 
 /**
- * Validate input and synthesize speech. Validation (empty/length, voice, model,
+ * Validate input and synthesize speech. Validation (text, voice, model,
  * format) runs before the provider is contacted, so invalid requests never hit
  * the network. `model`/`format` default to `gpt-4o-mini-tts`/`mp3` when omitted;
  * `speed` follows {@link effectiveSpeed}; `instructions` is forwarded only for
@@ -52,9 +59,8 @@ export async function generateSpeech(
   provider: TtsProvider,
   input: GenerationInput,
 ): Promise<Buffer> {
-  const text = (input.text ?? '').trim()
-  if (text.length === 0) throw new EmptyInputError()
-  if (text.length > MAX_INPUT_LENGTH) throw new InputTooLongError(MAX_INPUT_LENGTH)
+  const checked = validateItemText(input.text ?? '')
+  if (!checked.ok) throw TEXT_ERRORS[checked.reason]()
   const voiceId = (input.voiceId ?? '').trim()
   if (!isAcceptableVoice(voiceId)) throw new InvalidVoiceError(input.voiceId)
 
@@ -64,8 +70,7 @@ export async function generateSpeech(
   const format = (input.format ?? 'mp3') as Format
   if (!isKnownFormat(format)) throw new InvalidFormatError(input.format ?? '')
 
-  const { leadingPauseMs, parts } = planSpeech(text)
-  if (parts.length === 0) throw new EmptyInputError()
+  const { leadingPauseMs, parts } = planSpeech(checked.text)
 
   const speed = effectiveSpeed(model, input.speed)
   const instructions = model === INSTRUCTIONS_MODEL ? input.instructions : undefined

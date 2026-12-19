@@ -177,7 +177,8 @@
       "placeholder": "Add meg a felolvasandó szöveget…",
       "add": "Hozzáadás a sorhoz",
       "empty": "Előbb adj meg szöveget.",
-      "tooLong": "Ez a szöveg túl hosszú."
+      "tooLong": "Ez a szöveg túl hosszú.",
+      "tooMuchMarkup": "Egy tételben legfeljebb 50 szövegjelölő lehet, például [pause 1s]."
     },
     "settings": {
       "voice": "Hang",
@@ -240,8 +241,9 @@
         "missingField": "Hiányzó kötelező mező: {path}",
         "unknownField": "Ismeretlen mező: {path}",
         "wrongType": "Hibás értéktípus: {path}",
-        "emptyText": "A szöveg nem lehet üres: {path}",
+        "emptyText": "Nincs benne felolvasandó szöveg: {path}",
         "textTooLong": "A szöveg hosszabb 4096 karakternél: {path}",
+        "tooMuchMarkup": "Egy tételben legfeljebb 50 szövegjelölő lehet: {path}",
         "invalidVoice": "Nem támogatott hang: {path}",
         "invalidModel": "Nem támogatott modell: {path}",
         "invalidFormat": "Nem támogatott formátum: {path}",
@@ -285,6 +287,7 @@
       "composer": {
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
+        "pause": "Szünet",
         "reactions": {
           "label": "Reakciók",
           "count": "{count} hang",

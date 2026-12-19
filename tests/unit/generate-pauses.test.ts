@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateSpeech } from '../../src/core/tts/generate'
-import { EmptyInputError, InvalidFormatError, ProviderUnavailableError } from '../../src/core/shared/errors'
+import { EmptyInputError, InvalidFormatError, ProviderUnavailableError, TooMuchMarkupError } from '../../src/core/shared/errors'
 import type { TtsProvider } from '../../src/core/tts/provider'
 
 const LEVEL = 8000
@@ -137,6 +137,20 @@ describe('generateSpeech with pauses', () => {
     const { provider, calls } = fakeProvider()
     await expect(generateSpeech(provider, { ...voice, text: '[pause 2s] … [pause]' })).rejects.toBeInstanceOf(EmptyInputError)
     expect(calls).toHaveLength(0)
+  })
+
+  it('refuses more than 50 pauses before any request; Reactions do not count', async () => {
+    const refused = fakeProvider()
+    const error = await generateSpeech(refused.provider, { ...voice, text: `A${'[pause 0s]'.repeat(51)}` }).catch((e) => e)
+    expect(error).toBeInstanceOf(TooMuchMarkupError)
+    expect(error.message).toContain('50')
+    expect(refused.calls).toHaveLength(0)
+
+    const taken = fakeProvider(pcm(0.5))
+    await generateSpeech(taken.provider, {
+      ...voice, text: `A${'[sigh]'.repeat(10)}${'[pause 1s]'.repeat(50)}`, format: 'pcm',
+    })
+    expect(taken.calls).toHaveLength(1)
   })
 
   it('fails as a whole when a part fails, and asks for nothing after it', async () => {

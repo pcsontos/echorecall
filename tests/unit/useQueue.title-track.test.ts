@@ -68,6 +68,20 @@ describe('useQueue derived Title (007)', () => {
     expect(a.text).toBe(text)
   })
 
+  // pcsontos/issue-tracker#215: so does a pause.
+  it.each([
+    ['Első. [pause 1s] Második.', 'Első. Második.'],
+    ['[pause 2s] Jó [PAUSE] [laughter][pause 500ms], szia [pause 1s].', 'Jó, szia.'],
+    ['[pause 1s]\nMásodik sor', 'Második sor'],
+    ['Így [pauses] és [pause', 'Így [pauses] és [pause'],
+  ])('leaves pauses out of the title: %j', (text, title) => {
+    const q = useQueue()
+    const a = q.addItem(text)!
+    q.stampDerivedMetadata(q.items.value)
+    expect(a.metadata.title).toBe(title)
+    expect(a.text).toBe(text)
+  })
+
   it('fills the title only when empty; never overwrites an existing title', () => {
     const q = useQueue()
     const a = q.addItem('some text')!

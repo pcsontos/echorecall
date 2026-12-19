@@ -111,6 +111,17 @@ describe('POST /api/generations', () => {
     expect(mapError(err)).toEqual({ status: 400, code: 'INPUT_TOO_LONG' })
   })
 
+  it('too many pauses -> 400 TOO_MUCH_MARKUP, provider untouched, nothing persisted', async () => {
+    const provider = new FakeProvider('ok')
+    const text = `hi${' [pause 1s]'.repeat(51)}`
+    const err = await generateSpeech(provider, { text, voiceId: 'alloy' }).catch((e) => e)
+
+    expect(provider.calls).toBe(0)
+    expect(service.list().rows).toHaveLength(0)
+    expect(await audioFileCount()).toBe(0)
+    expect(mapError(err)).toEqual({ status: 400, code: 'TOO_MUCH_MARKUP' })
+  })
+
   it('illegal voice -> 400 INVALID_VOICE, provider untouched, nothing persisted', async () => {
     const provider = new FakeProvider('ok')
     const err = await generateSpeech(provider, { text: 'hi', voiceId: '@@@' }).catch((e) => e)

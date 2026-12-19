@@ -3,6 +3,7 @@ import { DomainError, type ErrorCode } from '#core'
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   EMPTY_INPUT: 400,
   INPUT_TOO_LONG: 400,
+  TOO_MUCH_MARKUP: 400,
   INVALID_VOICE: 400,
   INVALID_MODEL: 400,
   INVALID_FORMAT: 400,
