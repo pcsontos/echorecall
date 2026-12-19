@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build stage -----------------------------------------------------------
-# Full Node 22 image (matches the pinned 22.22.2 runtime) so the native
+# Full Node image (the version in .node-version, as in the runtime stage) so the native
 # better-sqlite3 addon compiles/installs against the right ABI.
-FROM node:22.22.2-bookworm AS build
+FROM node:26.15.0-bookworm AS build
 WORKDIR /app
 
-# Pin pnpm to match the committed lockfile (lockfileVersion 9.0).
-RUN corepack enable && corepack prepare pnpm@10.30.2 --activate
+# Node 26 comes without Corepack, so pnpm is installed with npm, at a fixed version.
+RUN npm install -g pnpm@12.6.0
 
 # Copy only the manifest + config the postinstall `nuxt prepare` needs, so the
 # dependency layer (including the slow better-sqlite3 native build) stays cached
@@ -26,7 +26,7 @@ RUN pnpm build
 # ---- Runtime stage ---------------------------------------------------------
 # Slim image carrying only the Nitro output (which bundles its server deps,
 # including the better-sqlite3 native binary built in the matching base above).
-FROM node:22.22.2-bookworm-slim AS runtime
+FROM node:26.15.0-bookworm-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
