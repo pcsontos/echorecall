@@ -2,6 +2,25 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v1.2.1 — December 19, 2026
+
+EchoRecall can now be installed as a ready-made Docker image. The app itself
+works as before.
+
+### ✨ New Features
+
+- **Published Docker image**: Every release from this one on is a public image,
+  `ghcr.io/pcsontos/echorecall`, under its version and as `latest`. It is for
+  ARM machines (`linux/arm64`), such as Macs with Apple silicon.
+
+### 🔧 Improvements
+
+- **Checked before it is published**: The image must show the right version,
+  generate an MP3 with a pause and Tags, and keep the Recording when the
+  container is replaced.
+- **Current Node version**: The image now runs on Node 26, the version used in
+  development.
+
 ## v1.2.0 — December 19, 2026
 
 Shape how a text is spoken: set the Tempo, and write pauses, slow, fast and
