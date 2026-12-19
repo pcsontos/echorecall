@@ -75,18 +75,35 @@ exercised only by the opt-in `test:adapters` suite.
 
 ## Release
 
-```bash
-pnpm bumpp <patch|minor|major>
-```
+In Claude Code, `/release` does all of this, changelog included, and asks once before it publishes. By
+hand:
 
-This only changes the `version` in `package.json`. Commit it with the `CHANGELOG.md` entry on a
-release branch and open a PR. After the merge, tag the merge commit on `master` (`v` + the version)
-and push the tag: that publishes the [Docker image](#published-image). Use the script, not `bumpp`
-directly: on its own `bumpp` also commits, tags and pushes once you confirm the version, and an
+1. On a release branch, raise the version. This only changes `version` in `package.json`:
+
+   ```bash
+   pnpm bumpp <patch|minor|major>
+   ```
+
+2. Describe the release at the top of `CHANGELOG.md`.
+3. Run `pnpm test:component`: the publishing workflow does not run the component tests.
+4. Commit both files as `chore: Release vX.Y.Z`, open a PR and merge it.
+5. Publish it from an up-to-date `master`. The summary becomes part of the GitHub Release's title:
+
+   ```bash
+   git switch master && git pull
+   pnpm release "<summary>"
+   ```
+
+`pnpm release` shows the release notes and asks before it publishes. Then it tags `master` and pushes
+the tag, which publishes the [Docker image](#published-image), waits for that workflow, and creates
+the GitHub Release from the `CHANGELOG.md` section. It needs the `gh` CLI, signed in. If it stops
+halfway, run it again: it continues where it stopped.
+
+Use the `bumpp` script, not `bumpp` directly: on its own it also commits, tags and pushes, and the
 image would be published before the merge.
 
-`nuxt.config.ts` reads that version into `runtimeConfig.public.appVersion`, which the
-header displays — so the shown version updates with no further edit.
+The sidebar shows the version from `package.json`, so it needs no further edit. A release does not
+update running installations: each one changes its image version itself.
 
 ## Docker
 
