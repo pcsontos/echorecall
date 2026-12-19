@@ -2,6 +2,51 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v1.2.0 — December 19, 2026
+
+Shape how a text is spoken: set the Tempo, and write pauses, slow, fast and
+spelled-out passages and Reactions right into it.
+
+### ✨ New Features
+
+- **Tempo**: A pill in the voice bar sets how fast the voice speaks, from 0.25×
+  to 4×. It is kept with each Queue item, remembered in your browser, and can be
+  set in batch files as `speed`. `gpt-4o-mini-tts` takes no Tempo, so the pill is
+  disabled for it.
+- **Pauses**: `[pause]`, `[pause 1.5s]`, `[pause 800ms]` or `[pause 1m]` in the
+  text becomes real silence, up to 1 minute each, with any model.
+- **Slow, fast and spelled-out passages**: `[slow]…[/slow]` and `[fast]…[/fast]`
+  change the Tempo of a passage, and `[spell]TV[/spell]` spells it out. With
+  OmniVoice and a Hungarian voice the change of Tempo can be hard to hear in a
+  short passage.
+- **Reactions**: A menu inserts the 13 sounds OmniVoice can perform, such as
+  `[laughter]` and `[sigh]`.
+- **Toolbar above the text**: Buttons insert a pause at the cursor or wrap the
+  selection, so there is no syntax to remember.
+- **Warnings before you generate**: An unknown or badly written marker is named
+  below the text, with what will happen to it. Warnings never stop you from
+  adding to the Queue.
+
+### 🔧 Improvements
+
+- **Apply voice bar**: Give the selected Queue items the current Voice, Model,
+  Format and Tempo in one step, for example to correct a failed item before a
+  retry.
+- **Clean titles, fair estimates**: Titles and file names leave the markers out,
+  and the cost estimate counts only the text that is sent.
+
+### ⚠️ Changes
+
+- Changing the voice bar now affects only new Queue items. Waiting items keep
+  the settings they were added with.
+- Text that already holds `[pause]`, `[slow]`, `[fast]` or `[spell]` is no longer
+  sent as it is: the instruction is carried out.
+- Text with pauses, or with a change of Tempo inside it, can be generated as MP3,
+  WAV or PCM, not as FLAC, Opus or AAC. An item can hold at most 50 such
+  instructions.
+
+---
+
 ## v1.1.0 — December 18, 2026
 
 ### ✨ New Features
