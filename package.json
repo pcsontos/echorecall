@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "test:component": "vitest run --config vitest.nuxt.config.ts",
     "test:adapters": "vitest run --config vitest.adapters.config.ts",
-    "bumpp": "bumpp --no-commit --no-tag --no-push"
+    "bumpp": "bumpp --no-commit --no-tag --no-push",
+    "release": "node scripts/release.ts"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",
