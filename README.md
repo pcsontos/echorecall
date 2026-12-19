@@ -76,14 +76,14 @@ exercised only by the opt-in `test:adapters` suite.
 ## Release
 
 ```bash
-pnpm bumpp <patch|minor|major> --no-commit --no-tag --no-push
+pnpm bumpp <patch|minor|major>
 ```
 
-`bumpp` bumps the single `version` in `package.json`. Commit it with the `CHANGELOG.md` entry on a
+This only changes the `version` in `package.json`. Commit it with the `CHANGELOG.md` entry on a
 release branch and open a PR. After the merge, tag the merge commit on `master` (`v` + the version)
-and push the tag: that publishes the [Docker image](#published-image). Keep the `--no-…` options:
-without them `bumpp` also commits, tags and pushes once you confirm the version, and an image would
-be published before the merge.
+and push the tag: that publishes the [Docker image](#published-image). Use the script, not `bumpp`
+directly: on its own `bumpp` also commits, tags and pushes once you confirm the version, and an
+image would be published before the merge.
 
 `nuxt.config.ts` reads that version into `runtimeConfig.public.appVersion`, which the
 header displays — so the shown version updates with no further edit.
