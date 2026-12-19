@@ -10,8 +10,8 @@ export type {
   SpeechCatalog,
 } from './tts/catalog'
 
-// Domain orchestration: browser-safe at runtime, but needs a server-provided
-// TtsProvider, so it lives in the server entry only.
+// Domain orchestration: needs a server-provided TtsProvider and the audio
+// encoders, so it lives in the server entry only.
 export { generateSpeech } from './tts/generate'
 
 // Server-only adapters — these pull in Node built-ins, better-sqlite3, openai,

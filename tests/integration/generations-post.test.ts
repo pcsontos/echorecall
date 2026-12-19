@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { generateSpeech, MAX_INPUT_LENGTH } from '../../src/core/tts/generate'
+import { generateSpeech } from '../../src/core/tts/generate'
+import { MAX_INPUT_LENGTH } from '../../src/core/tts/limits'
 import { LibraryService } from '../../src/core/library/library-service'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import { FileAudioStore } from '../../src/core/library/audio-store'
@@ -128,6 +129,29 @@ describe('POST /api/generations', () => {
     expect(service.list().rows).toHaveLength(0) // ...but nothing was saved
     expect(await audioFileCount()).toBe(0) // and no orphan file was left behind
     expect(mapError(err)).toEqual({ status: 502, code: 'PROVIDER_UNAVAILABLE' })
+  })
+
+  it('a failed part -> 502, nothing persisted; Retry requests every part again and keeps the Markup', async () => {
+    const requested: string[] = []
+    let failing = true
+    const provider: TtsProvider = {
+      synthesize: async ({ text }) => {
+        requested.push(text)
+        if (failing && text === 'Második.') throw new Error('network down')
+        return Buffer.from([0, 64])
+      },
+    }
+    const input = { text: 'Első. [pause 1s] Második.', voiceId: 'nova', format: 'wav' as const }
+
+    const err = await generateSpeech(provider, input).catch((e) => e)
+    expect(mapError(err)).toEqual({ status: 502, code: 'PROVIDER_UNAVAILABLE' })
+    expect(service.list().rows).toHaveLength(0)
+    expect(await audioFileCount()).toBe(0)
+
+    failing = false
+    const entry = await service.save(input, await generateSpeech(provider, input))
+    expect(requested).toEqual(['Első.', 'Második.', 'Első.', 'Második.'])
+    expect(service.get(entry.id).text).toBe('Első. [pause 1s] Második.')
   })
 
   it('saves under a dated, title-slug path with the chosen format', async () => {

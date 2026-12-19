@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import { generateSpeech } from '../../src/core/tts/generate'
+import { EmptyInputError, InvalidFormatError, ProviderUnavailableError } from '../../src/core/shared/errors'
+import type { TtsProvider } from '../../src/core/tts/provider'
+
+const LEVEL = 8000
+
+/** Raw speech audio (24 kHz, 16-bit, mono) at one level; 0 is silence. */
+function pcm(seconds: number, level = LEVEL): Buffer {
+  const bytes = Buffer.alloc(seconds * 48_000)
+  for (let i = 0; i < bytes.length; i += 2) bytes.writeInt16LE(level, i)
+  return bytes
+}
+
+/** Answers every request with the next clip, and records what was asked. */
+function fakeProvider(...clips: (Buffer | Error)[]) {
+  const calls: Parameters<TtsProvider['synthesize']>[0][] = []
+  let running = 0
+  const provider: TtsProvider = {
+    synthesize: async (input) => {
+      expect(running++, 'one request at a time').toBe(0)
+      await Promise.resolve()
+      running--
+      const clip = clips[calls.length]!
+      calls.push(input)
+      if (clip instanceof Error) throw clip
+      return clip
+    },
+  }
+  return { provider, calls }
+}
+
+/** The audio as [seconds, sample level] runs. */
+function runs(audio: Buffer): [number, number][] {
+  const out: [number, number][] = []
+  for (let i = 0; i < audio.length; i += 2) {
+    const level = audio.readInt16LE(i)
+    const last = out.at(-1)
+    if (last?.[1] === level) last[0]++
+    else out.push([1, level])
+  }
+  return out.map(([samples, level]) => [samples / 24_000, level])
+}
+
+const voice = { voiceId: 'nova', model: 'tts-1' }
+
+describe('generateSpeech with pauses', () => {
+  it('requests the parts in order as raw audio, and joins them with the pause', async () => {
+    const { provider, calls } = fakeProvider(pcm(0.5), pcm(0.25))
+
+    const audio = await generateSpeech(provider, {
+      ...voice, text: 'Első. [pause 1s] Második.', format: 'pcm', speed: 1.5,
+    })
+
+    expect(calls).toMatchObject([
+      { text: 'Első.', format: 'pcm', speed: 1.5, voiceId: 'nova', model: 'tts-1' },
+      { text: 'Második.', format: 'pcm', speed: 1.5, voiceId: 'nova', model: 'tts-1' },
+    ])
+    expect(runs(audio)).toEqual([[0.5, LEVEL], [1, 0], [0.25, LEVEL]])
+  })
+
+  it('counts the silence at the edges of the parts towards the pause', async () => {
+    const quiet = 20 // Not digital silence, but nobody hears it.
+    const { provider } = fakeProvider(
+      Buffer.concat([pcm(0.5), pcm(0.25, quiet)]),
+      Buffer.concat([pcm(0.125, quiet), pcm(0.5)]),
+    )
+
+    const audio = await generateSpeech(provider, { ...voice, text: 'A [pause 1s] B', format: 'pcm' })
+
+    expect(runs(audio)).toEqual([[0.5, LEVEL], [1, 0], [0.5, LEVEL]])
+  })
+
+  it('keeps pauses at the start and the end, with one request', async () => {
+    const { provider, calls } = fakeProvider(pcm(0.5))
+
+    const audio = await generateSpeech(provider, {
+      ...voice, text: '[pause 2s] A [pause 1.5s]', format: 'pcm',
+    })
+
+    expect(calls.map((c) => c.text)).toEqual(['A'])
+    expect(runs(audio)).toEqual([[2, 0], [0.5, LEVEL], [1.5, 0]])
+  })
+
+  it('leaves the outer edges and the volume of the parts as they came', async () => {
+    const { provider } = fakeProvider(
+      Buffer.concat([pcm(0.25, 0), pcm(0.5, 3000)]),
+      Buffer.concat([pcm(0.5, 9000), pcm(0.25, 0)]),
+    )
+
+    const audio = await generateSpeech(provider, { ...voice, text: 'A [pause] B', format: 'pcm' })
+
+    expect(runs(audio)).toEqual([[0.25, 0], [0.5, 3000], [1, 0], [0.5, 9000], [0.25, 0]])
+  })
+
+  it('drops an odd last byte of a part, which would turn the rest into noise', async () => {
+    const { provider } = fakeProvider(Buffer.concat([pcm(0.5), Buffer.from([1])]), pcm(0.5))
+
+    const audio = await generateSpeech(provider, { ...voice, text: 'A [pause] B', format: 'pcm' })
+
+    expect(runs(audio)).toEqual([[0.5, LEVEL], [1, 0], [0.5, LEVEL]])
+  })
+
+  it('gives a WAV file with a header that fits the joined audio', async () => {
+    const { provider, calls } = fakeProvider(pcm(0.5), pcm(0.5))
+
+    const wav = await generateSpeech(provider, { ...voice, text: 'A [pause 1s] B', format: 'wav' })
+
+    expect(calls.map((c) => c.format)).toEqual(['pcm', 'pcm'])
+    expect(wav.subarray(0, 4).toString()).toBe('RIFF')
+    expect(wav.readUInt32LE(4)).toBe(wav.length - 8)
+    expect(wav.subarray(8, 16).toString()).toBe('WAVEfmt ')
+    // Header size, PCM, mono, 24 kHz, bytes per second, bytes per sample, bits.
+    expect([
+      wav.readUInt32LE(16), wav.readUInt16LE(20), wav.readUInt16LE(22), wav.readUInt32LE(24),
+      wav.readUInt32LE(28), wav.readUInt16LE(32), wav.readUInt16LE(34),
+    ]).toEqual([16, 1, 1, 24_000, 48_000, 2, 16])
+    expect(wav.subarray(36, 40).toString()).toBe('data')
+    expect(wav.readUInt32LE(40)).toBe(96_000)
+    expect(runs(wav.subarray(44))).toEqual([[0.5, LEVEL], [1, 0], [0.5, LEVEL]])
+  })
+
+  it.each(['flac', 'opus', 'aac'])('refuses %s before any request, only when joining is needed', async (format) => {
+    const refused = fakeProvider()
+    const error = await generateSpeech(refused.provider, { ...voice, text: 'A [pause] B', format }).catch((e) => e)
+    expect(error).toBeInstanceOf(InvalidFormatError)
+    expect(error.message).toContain(format.toUpperCase())
+    expect(error.message).toContain('MP3, WAV')
+    expect(refused.calls).toHaveLength(0)
+
+    const whole = fakeProvider(Buffer.from('as it came'))
+    expect(await generateSpeech(whole.provider, { ...voice, text: 'A [sic] B', format })).toEqual(Buffer.from('as it came'))
+    expect(whole.calls).toMatchObject([{ text: 'A [sic] B', format }])
+  })
+
+  it('refuses text with nothing to speak besides pauses as empty, before any request', async () => {
+    const { provider, calls } = fakeProvider()
+    await expect(generateSpeech(provider, { ...voice, text: '[pause 2s] … [pause]' })).rejects.toBeInstanceOf(EmptyInputError)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('fails as a whole when a part fails, and asks for nothing after it', async () => {
+    const { provider, calls } = fakeProvider(pcm(0.5), new Error('network down'))
+    await expect(
+      generateSpeech(provider, { ...voice, text: 'A [pause] B [pause] C' }),
+    ).rejects.toBeInstanceOf(ProviderUnavailableError)
+    expect(calls).toHaveLength(2)
+  })
+})

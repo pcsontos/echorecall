@@ -1,5 +1,5 @@
 import type { Format, Metadata, Model } from '../shared/types'
-import { MAX_INPUT_LENGTH, isValidSpeed } from '../tts/generate'
+import { MAX_INPUT_LENGTH, isValidSpeed } from '../tts/limits'
 import { isAcceptableModel, isAcceptableVoice } from '../tts/identifiers'
 import { isKnownFormat } from '../tts/provider'
 import type {

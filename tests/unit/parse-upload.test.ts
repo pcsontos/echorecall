@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BatchBaseInput, BatchParseResult } from '../../src/core/batch/contract'
 import { parseBatch } from '../../src/core/batch/parse-batch'
-import { MAX_INPUT_LENGTH } from '../../src/core/tts/generate'
+import { MAX_INPUT_LENGTH } from '../../src/core/tts/limits'
 
 const base: BatchBaseInput = {
   voiceId: 'alloy',

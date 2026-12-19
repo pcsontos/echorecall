@@ -1,4 +1,4 @@
-import { MAX_INPUT_LENGTH } from '../tts/generate'
+import { MAX_INPUT_LENGTH } from '../tts/limits'
 import type {
   BatchBaseInput,
   BatchParseResult,

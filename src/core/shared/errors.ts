@@ -50,8 +50,11 @@ export class InvalidModelError extends DomainError {
 }
 
 export class InvalidFormatError extends DomainError {
-  constructor(public readonly format: string) {
-    super('INVALID_FORMAT', `Unknown format: "${format}".`)
+  constructor(
+    public readonly format: string,
+    message = `Unknown format: "${format}".`,
+  ) {
+    super('INVALID_FORMAT', message)
   }
 }
 
