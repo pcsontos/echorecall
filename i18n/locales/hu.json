@@ -315,6 +315,13 @@
             "surprise-yo": "Meglepődés (yo)"
           }
         },
+        "warnings": {
+          "unknown": "ismeretlen jelölő, változatlanul megy a modellhez, amely felolvashatja.",
+          "pauseTooLong": "legfeljebb 1 perc lehet, ezért 1 másodperc szünet lesz.",
+          "pauseInvalid": "érvénytelen hossz, ezért 1 másodperc szünet lesz.",
+          "reaction": "csak az OmniVoice adja elő, ennek a modellnek szövegként megy el.",
+          "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szünetek miatt több kérés megy el, ezért a narrátor a felvételen belül változhat."
+        },
         "tempo": {
           "label": "Tempó",
           "hint": "Az új tételekre érvényes",

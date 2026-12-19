@@ -4,6 +4,7 @@ import {
   MAX_INPUT_LENGTH,
   OTHER_MODEL_PROVIDER,
   estimateItemCost,
+  findWarnings,
   modelProviderOf,
   takesReactions,
   validateItemText,
@@ -16,7 +17,7 @@ import {
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // Composer (#120, Paper "Generálás" › Composer): the toolbar (Szünet, Reactions), a large text area with the
-// character count and cost estimate, and the voice bar — Voice / Model / Format / Tempo pills,
+// warnings about its Markup, the character count and cost estimate, and the voice bar — Voice / Model / Format / Tempo pills,
 // the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
 // validated with validateItemText and emitted trimmed; the parent
 // turns it into a Queue item. The voice bar's values are owned by the page.
@@ -51,6 +52,8 @@ const estimate = computed(() => estimateItemCost(props.model, text.value, props.
 const costLabel = computed(() =>
   estimate.value === 'unavailable' ? t('generateNext.cost.unavailable') : `≈ ${formatUsdEstimate(estimate.value.amountUsd)}`,
 )
+
+const warnings = computed(() => findWarnings(text.value, props))
 
 function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogEntry[] {
   if (!current || items.some((i) => i.id === current)) return [...items]
@@ -127,26 +130,46 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       </span>
     </div>
     <div class="flex min-h-49 flex-col justify-between gap-3 px-6 pt-6 pb-5">
-      <UFormField :error="errorMessage || undefined" :ui="{ error: 'mt-3 text-sm' }">
-        <UTextarea
-          ref="textarea"
-          v-model="text"
-          data-test="add-text-input"
-          variant="none"
-          :rows="3"
-          autoresize
-          :maxrows="16"
-          :placeholder="t('generateNext.script.placeholder')"
-          :aria-label="t('shell.generate.composer.label')"
-          class="w-full"
-          :ui="{ base: 'min-h-24 resize-none -mx-2 -my-1 w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-[19px] md:text-[19px] leading-[30px] tracking-[-0.005em] text-highlighted placeholder:text-dimmed' }"
-          @input="error = null"
-          @keydown.enter="onKeydown"
-        />
-        <template v-if="error" #error>
-          <span data-test="add-text-error" role="alert">{{ errorMessage }}</span>
-        </template>
-      </UFormField>
+      <div>
+        <UFormField :error="errorMessage || undefined" :ui="{ error: 'mt-3 text-sm' }">
+          <UTextarea
+            ref="textarea"
+            v-model="text"
+            data-test="add-text-input"
+            variant="none"
+            :rows="3"
+            autoresize
+            :maxrows="16"
+            :placeholder="t('generateNext.script.placeholder')"
+            :aria-label="t('shell.generate.composer.label')"
+            class="w-full"
+            :ui="{ base: 'min-h-24 resize-none -mx-2 -my-1 w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-[19px] md:text-[19px] leading-[30px] tracking-[-0.005em] text-highlighted placeholder:text-dimmed' }"
+            @input="error = null"
+            @keydown.enter="onKeydown"
+          />
+          <template v-if="error" #error>
+            <span data-test="add-text-error" role="alert">{{ errorMessage }}</span>
+          </template>
+        </UFormField>
+        <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
+             has none, and an UAlert for each warning would be a stack of boxes. -->
+        <div data-test="markup-warnings" aria-live="polite">
+          <ul v-if="warnings.length > 0" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+            <li
+              v-for="warning in warnings"
+              :key="'marker' in warning ? warning.marker : warning.kind"
+              data-test="markup-warning"
+              class="flex items-start gap-2"
+            >
+              <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span v-if="'marker' in warning" class="min-w-0 wrap-anywhere">
+                <span class="font-mono text-xs">{{ warning.marker }}</span> – {{ t(`shell.generate.composer.warnings.${warning.kind}`) }}
+              </span>
+              <span v-else>{{ t('shell.generate.composer.warnings.narrator', { voice: voiceLabel }) }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
       <div class="flex items-end justify-end gap-3 font-mono text-xs">
         <span data-test="script-charcount" class="text-highlighted">{{ text.length }} / {{ MAX_INPUT_LENGTH }}</span>
         <span data-test="composer-cost" class="text-muted">{{ costLabel }}</span>
