@@ -19,7 +19,6 @@ export { generateSpeech } from './tts/generate'
 export { newId } from './shared/ids'
 export { OpenAiTtsProvider } from './tts/openai-provider'
 export type { OpenAiTtsConfig } from './tts/openai-provider'
-export { encodeMp3 } from './audio/encode-mp3'
 export { createSpeechGatewayClient, GatewayDiscoveryError } from './tts/gateway-client'
 export type { SpeechGatewayClient, SpeechGatewayClientDeps } from './tts/gateway-client'
 
@@ -43,6 +42,9 @@ export type { AudioTagger, TagResult } from './tagging/tagger'
 export { skippedFields, UNSUPPORTED_FIELDS } from './tagging/tagger'
 export { tagAudio } from './tagging/tag-audio'
 export { TagLibAudioTagger } from './tagging/taglib-tagger'
+
+// MP3 encoding of raw speech audio (LAME in WASM).
+export { encodeMp3 } from './audio/encode-mp3'
 
 // Naming (filesystem-safe slug + dated, collision-safe filename allocation).
 export { MAX_SLUG_LENGTH } from './naming/slug'
