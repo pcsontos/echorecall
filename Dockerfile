@@ -13,7 +13,8 @@ RUN corepack enable && corepack prepare pnpm@10.30.2 --activate
 # dependency layer (including the slow better-sqlite3 native build) stays cached
 # when only app code changes. `.dockerignore` keeps node_modules/, .output/,
 # data/, and secrets out of the build context.
-COPY package.json pnpm-lock.yaml nuxt.config.ts tsconfig.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml nuxt.config.ts tsconfig.json ./
+COPY i18n ./i18n
 
 # Frozen install (build scripts enabled so better-sqlite3 builds its binary).
 RUN pnpm install --frozen-lockfile

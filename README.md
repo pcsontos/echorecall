@@ -23,7 +23,7 @@ reverse proxy, or VPN).
 TypeScript (strict) on Node.js · Nuxt 4 (Vue 3 + Nitro) · `@nuxt/ui` v4 (+ color-mode,
 dashboard primitives) · `@nuxtjs/i18n` (en/hu) · `wavesurfer.js` (Library waveform review,
 display/playback only) · `yaml` (strict YAML 1.2 and JSON duplicate-property checks) · OpenAI TTS · multi-format audio with ID3/Vorbis tagging via
-`taglib-wasm` (pure WASM — no system binary) · SQLite (`better-sqlite3`) + filesystem
+`taglib-wasm` · MP3 encoding via `wasm-media-encoders` (both pure WASM — no system binary) · SQLite (`better-sqlite3`) + filesystem
 audio under `data/` · Vitest + `@nuxt/test-utils` · Docker Compose. A framework-agnostic
 core lives in `src/core/`; the Nuxt server (`server/`) and UI (`app/`) are adapters over it.
 
@@ -62,14 +62,14 @@ they are no longer set via environment variables. Upgrading from a release that 
 ```bash
 pnpm test            # core unit + server integration (TTS provider mocked — no live calls)
 pnpm test:component  # Vue component tests (@nuxt/test-utils)
-pnpm test:adapters   # GATED: real taglib-wasm tagger (+ optional live OpenAI if keyed)
+pnpm test:adapters   # GATED: real taglib-wasm tagger and MP3 encoder (+ optional live OpenAI if keyed)
 pnpm typecheck       # nuxt typecheck
 pnpm lint            # eslint
 ```
 
 The default suites mock the TTS provider and tagger at the core port boundary, so they
-never touch the network or a system binary. The real WASM tagger is exercised only by the
-opt-in `test:adapters` suite.
+never touch the network or a system binary. The real WASM tagger and MP3 encoder are
+exercised only by the opt-in `test:adapters` suite.
 
 ## Release
 
@@ -120,3 +120,11 @@ tagging, library, settings, defaults, and versioning are
 specified in [`specs/002-studio-enhancements/`](specs/002-studio-enhancements/); the original
 single-generation baseline lives in
 [`specs/001-tts-generation-library/`](specs/001-tts-generation-library/).
+
+## Third-party notice
+
+MP3 encoding uses [LAME](https://lame.sourceforge.io/), compiled to WebAssembly in
+[`wasm-media-encoders`](https://github.com/arseneyr/wasm-media-encoders). The package itself is
+MIT-licensed; LAME is licensed under the
+[GNU LGPL](https://github.com/arseneyr/lame/blob/HEAD/COPYING)
+([source](https://github.com/arseneyr/lame)).

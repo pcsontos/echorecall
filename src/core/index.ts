@@ -43,6 +43,9 @@ export { skippedFields, UNSUPPORTED_FIELDS } from './tagging/tagger'
 export { tagAudio } from './tagging/tag-audio'
 export { TagLibAudioTagger } from './tagging/taglib-tagger'
 
+// MP3 encoding of raw speech audio (LAME in WASM).
+export { encodeMp3 } from './audio/encode-mp3'
+
 // Naming (filesystem-safe slug + dated, collision-safe filename allocation).
 export { MAX_SLUG_LENGTH } from './naming/slug'
 export { datedDir, allocateFilename } from './naming/filename'
