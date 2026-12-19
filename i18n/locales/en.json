@@ -315,6 +315,13 @@
             "surprise-yo": "Surprise (yo)"
           }
         },
+        "warnings": {
+          "unknown": "unknown marker, sent unchanged to the model, which may read it aloud.",
+          "pauseTooLong": "can be 1 minute at most, so the pause will last 1 second.",
+          "pauseInvalid": "not a valid length, so the pause will last 1 second.",
+          "reaction": "only OmniVoice performs it; it will be sent to this model as text.",
+          "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the pauses need several requests, so the narrator may change within the recording."
+        },
         "tempo": {
           "label": "Tempo",
           "hint": "Applies to new items",
