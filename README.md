@@ -31,10 +31,10 @@ core lives in `src/core/`; the Nuxt server (`server/`) and UI (`app/`) are adapt
 
 ## Prerequisites
 
-- **Node.js 22.22.2** — pinned in `.mise.toml` / `.node-version`. Using [mise](https://mise.jdx.dev)
+- **Node.js 26.15.0** — pinned in `.mise.toml` / `.node-version`. Using [mise](https://mise.jdx.dev)
   (`mise install`) is recommended; the native `better-sqlite3` addon must be built
   against this version. (Node ≥ 22.6 is required for the WASM tagger.)
-- **pnpm 10** (`corepack enable` will provide it).
+- **pnpm 12** (`npm install -g pnpm@12.6.0`; Node 26 comes without Corepack).
 - An **OpenAI API key** with TTS access — set it in `.env` or in **Settings** (the in-app modal).
 
 ## Local development
@@ -96,6 +96,18 @@ database and generated audio persist across container recreation. No extra syste
 are needed — `better-sqlite3` is built in the image and the tagger ships as WASM via npm.
 Stop with `docker compose down`.
 
+To check that a built image works, give its name to the check script (after `pnpm install`):
+
+```bash
+docker build -t echorecall .
+node scripts/check-image.mjs echorecall
+```
+
+It starts the image on a free port with a temporary data folder and a fake Gateway, so it needs
+no API key and leaves `data/` alone. It checks the Node and app versions, an MP3 with a pause, its
+Tags, and that the Recording survives recreating the container. It exits with an error if any of
+these fails, and removes its container and data either way.
+
 ## Project layout
 
 ```
@@ -106,6 +118,7 @@ public/        static browser assets, including the canonical batch YAML example
 docs/          user-facing author guides, including the batch import contract
 i18n/locales/  en.json · hu.json
 tests/         unit/ · integration/ · component/ · adapters/ (gated)
+scripts/       check-image.mjs: proves that a built Docker image works
 data/          runtime SQLite DB + audio/ (gitignored; Docker volume)
 specs/         feature specs, plans, data models, API contracts, quickstarts
 ```
