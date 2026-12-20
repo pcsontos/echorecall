@@ -54,6 +54,24 @@ Environment variables (server-only; never commit real keys):
 | `NUXT_DATA_DIR`              | no       | `./data` | Where the SQLite DB + audio are kept.                                   |
 | `NUXT_APP_SECRET`            | no       | —        | 32+ char secret enabling the encrypted in-app OpenAI key; unset → env key only. |
 
+Voices per model: the Voice menu on Generate shows the voices a model lists on the
+Gateway in `model_info.voices` (LiteLLM `/model/info`), in that order, the first one being
+the fallback. A model without a list offers the 13 built-in OpenAI voices.
+
+```yaml
+model_list:
+  - model_name: voicestudio-omnivoice
+    litellm_params: { ... }
+    model_info:
+      mode: audio_speech
+      voices:
+        - { id: "<voice_id>", label: "<name>" }
+```
+
+Any voice id can also be typed into the Voice menu's search field ("Use voice id …"), so a
+provider whose voices no list knows can be tried with only its address and key. The id must
+start with a letter or digit and hold only letters, digits and `_ . / : + -` (at most 128).
+
 Default tag values (Artist, Album, Genre, Comment, Languages — Title is never defaulted)
 are configured in **Settings** ("Default tag values") and persisted in the app;
 they are no longer set via environment variables. Upgrading from a release that used
