@@ -35,7 +35,11 @@ export function useComposerSettings(
   const unresolvedItems = new Map<QueueItem, Field[]>()
   const voiceBar = reactive({ voiceId: refs.voiceId, model: refs.model, format: refs.format, speed: refs.speed }) as VoiceSettings
 
-  async function resolve() {
+  /**
+   * `reconcileVoice` (#230) may swap the resolved voice for one the model offers, before the Queue
+   * items that took placeholders get it. A voice the user chose during the load stays.
+   */
+  async function resolve(reconcileVoice?: (settings: VoiceSettings) => string) {
     let configured: ConfiguredDefaults = {}
     try {
       const res = await $fetch<{ generationDefaults: ConfiguredDefaults }>('/api/settings/generation-defaults')
@@ -50,6 +54,13 @@ export function useComposerSettings(
       speed: last.speed ?? 1,
     }
     for (const field of unchosenFields()) copyField(field, resolved, voiceBar)
+    if (reconcileVoice && !changedDuringLoad.has('voiceId')) {
+      resolved.voiceId = reconcileVoice({ ...voiceBar })
+      if (resolved.voiceId !== voiceBar.voiceId) {
+        voiceBar.voiceId = resolved.voiceId
+        setGenSetting('voiceId', resolved.voiceId)
+      }
+    }
     for (const [item, fields] of unresolvedItems) {
       for (const field of fields) copyField(field, resolved, item)
     }

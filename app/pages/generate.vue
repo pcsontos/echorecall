@@ -38,16 +38,43 @@ const tagFields = computed(() =>
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // #228: the Voice menu offers the selected model's own voices, else the built-in ones.
 const modelVoices = computed(() => voicesForModel(catalog.value, model.value))
+/** #230: a voice replaced on page load, shown as a warning line until the next voice or model choice. */
+const replacedVoice = ref<{ voice: string; replacement: string } | null>(null)
+const voiceLabel = (id: string) => catalog.value.voices.find((v) => v.id === id)?.label ?? id
+const voiceWarning = computed(() => replacedVoice.value
+  ? t('shell.generate.composer.warnings.voiceReplaced', {
+      voice: voiceLabel(replacedVoice.value.voice), replacement: voiceLabel(replacedVoice.value.replacement),
+    })
+  : '')
 /**
  * A new model whose list lacks the current voice gets the first voice of that list. Before the
  * Gateway's lists are in (still loading, or it could not be reached) the voice is kept.
  */
 function chooseModel(next: Model) {
+  replacedVoice.value = null
   settings.set('model', next)
   if (!catalogLoaded.value || catalog.value.catalogError) return
   const offered = modelVoices.value
   const first = offered[0]
   if (first && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', first.id)
+}
+function chooseVoice(next: string) {
+  replacedVoice.value = null
+  settings.set('voiceId', next)
+}
+/**
+ * On page load, a known voice (built-in, or listed for another model) that the model's own list
+ * lacks gives way to the list's first voice. A typed-in id, a model without a list, and an
+ * unreachable Gateway keep the voice. The replacement becomes the last used voice; the saved
+ * defaults keep theirs.
+ */
+function reconcileVoice(bar: { voiceId: string; model: string }): string {
+  const own = catalog.value.catalogError ? undefined : catalog.value.voicesByModel[bar.model]
+  const first = own?.[0]
+  if (!first || own.some((v) => v.id === bar.voiceId)) return bar.voiceId
+  if (!catalog.value.voices.some((v) => v.id === bar.voiceId)) return bar.voiceId
+  replacedVoice.value = { voice: bar.voiceId, replacement: first.id }
+  return first.id
 }
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {
@@ -230,7 +257,7 @@ onMounted(async () => {
   } catch {
     // Defaults are optional: the Tags then start empty
   }
-  await settings.resolve()
+  await settings.resolve(reconcileVoice)
 })
 </script>
 
@@ -264,7 +291,8 @@ onMounted(async () => {
         :voices="modelVoices"
         :models="catalog.models"
         :rates="catalog.rates"
-        @update:voice-id="(v: string) => settings.set('voiceId', v)"
+        :voice-warning="voiceWarning"
+        @update:voice-id="chooseVoice"
         @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
         @update:speed="(v: number) => settings.set('speed', v)"

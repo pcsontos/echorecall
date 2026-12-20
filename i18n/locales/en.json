@@ -326,7 +326,8 @@
           "pauseInvalid": "not a valid length, so the pause will last 1 second.",
           "reaction": "only OmniVoice performs it; it will be sent to this model as text.",
           "tempo": "has no effect with this model and is left out of the text.",
-          "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the Markup needs several requests, so the narrator may change within the recording."
+          "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the Markup needs several requests, so the narrator may change within the recording.",
+          "voiceReplaced": "{voice} – not available with this model; using {replacement} instead"
         },
         "tempo": {
           "label": "Tempo",
