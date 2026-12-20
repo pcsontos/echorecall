@@ -68,8 +68,8 @@ model_list:
         - { id: "<voice_id>", label: "<name>" }
 ```
 
-Any voice id can also be typed into the Voice menu's search field ("Use voice id …"), so a
-provider whose voices no list knows can be tried with only its address and key. The id must
+Any voice id can also be typed into the Voice menu's search field ("Use voice id …"), so an
+OpenAI-compatible service whose voices no list knows can be tried with only its address and key. The id must
 start with a letter or digit and hold only letters, digits and `_ . / : + -` (at most 128).
 
 Default tag values (Artist, Album, Genre, Comment, Languages — Title is never defaulted)

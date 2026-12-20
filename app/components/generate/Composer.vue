@@ -64,11 +64,16 @@ function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogE
 }
 const voiceItems = computed(() => retained(props.voices, props.voiceId))
 const modelItems = computed(() => retained(props.models, props.model))
-// #229: any valid voice id can be typed in, so a provider whose voices no list knows can be tried.
+// #229: any valid voice id can be typed in, so a voice that no list knows can be tried. Not offered
+// for a listed voice's id or name in other case: "Coral" would not be the voice coral.
 const voiceOpen = ref(false)
 const voiceSearch = ref('')
 const typedVoice = computed(() => voiceSearch.value.trim())
-const canUseTypedVoice = computed(() => isValidIdentifier(typedVoice.value))
+const canUseTypedVoice = computed(() => {
+  const typed = typedVoice.value.toLowerCase()
+  return isValidIdentifier(typedVoice.value)
+    && !voiceItems.value.some((v) => v.id.toLowerCase() === typed || v.label.toLowerCase() === typed)
+})
 function useTypedVoice() {
   if (!canUseTypedVoice.value) return
   emit('update:voiceId', typedVoice.value)
@@ -241,7 +246,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :items="voiceItems"
         :filter-fields="['label', 'id']"
         :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
-        :create-item="canUseTypedVoice && 'always'"
+        :create-item="canUseTypedVoice ? 'always' : false"
         :class="pill"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: string) => emit('update:voiceId', v)"
