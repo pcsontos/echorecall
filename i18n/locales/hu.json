@@ -326,7 +326,8 @@
           "pauseInvalid": "érvénytelen hossz, ezért 1 másodperc szünet lesz.",
           "reaction": "csak az OmniVoice adja elő, ennek a modellnek szövegként megy el.",
           "tempo": "ennél a modellnél nincs hatása, kimarad a szövegből.",
-          "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat."
+          "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.",
+          "voiceReplaced": "{voice} – ennél a modellnél nem választható, helyette: {replacement}"
         },
         "tempo": {
           "label": "Tempó",

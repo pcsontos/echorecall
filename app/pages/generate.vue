@@ -43,11 +43,35 @@ const modelVoices = computed(() => voicesForModel(catalog.value, model.value))
  * Gateway's lists are in (still loading, or it could not be reached) the voice is kept.
  */
 function chooseModel(next: Model) {
+  replacedVoice.value = ''
   settings.set('model', next)
   if (!catalogLoaded.value || catalog.value.catalogError) return
   const offered = modelVoices.value
   const first = offered[0]
   if (first && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', first.id)
+}
+function chooseVoice(next: string) {
+  replacedVoice.value = ''
+  settings.set('voiceId', next)
+}
+const voiceLabel = (id: string) => catalog.value.voices.find((v) => v.id === id)?.label ?? id
+/** #230: the warning line for a voice replaced on page load, until the next voice or model choice. */
+const replacedVoice = ref('')
+/**
+ * On page load, a known voice (built-in, or listed for another model) that the model's own list
+ * lacks gives way to the list's first voice. A typed-in id, a model without a list, and an
+ * unreachable Gateway keep the voice. Only the last used voice changes, never the saved defaults.
+ */
+function reconcileVoice() {
+  if (catalog.value.catalogError) return
+  const first = catalog.value.voicesByModel[model.value]?.[0]
+  const current = voiceId.value
+  if (!first || modelVoices.value.some((v) => v.id === current)) return
+  if (!catalog.value.voices.some((v) => v.id === current)) return
+  settings.set('voiceId', first.id)
+  replacedVoice.value = t('shell.generate.composer.warnings.voiceReplaced', {
+    voice: voiceLabel(current), replacement: first.label,
+  })
 }
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {
@@ -231,6 +255,7 @@ onMounted(async () => {
     // Defaults are optional: the Tags then start empty
   }
   await settings.resolve()
+  reconcileVoice()
 })
 </script>
 
@@ -264,7 +289,8 @@ onMounted(async () => {
         :voices="modelVoices"
         :models="catalog.models"
         :rates="catalog.rates"
-        @update:voice-id="(v: string) => settings.set('voiceId', v)"
+        :voice-warning="replacedVoice"
+        @update:voice-id="chooseVoice"
         @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
         @update:speed="(v: number) => settings.set('speed', v)"

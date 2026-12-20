@@ -17,6 +17,7 @@ const catalog = {
     { id: 'coral', label: 'Coral', source: 'builtin' },
     { id: 'nova', label: 'Nova', source: 'builtin' },
     { id: 'omni-anna', label: 'Anna (OmniVoice)', source: 'gateway' },
+    { id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' },
   ],
   models: [
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
@@ -107,9 +108,9 @@ describe('Generate: Voice / Model / Format resolution', () => {
   })
 
   it('starts from the configured defaults when nothing was used yet', async () => {
-    configured = { voiceId: 'nova', model: 'voicestudio-omnivoice', format: 'wav' }
+    configured = { voiceId: 'nova', model: 'voicestudio-kittentts', format: 'wav' }
     const w = await mountPage()
-    expect(current(w)).toEqual({ voiceId: 'nova', model: 'voicestudio-omnivoice', format: 'wav' })
+    expect(current(w)).toEqual({ voiceId: 'nova', model: 'voicestudio-kittentts', format: 'wav' })
   })
 
   it('remembers a changed choice as last used, over the configured default, on the next visit', async () => {
@@ -254,5 +255,92 @@ describe('Generate: the Voice menu shows the voices of the selected model (#228)
     expect(current(w).voiceId).toBe('9c0d6e10')
     release()
     await settle()
+  })
+})
+
+describe('Generate: the voice is reconciled with the model on page load (#230)', () => {
+  const withAlloy = {
+    ...catalog,
+    voices: [{ id: 'alloy', label: 'Alloy', source: 'builtin' }, ...catalog.voices],
+  }
+  const lastUsed = (s: { voiceId: string; model: string }) =>
+    localStorage.setItem('echorecall:viewprefs:genSettings', JSON.stringify(s))
+  const warnings = (w: VueWrapper) => w.findAll('[data-test="markup-warning"]').map((li) => li.text())
+  const voiceWarning = 'Alloy – ennél a modellnél nem választható, helyette: Magyar próba'
+
+  it('replaces a built-in voice the model does not list with its first voice, and says so', async () => {
+    catalogPayload = withAlloy
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    expect(warnings(w)).toEqual([voiceWarning])
+  })
+
+  it('replaces a voice of another model too', async () => {
+    catalogPayload = {
+      ...withAlloy,
+      voicesByModel: { ...catalog.voicesByModel, 'voicestudio-kittentts': [{ id: 'kit-f', label: 'Kitten F', source: 'gateway' }] },
+    }
+    lastUsed({ voiceId: '9c0d6e10', model: 'voicestudio-kittentts' })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('kit-f')
+    expect(warnings(w)).toEqual(['Magyar próba – ennél a modellnél nem választható, helyette: Kitten F'])
+  })
+
+  it('drops the warning at the next choice of voice', async () => {
+    catalogPayload = withAlloy
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    const w = await mountPage()
+    expect(warnings(w)).toEqual([voiceWarning])
+    await pick(w, 'voice', 'omni-anna')
+    expect(warnings(w)).toEqual([])
+  })
+
+  it('drops the warning at the next choice of model', async () => {
+    catalogPayload = withAlloy
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    const w = await mountPage()
+    expect(warnings(w)).toEqual([voiceWarning])
+    await pick(w, 'model', 'voicestudio-omnivoice')
+    expect(warnings(w)).toEqual([])
+  })
+
+  it('keeps a typed-in voice id', async () => {
+    lastUsed({ voiceId: 'my-own-voice', model: 'voicestudio-omnivoice' })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('my-own-voice')
+    expect(warnings(w)).toEqual([])
+  })
+
+  it('keeps the voice of a model without a list', async () => {
+    lastUsed({ voiceId: '9c0d6e10', model: 'voicestudio-kittentts' })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('9c0d6e10')
+  })
+
+  it('keeps the voice when the Gateway cannot be reached', async () => {
+    catalogPayload = { ...withAlloy, catalogError: 'UNREACHABLE' }
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('alloy')
+    expect(warnings(w)).toEqual([])
+  })
+
+  it('leaves the saved defaults alone, and a new Queue item takes the replacement', async () => {
+    catalogPayload = withAlloy
+    configured = { voiceId: 'alloy', model: 'voicestudio-omnivoice' }
+    let putDefaults = false
+    registerEndpoint('/api/settings/generation-defaults', {
+      method: 'PUT',
+      handler: () => { putDefaults = true; return {} },
+    })
+    const w = await mountPage()
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    expect(putDefaults).toBe(false)
+
+    await w.find('[data-test="add-text-input"]').setValue('Szia!')
+    await w.find('[data-test="add-text-submit"]').trigger('click')
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([{ voiceId: '9c0d6e10', model: 'voicestudio-omnivoice' }])
   })
 })

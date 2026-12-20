@@ -32,6 +32,8 @@ const props = defineProps<{
   voices: ReadonlyArray<CatalogEntry>
   models: ReadonlyArray<CatalogEntry>
   rates?: Readonly<Record<string, GatewayRate>>
+  /** A line for the warning list, e.g. why the voice was replaced on page load (#230). */
+  voiceWarning?: string
 }>()
 const emit = defineEmits<{
   add: [text: string]
@@ -212,7 +214,11 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
-          <ul v-if="warnings.length > 0" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+          <ul v-if="warnings.length > 0 || voiceWarning" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+            <li v-if="voiceWarning" data-test="markup-warning" class="flex items-start gap-2">
+              <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span>{{ voiceWarning }}</span>
+            </li>
             <li
               v-for="warning in warnings"
               :key="warning.kind === 'narrator' ? warning.kind : warning.marker"
