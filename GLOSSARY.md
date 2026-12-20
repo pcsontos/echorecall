@@ -22,6 +22,14 @@ _Avoid_: Recording, clip, row
 The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
 _Avoid_: Provider, proxy, backend
 
+**Model** _(Magyar UI: Modell)_:
+A speech engine offered by the **Gateway** that turns text into audio.
+_Avoid_: Engine, provider
+
+**Voice** _(Magyar UI: Hang)_:
+A narrator that a **Model** can speak as; a **Voice** always belongs to a **Model**.
+_Avoid_: Speaker, profile
+
 **Tempo** _(Magyar UI: Tempó)_:
 How fast the voice speaks, as a multiplier of its normal pace (1×).
 _Avoid_: Speed, rate, pace
