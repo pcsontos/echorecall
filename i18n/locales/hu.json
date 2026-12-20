@@ -287,6 +287,8 @@
       "composer": {
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
+        "voiceSearch": "Keresés, vagy írj be egy hang-azonosítót",
+        "voiceUse": "A(z) „{id}” hang-azonosító használata",
         "pause": "Szünet",
         "slow": "Lassú",
         "fast": "Gyors",

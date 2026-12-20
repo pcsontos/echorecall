@@ -287,6 +287,8 @@
       "composer": {
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
+        "voiceSearch": "Search, or type a voice id",
+        "voiceUse": "Use voice id “{id}”",
         "pause": "Pause",
         "slow": "Slow",
         "fast": "Fast",

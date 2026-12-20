@@ -5,6 +5,7 @@ import {
   OTHER_MODEL_PROVIDER,
   estimateItemCost,
   findWarnings,
+  isValidIdentifier,
   modelProviderOf,
   takesReactions,
   takesTempo,
@@ -63,6 +64,21 @@ function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogE
 }
 const voiceItems = computed(() => retained(props.voices, props.voiceId))
 const modelItems = computed(() => retained(props.models, props.model))
+// #229: any valid voice id can be typed in, so a voice that no list knows can be tried. Not offered
+// for a listed voice's id or name in other case: "Coral" would not be the voice coral.
+const voiceOpen = ref(false)
+const voiceSearch = ref('')
+const typedVoice = computed(() => voiceSearch.value.trim())
+const canUseTypedVoice = computed(() => {
+  const typed = typedVoice.value.toLowerCase()
+  return isValidIdentifier(typedVoice.value)
+    && !voiceItems.value.some((v) => v.id.toLowerCase() === typed || v.label.toLowerCase() === typed)
+})
+function useTypedVoice() {
+  if (!canUseTypedVoice.value) return
+  emit('update:voiceId', typedVoice.value)
+  voiceOpen.value = false
+}
 const formatItems = FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() }))
 
 const voiceLabel = computed(() => voiceItems.value.find((v) => v.id === props.voiceId)?.label ?? props.voiceId)
@@ -220,19 +236,27 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
 
     <div data-test="voice-bar" class="flex flex-wrap items-center gap-x-2 gap-y-3 border-t border-default px-4 py-3">
       <USelectMenu
+        v-model:open="voiceOpen"
+        v-model:search-term="voiceSearch"
         data-test="voice"
         :aria-label="`${t('generateNext.settings.voice')}: ${voiceLabel}`"
         :model-value="voiceId"
         value-key="id"
         label-key="label"
         :items="voiceItems"
-        :search-input="false"
+        :filter-fields="['label', 'id']"
+        :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
+        :create-item="canUseTypedVoice ? 'always' : false"
         :class="pill"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: string) => emit('update:voiceId', v)"
+        @create="useTypedVoice"
       >
         <span class="text-muted">{{ t('generateNext.settings.voice') }}</span>
         <span class="font-semibold text-highlighted">{{ voiceLabel }}</span>
+        <template #create-item-label>
+          {{ t('shell.generate.composer.voiceUse', { id: typedVoice }) }}
+        </template>
       </USelectMenu>
       <USelectMenu
         data-test="model"
