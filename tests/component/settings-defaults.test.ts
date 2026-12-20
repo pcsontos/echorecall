@@ -65,7 +65,13 @@ function sanitizeTags(body: Record<string, unknown>): Metadata {
   return out
 }
 
-registerEndpoint('/api/tts/catalog', () => catalog)
+// When set, the catalog answers only once the test releases it; catalogError fakes an unreachable Gateway.
+let catalogGate: Promise<void> | undefined
+let catalogError: string | undefined
+registerEndpoint('/api/tts/catalog', defineEventHandler(async () => {
+  await catalogGate
+  return catalogError ? { ...catalog, voicesByModel: {}, catalogError } : catalog
+}))
 registerEndpoint(
   '/api/settings/defaults',
   defineEventHandler(async (event) => {
@@ -126,6 +132,8 @@ function reset() {
   tagGate = undefined
   genGate = undefined
   loadGate = undefined
+  catalogGate = undefined
+  catalogError = undefined
 }
 reset()
 
@@ -287,6 +295,37 @@ describe('Settings — Defaults (#148)', () => {
       await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
       await waitFor(() => genPuts.length === 2 && saveState(w) === 'saved')
       expect(genPuts[1]).toEqual({ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'wav' })
+    })
+
+    it('keeps the voice when the Gateway cannot be reached', async () => {
+      catalogError = 'UNREACHABLE'
+      generationDefaults = { voiceId: 'nova', model: 'gpt-4o-mini-tts' }
+      const w = await mountPage()
+      await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
+      await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
+      expect(genPuts[0]).toEqual({ voiceId: 'nova', model: 'voicestudio-omnivoice' })
+    })
+
+    it('shuts the model menu until the voice lists have loaded', async () => {
+      const lists = gate()
+      catalogGate = lists.promise
+      const w = await mountPage()
+      const modelMenu = () =>
+        w.findAllComponents({ name: 'USelectMenu' }).find((c) => c.find('[data-test="gen-default-model"]').exists())!
+      expect(modelMenu().props('disabled')).toBe(true)
+      lists.release()
+      await waitFor(() => modelMenu().props('disabled') === false)
+      expect(modelMenu().props('disabled')).toBe(false)
+    })
+
+    it('puts both the model and its voice back when their save fails', async () => {
+      genPutFails = true
+      const w = await mountPage()
+      await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
+      await waitFor(() => saveState(w) === 'error')
+      expect(genPuts[0]).toEqual({ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'mp3' })
+      expect(section(w).find('[data-test="gen-default-model"]').text()).toContain('gpt-4o-mini-tts')
+      expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Coral')
     })
 
     it('saves a typed-in voice id that is in no list', async () => {

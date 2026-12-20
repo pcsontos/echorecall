@@ -88,18 +88,19 @@ async function chooseGen(field: GenerationDefaultField, picked: string) {
   const value = picked === NONE ? '' : picked
   if (!genReady.value || gen.values[field] === value) return
   setGen(field, value)
-  const voice = field === 'model' ? voiceForModel(value) : undefined
-  if (voice !== undefined) gen.values.voiceId = voice
+  const voice = field === 'model' ? voiceToKeepWith(value) : undefined
+  if (voice !== undefined) setGen('voiceId', voice)
   if (await saveGen(() => gen.save())) return
   if (gen.values[field] === value) setGen(field, gen.saved.value[field] ?? '')
-  if (voice !== undefined && gen.values.voiceId === voice) gen.values.voiceId = gen.saved.value.voiceId ?? ''
+  if (voice !== undefined && gen.values.voiceId === voice) setGen('voiceId', gen.saved.value.voiceId ?? '')
 }
 /**
  * The default voice to keep with a newly chosen default model: none without a model; else the
- * current one if the model offers it, otherwise the first voice it offers. Before the Gateway's
- * lists are in (still loading, or unreachable) the voice is kept, as on Generate.
+ * current one if the model offers it, otherwise the first voice it offers. With the Gateway
+ * unreachable the voice is kept, as on Generate. While the lists load, the model menu is shut:
+ * Settings has no later step that would set a pair saved then right.
  */
-function voiceForModel(model: string): string {
+function voiceToKeepWith(model: string): string {
   const current = gen.values.voiceId
   if (!model) return ''
   if (!current || !catalogLoaded.value || catalog.value.catalogError) return current
@@ -219,7 +220,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           label-key="label"
           :items="modelItems"
           :search-input="false"
-          :disabled="!genReady"
+          :disabled="!genReady || !catalogLoaded"
           size="lg"
           class="w-full"
           :ui="{ base: gen.values.model ? 'h-10 font-mono' : 'h-10' }"
