@@ -265,7 +265,7 @@ describe('Generate: the voice is reconciled with the model on page load (#230)',
   }
   const lastUsed = (s: { voiceId: string; model: string }) =>
     localStorage.setItem('echorecall:viewprefs:genSettings', JSON.stringify(s))
-  const warnings = (w: VueWrapper) => w.findAll('[data-test="markup-warning"]').map((li) => li.text())
+  const warnings = (w: VueWrapper) => w.findAll('[data-test="voice-warning"]').map((li) => li.text())
   const voiceWarning = 'Alloy – ennél a modellnél nem választható, helyette: Magyar próba'
 
   it('replaces a built-in voice the model does not list with its first voice, and says so', async () => {
@@ -279,6 +279,7 @@ describe('Generate: the voice is reconciled with the model on page load (#230)',
   it('replaces a voice of another model too', async () => {
     catalogPayload = {
       ...withAlloy,
+      voices: [...withAlloy.voices, { id: 'kit-f', label: 'Kitten F', source: 'gateway' }],
       voicesByModel: { ...catalog.voicesByModel, 'voicestudio-kittentts': [{ id: 'kit-f', label: 'Kitten F', source: 'gateway' }] },
     }
     lastUsed({ voiceId: '9c0d6e10', model: 'voicestudio-kittentts' })
@@ -302,6 +303,35 @@ describe('Generate: the voice is reconciled with the model on page load (#230)',
     const w = await mountPage()
     expect(warnings(w)).toEqual([voiceWarning])
     await pick(w, 'model', 'voicestudio-omnivoice')
+    expect(warnings(w)).toEqual([])
+  })
+
+  it('gives an item added while the configured defaults are still loading the replacement', async () => {
+    catalogPayload = withAlloy
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await w.find('[data-test="add-text-input"]').setValue('Szia!')
+    await w.find('[data-test="add-text-submit"]').trigger('click')
+
+    release()
+    await settle()
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([{ voiceId: '9c0d6e10', model: 'voicestudio-omnivoice' }])
+  })
+
+  it('keeps a voice chosen while the configured defaults are still loading', async () => {
+    catalogPayload = withAlloy
+    lastUsed({ voiceId: 'alloy', model: 'voicestudio-omnivoice' })
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await pick(w, 'voice', 'nova')
+
+    release()
+    await settle()
+    expect(current(w)).toMatchObject({ voiceId: 'nova', model: 'voicestudio-omnivoice' })
     expect(warnings(w)).toEqual([])
   })
 

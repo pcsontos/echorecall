@@ -215,7 +215,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
           <ul v-if="warnings.length > 0 || voiceWarning" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
-            <li v-if="voiceWarning" data-test="markup-warning" class="flex items-start gap-2">
+            <li v-if="voiceWarning" data-test="voice-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span>{{ voiceWarning }}</span>
             </li>
