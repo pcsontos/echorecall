@@ -223,7 +223,11 @@ async function onBatchFileChosen(event: Event) {
     speed: speed.value,
     metadata: projectMetadata(metadata.value),
   })
-  await selectBatchFile(file, settings.ready.value ? currentBase() : settings.whenResolved.then(currentBase))
+  await selectBatchFile(
+    file,
+    settings.ready.value ? currentBase() : settings.whenResolved.then(currentBase),
+    () => catalog.value.voicesByModel,
+  )
 }
 function onConfirmBatchImport() {
   if (!batchPreview.value?.canConfirm) return
@@ -334,6 +338,7 @@ onMounted(async () => {
       :selected-ids="checkedIds"
       :file-error="fileError"
       :importing="batchImporting"
+      :voice-label="voiceLabel"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"
@@ -378,6 +383,7 @@ onMounted(async () => {
       v-if="batchPreview"
       :open="true"
       :preview="batchPreview"
+      :voice-label="voiceLabel"
       @confirm="onConfirmBatchImport"
       @cancel="onCancelBatchImport"
     />

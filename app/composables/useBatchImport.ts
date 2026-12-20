@@ -2,6 +2,7 @@ import type {
   BatchBaseInput,
   BatchDocumentError,
   BatchPreview,
+  ParseBatchRequest,
   ResolvedQueueInput,
 } from '#core/client'
 import { MAX_UPLOAD_BYTES, parseBatch } from '#core/client'
@@ -23,8 +24,15 @@ export function useBatchImport() {
   const preview = computed(() => state.value.status === 'preview' ? state.value.preview : null)
   const error = computed(() => state.value.status === 'blocked' ? state.value.error : null)
 
-  /** `base` may still be loading: the state reads `reading` until it arrives. */
-  async function selectBatchFile(file: File, base: BatchBaseInput | Promise<BatchBaseInput>): Promise<void> {
+  /**
+   * `base` may still be loading: the state reads `reading` until it arrives. `voicesByModel` is
+   * read once it has (#232), so the Gateway's lists are in by then.
+   */
+  async function selectBatchFile(
+    file: File,
+    base: BatchBaseInput | Promise<BatchBaseInput>,
+    voicesByModel?: () => ParseBatchRequest['voicesByModel'],
+  ): Promise<void> {
     const filename = file.name
     const format = filename.match(/\.txt$/i)
       ? 'text'
@@ -53,7 +61,7 @@ export function useBatchImport() {
     }
 
     state.value = { status: 'parsing', filename }
-    const result = parseBatch({ content, filename, format, base: frozenBase })
+    const result = parseBatch({ content, filename, format, base: frozenBase, voicesByModel: voicesByModel?.() })
     state.value = result.ok
       ? { status: 'preview', preview: result.preview }
       : { status: 'blocked', filename, error: result.error }

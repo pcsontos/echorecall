@@ -14,12 +14,16 @@ const catalog = {
   voices: [
     { id: 'coral', label: 'Coral', source: 'builtin' },
     { id: 'nova', label: 'Nova', source: 'builtin' },
+    { id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' },
   ],
   models: [
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' },
+    { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'voicestudio' },
   ],
-  voicesByModel: {},
+  voicesByModel: {
+    'voicestudio-omnivoice': [{ id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' }],
+  },
   rates: {},
 }
 registerEndpoint('/api/tts/catalog', () => catalog)
@@ -146,7 +150,7 @@ describe('Generate: Load queue (#125)', () => {
     await pick(w, 'queue-file-input', queueFile(['saved one', 'saved two']))
 
     expect(rowTexts(w)).toEqual(['saved one', 'saved two'])
-    expect(w.find('[data-test="queue-row"]').text()).toContain('coral')
+    expect(w.find('[data-test="queue-row"]').text()).toContain('Coral')
     expect(dialog('confirm-dialog')).toBeNull()
   })
 
@@ -265,8 +269,8 @@ describe('Generate: batch import (#125)', () => {
     expect(dialog('batch-preview-counts')!.textContent).toMatch(/2\s*érvényes.*1\s*hibás.*0\s*üres/s)
     const rows = [...preview.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
     expect(rows.map((r) => r.dataset.valid)).toEqual(['true', 'true', 'false'])
-    expect(rows[0]!.textContent).toContain('coral · tts-1 · flac')
-    expect(rows[1]!.textContent).toContain('nova · tts-1 · flac')
+    expect(rows[0]!.textContent).toContain('Coral · tts-1 · flac')
+    expect(rows[1]!.textContent).toContain('Nova · tts-1 · flac')
     expect(rows[2]!.querySelector('[data-test="batch-preview-issue"]')!.textContent).toContain('Nem támogatott formátum')
     expect(rowTexts(w)).toEqual(['existing'])
 
@@ -277,8 +281,8 @@ describe('Generate: batch import (#125)', () => {
     expect(dialog('batch-import-preview-dialog')).toBeNull()
     expect(rowTexts(w)).toEqual(['existing', 'First lesson', 'Second lesson'])
     const rowsAfter = w.findAll('[data-test="queue-row"]')
-    expect(rowsAfter[1]!.text()).toContain('coral · flac')
-    expect(rowsAfter[2]!.text()).toContain('nova · flac')
+    expect(rowsAfter[1]!.text()).toContain('Coral · flac')
+    expect(rowsAfter[2]!.text()).toContain('Nova · flac')
     expect(panelItems(w).slice(1).map((i) => i.metadata)).toEqual([
       expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
       expect.objectContaining({ artist: 'Base artist', album: 'Lessons' }),
@@ -298,7 +302,7 @@ describe('Generate: batch import (#125)', () => {
 
     release()
     await vi.waitFor(() => expect(dialog('batch-preview-row')).not.toBeNull())
-    expect(dialog('batch-preview-row')!.textContent).toContain('nova · tts-1 · flac')
+    expect(dialog('batch-preview-row')!.textContent).toContain('Nova · tts-1 · flac')
     expect(importButton().attributes('disabled')).toBeUndefined()
   })
 
@@ -317,8 +321,8 @@ items:
     const rows = [...dialog('batch-import-preview-dialog')!.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
     const cells = (row: HTMLElement) =>
       ['voice', 'model', 'format'].map((c) => row.querySelector(`[data-test="batch-preview-${c}"]`)!.textContent!.trim())
-    expect(cells(rows[0]!)).toEqual(['nova', 'tts-1', 'flac'])
-    expect(cells(rows[1]!)).toEqual(['coral', 'gpt-4o-mini-tts', 'wav'])
+    expect(cells(rows[0]!)).toEqual(['Nova', 'tts-1', 'flac'])
+    expect(cells(rows[1]!)).toEqual(['Coral', 'gpt-4o-mini-tts', 'wav'])
   })
 
   it('without a valid candidate the confirm is disabled and says why (#153)', async () => {
@@ -421,6 +425,31 @@ items:
 })
 
 // Ported from the old Generate page at the cutover (#152).
+describe('Generate: batch import, the model\'s own voice by name (#232)', () => {
+  it('gives an item with a model but no voice that model\'s voice, and shows voices by name', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File([`schema: echorecall.batch
+version: 1
+items:
+  - text: Own model
+    model: voicestudio-omnivoice
+  - text: Typed voice
+    model: voicestudio-omnivoice
+    voiceId: my-typed-id
+`], 'voices.yaml', { type: 'application/yaml' }))
+
+    const voiceCells = [...dialog('batch-import-preview-dialog')!.querySelectorAll('[data-test="batch-preview-voice"]')]
+      .map((c) => c.textContent!.trim())
+    expect(voiceCells).toEqual(['Magyar próba', 'my-typed-id'])
+
+    await click(w, 'batch-preview-confirm')
+    expect(panelItems(w).map((i) => i.voiceId)).toEqual(['9c0d6e10', 'my-typed-id'])
+    const metas = w.findAll('[data-test="queue-row-meta"]').map((p) => p.text())
+    expect(metas[0]).toMatch(/^Magyar próba · /)
+    expect(metas[1]).toMatch(/^my-typed-id · /)
+  })
+})
+
 describe('Generate: batch import, file kinds and hidden fields', () => {
   const twoRows = () => new File([`schema: echorecall.batch
 version: 1

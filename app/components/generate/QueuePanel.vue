@@ -23,6 +23,8 @@ const props = defineProps<{
   fileError?: FileError | null
   /** A picked batch file is being read: Import shows it and takes no other file. */
   importing?: boolean
+  /** The name to show for a voice id (#232); the id when not given. */
+  voiceLabel?: (id: string) => string
 }>()
 const emit = defineEmits<{
   remove: [clientId: string]
@@ -299,7 +301,7 @@ async function move(index: number, delta: -1 | 1) {
           <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
           <!-- On a failed item too, so "Apply voice bar" visibly changes it. -->
           <p data-test="queue-row-meta" class="font-mono text-xs text-muted">
-            {{ item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+            {{ voiceLabel?.(item.voiceId) ?? item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
           </p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the

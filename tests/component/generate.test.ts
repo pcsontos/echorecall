@@ -74,7 +74,7 @@ describe('Generate: Composer → Queue (#120)', () => {
     const rows = w.findAll('[data-test="queue-row"]')
     expect(rows).toHaveLength(1)
     expect(rows[0]!.text()).toContain('Hello from the composer')
-    expect(rows[0]!.text()).toContain('nova')
+    expect(rows[0]!.text()).toContain('Nova')
     expect(rows[0]!.text()).toContain('flac')
     expect(w.find('[data-test="queue-empty"]').exists()).toBe(false)
     expect((w.find('[data-test="add-text-input"]').element as HTMLTextAreaElement).value).toBe('')

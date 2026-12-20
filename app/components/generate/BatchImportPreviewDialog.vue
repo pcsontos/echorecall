@@ -5,7 +5,12 @@ import type { BatchIssue, BatchPreview, ImportCandidate } from '#core/client'
 // name, valid / rejected / blank counts, and the candidates a page at a time, each with
 // its voice · model · format and, when rejected, why. Confirm appends only the valid
 // candidates (the page does it); a dismiss is a cancel.
-const props = defineProps<{ open: boolean; preview: BatchPreview }>()
+const props = defineProps<{
+  open: boolean
+  preview: BatchPreview
+  /** The name to show for a voice id (#232); the id when not given. */
+  voiceLabel?: (id: string) => string
+}>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const { t } = useI18n()
 
@@ -46,7 +51,8 @@ function settingCells(candidate: ImportCandidate) {
   const invalid = new Set(candidate.issues.map((i) => INVALID_FIELD[i.code]))
   return (['voiceId', 'model', 'format'] as const).map((field) => ({
     field,
-    value: candidate.display[field] ?? '—',
+    value: (field === 'voiceId' && candidate.display.voiceId && props.voiceLabel?.(candidate.display.voiceId))
+      || candidate.display[field] || '—',
     invalid: invalid.has(field),
   }))
 }
