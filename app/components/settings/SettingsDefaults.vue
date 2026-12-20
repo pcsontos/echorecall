@@ -8,14 +8,14 @@
 //
 // Precedence stays the Generate page's: the last-used Voice / Model / Format wins over
 // these defaults; the default Tags always prefill.
-import { FORMATS, type Format, type Model } from '#core/client'
+import { FORMATS, isValidIdentifier, voicesForModel, type Format, type Model } from '#core/client'
 import type { DefaultTagsForm } from '../../composables/useDefaultTags'
 import type { GenerationDefaultField } from '../../composables/useGenerationDefaults'
 
 const { t } = useI18n()
 const tags = useDefaultTags()
 const gen = useGenerationDefaults()
-const { catalog, loadCatalog } = useSpeechCatalog()
+const { catalog, loaded: catalogLoaded, loadCatalog } = useSpeechCatalog()
 const { trackSave } = useSettingsSaveStatus()
 
 // A group is editable only once its saved values have loaded: every save is a full
@@ -54,9 +54,26 @@ function withSaved(items: Item[], current: string): Item[] {
   if (current && !items.some((i) => i.id === current)) list.push({ id: current, label: current })
   return list
 }
+// #231: a default voice goes with a default model, so the menu offers that model's voices
+// (its Gateway list, else the built-in ones) and stays shut while no model is chosen. A voice
+// saved earlier without a model is still shown, through withSaved.
 const voiceItems = computed(() =>
-  withSaved(catalog.value.voices.map((v) => ({ id: v.id, label: v.label })), gen.values.voiceId),
+  withSaved(voicesForModel(catalog.value, gen.values.model).map((v) => ({ id: v.id, label: v.label })), gen.values.voiceId),
 )
+// Any valid voice id can be typed in, as on Generate (#229).
+const voiceOpen = ref(false)
+const voiceSearch = ref('')
+const typedVoice = computed(() => voiceSearch.value.trim())
+const canUseTypedVoice = computed(() => {
+  const typed = typedVoice.value.toLowerCase()
+  return isValidIdentifier(typedVoice.value)
+    && !voiceItems.value.some((v) => v.id.toLowerCase() === typed || v.label.toLowerCase() === typed)
+})
+function useTypedVoice() {
+  if (!canUseTypedVoice.value) return
+  void chooseGen('voiceId', typedVoice.value)
+  voiceOpen.value = false
+}
 const modelItems = computed(() =>
   withSaved(catalog.value.models.map((m) => ({ id: m.id, label: m.label })), gen.values.model),
 )
@@ -66,13 +83,28 @@ const formatItems = computed(() =>
 
 // A choice that fails to save is put back to the saved value, so the select never shows
 // an unsaved default and the same choice can be tried again.
+// A new model takes its voice along in the same save (#231).
 async function chooseGen(field: GenerationDefaultField, picked: string) {
   const value = picked === NONE ? '' : picked
   if (!genReady.value || gen.values[field] === value) return
   setGen(field, value)
-  if (!(await saveGen(() => gen.save())) && gen.values[field] === value) {
-    setGen(field, gen.saved.value[field] ?? '')
-  }
+  const voice = field === 'model' ? voiceForModel(value) : undefined
+  if (voice !== undefined) gen.values.voiceId = voice
+  if (await saveGen(() => gen.save())) return
+  if (gen.values[field] === value) setGen(field, gen.saved.value[field] ?? '')
+  if (voice !== undefined && gen.values.voiceId === voice) gen.values.voiceId = gen.saved.value.voiceId ?? ''
+}
+/**
+ * The default voice to keep with a newly chosen default model: none without a model; else the
+ * current one if the model offers it, otherwise the first voice it offers. Before the Gateway's
+ * lists are in (still loading, or unreachable) the voice is kept, as on Generate.
+ */
+function voiceForModel(model: string): string {
+  const current = gen.values.voiceId
+  if (!model) return ''
+  if (!current || !catalogLoaded.value || catalog.value.catalogError) return current
+  const offered = voicesForModel(catalog.value, model)
+  return offered.some((v) => v.id === current) ? current : (offered[0]?.id ?? current)
 }
 function setGen(field: GenerationDefaultField, value: string) {
   if (field === 'voiceId') gen.values.voiceId = value
@@ -157,18 +189,27 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
     <div class="flex gap-3" role="group" aria-labelledby="defaults-voice">
       <UFormField :label="t('settings.generationDefaults.fields.voice')" :ui="fieldUi" class="min-w-0 flex-1">
         <USelectMenu
+          v-model:open="voiceOpen"
+          v-model:search-term="voiceSearch"
           data-test="gen-default-voice"
           :model-value="gen.values.voiceId || NONE"
           value-key="id"
           label-key="label"
           :items="voiceItems"
-          :search-input="false"
-          :disabled="!genReady"
+          :filter-fields="['label', 'id']"
+          :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
+          :create-item="canUseTypedVoice ? 'always' : false"
+          :disabled="!genReady || !gen.values.model"
           size="lg"
           :ui="{ base: 'h-10' }"
           class="w-full"
           @update:model-value="(v: string) => chooseGen('voiceId', v)"
-        />
+          @create="useTypedVoice"
+        >
+          <template #create-item-label>
+            {{ t('shell.generate.composer.voiceUse', { id: typedVoice }) }}
+          </template>
+        </USelectMenu>
       </UFormField>
       <UFormField :label="t('settings.generationDefaults.fields.model')" :ui="fieldUi" class="min-w-0 flex-[1.4]">
         <USelectMenu

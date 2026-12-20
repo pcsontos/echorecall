@@ -24,7 +24,10 @@ const catalog = {
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
   ],
-  voicesByModel: {},
+  // #231: the Gateway lists Anna for OmniVoice; gpt-4o-mini-tts has no list (built-ins).
+  voicesByModel: {
+    'voicestudio-omnivoice': [{ id: 'omni-anna', label: 'Anna (OmniVoice)', source: 'gateway' }],
+  },
   rates: {},
 }
 
@@ -229,14 +232,80 @@ describe('Settings — Defaults (#148)', () => {
     expect(section(w).find('[data-test="gen-default-format"]').text()).toContain('WAV')
   })
 
-  it('"No default" clears just that voice default', async () => {
+  it('"No default" clears just that default; clearing the model clears the voice too (#231)', async () => {
     const w = await mountPage()
     // The "No default" item's value is the component's sentinel ('' would keep the menu shut).
-    await choose(w, 'gen-default-model', '__none__')
+    await choose(w, 'gen-default-format', '__none__')
     await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
-    expect(genPuts[0]).toEqual({ voiceId: 'coral', format: 'mp3' })
-    expect(generationDefaults).toEqual({ voiceId: 'coral', format: 'mp3' })
+    expect(genPuts[0]).toEqual({ voiceId: 'coral', model: 'gpt-4o-mini-tts' })
+
+    await choose(w, 'gen-default-model', '__none__')
+    await waitFor(() => genPuts.length === 2 && saveState(w) === 'saved')
+    expect(genPuts[1]).toEqual({})
     expect(section(w).find('[data-test="gen-default-model"]').text()).toContain('Nincs alapérték')
+    expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Nincs alapérték')
+  })
+
+  describe('a default voice only together with a default model (#231)', () => {
+    const voiceMenu = (w: VueWrapper) =>
+      w.findAllComponents({ name: 'USelectMenu' }).find((c) => c.find('[data-test="gen-default-voice"]').exists())!
+    const voiceIds = (w: VueWrapper) => (voiceMenu(w).props('items') as { id: string }[]).map((i) => i.id)
+
+    it('offers no default voice without a default model', async () => {
+      generationDefaults = { format: 'mp3' }
+      const w = await mountPage()
+      expect(voiceMenu(w).props('disabled')).toBe(true)
+      await choose(w, 'gen-default-model', 'gpt-4o-mini-tts')
+      expect(voiceMenu(w).props('disabled')).toBe(false)
+    })
+
+    it("offers the default model's voices, else the built-in ones", async () => {
+      const w = await mountPage()
+      expect(voiceIds(w)).toEqual(['__none__', 'coral', 'nova'])
+      generationDefaults = { voiceId: 'omni-anna', model: 'voicestudio-omnivoice' }
+      w.unmount()
+      const v = await mountPage()
+      expect(voiceIds(v)).toEqual(['__none__', 'omni-anna'])
+    })
+
+    it("saves the new model's first voice with it when its list lacks the voice", async () => {
+      const w = await mountPage()
+      await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
+      await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
+      expect(genPuts).toEqual([{ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'mp3' }])
+      expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Anna (OmniVoice)')
+    })
+
+    it('keeps a voice saved earlier without a model until the voice or model changes', async () => {
+      generationDefaults = { voiceId: 'nova', format: 'mp3' }
+      const w = await mountPage()
+      expect(section(w).find('[data-test="gen-default-voice"]').text()).toContain('Nova')
+      await choose(w, 'gen-default-format', 'wav')
+      await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
+      expect(genPuts[0]).toEqual({ voiceId: 'nova', format: 'wav' })
+
+      await choose(w, 'gen-default-model', 'voicestudio-omnivoice')
+      await waitFor(() => genPuts.length === 2 && saveState(w) === 'saved')
+      expect(genPuts[1]).toEqual({ voiceId: 'omni-anna', model: 'voicestudio-omnivoice', format: 'wav' })
+    })
+
+    it('saves a typed-in voice id that is in no list', async () => {
+      const w = await mountPage()
+      const menu = voiceMenu(w)
+      menu.vm.$emit('update:searchTerm', 'my-voice_1')
+      await settle()
+      expect(menu.props('createItem')).toBe('always')
+      menu.vm.$emit('create', 'my-voice_1')
+      await waitFor(() => genPuts.length === 1 && saveState(w) === 'saved')
+      expect(genPuts[0]).toEqual({ voiceId: 'my-voice_1', model: 'gpt-4o-mini-tts', format: 'mp3' })
+      // Not offered for an invalid id, nor for a listed voice's name in other case.
+      menu.vm.$emit('update:searchTerm', 'NOVA')
+      await settle()
+      expect(menu.props('createItem')).toBe(false)
+      menu.vm.$emit('update:searchTerm', 'bad id!')
+      await settle()
+      expect(menu.props('createItem')).toBe(false)
+    })
   })
   it('saves a default Tag on blur or Enter, and nothing when the value is unchanged', async () => {
     let w = await mountPage()
