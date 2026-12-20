@@ -94,8 +94,8 @@ describe('Generate: Tempo', () => {
     expect(pill(w).attributes('data-changed')).toBe('true')
     await addText(w, 'second')
 
-    expect(metas(w)[0]).toMatch(/^nova · mp3 · \$/)
-    expect(metas(w)[1]).toMatch(/^nova · mp3 · 1\.25× · \$/)
+    expect(metas(w)[0]).toMatch(/^Nova · mp3 · \$/)
+    expect(metas(w)[1]).toMatch(/^Nova · mp3 · 1\.25× · \$/)
 
     await click(w, 'action-generate')
     expect(posted.map((b) => b.text)).toEqual(['first', 'second'])

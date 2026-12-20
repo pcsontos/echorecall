@@ -234,7 +234,7 @@ function displayFor(raw: UnknownRecord, resolved: BatchBaseInput): CandidateDisp
 /** Validate and normalize an unknown structured document into preview candidates. */
 export function validateBatch(
   value: unknown,
-  request: Pick<ParseBatchRequest, 'filename' | 'format' | 'base'>,
+  request: Pick<ParseBatchRequest, 'filename' | 'format' | 'base' | 'voicesByModel'>,
 ): BatchParseResult {
   if (!isRecord(value)) return blocking('invalidRoot', 'document')
   const unknownRoot = Object.keys(value).find((key) => !ROOT_FIELDS.has(key))
@@ -269,6 +269,13 @@ export function validateBatch(
     }
 
     const resolved = applyOverrides(inherited, raw, path)
+    // #232: a model named in the file, with no voice named there, gets a voice of its own.
+    const defaults = isRecord(value.defaults) ? value.defaults : {}
+    const own = request.voicesByModel?.[resolved.value.model]
+    if (('model' in raw || 'model' in defaults) && !('voiceId' in raw || 'voiceId' in defaults)
+      && own?.[0] && !own.some((v) => v.id === resolved.value.voiceId)) {
+      resolved.value.voiceId = own[0].id
+    }
     validateResolvedSettings(resolved.value, path, resolved.issues)
     for (const key of Object.keys(raw)) {
       if (!ITEM_FIELDS.has(key)) resolved.issues.push(issue('unknownField', `${path}.${key}`))

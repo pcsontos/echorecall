@@ -275,7 +275,7 @@ describe('Generate: a failed Queue item and its Retry (#123)', () => {
     await w.find('[data-test="queue-apply-voice-bar"]').trigger('click')
     await settle()
     // The failed item shows the settings the retry will use.
-    expect(w.find('[data-test="queue-row"]').text()).toContain('coral · mp3')
+    expect(w.find('[data-test="queue-row"]').text()).toContain('Coral · mp3')
     await w.find('[data-test="queue-row-retry"]').trigger('click')
     await answer()
 

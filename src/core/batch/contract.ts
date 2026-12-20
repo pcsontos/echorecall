@@ -154,6 +154,9 @@ export interface ParseBatchRequest {
   filename: string
   format: BatchFormat
   base: BatchBaseInput
+  /** Each model's own voices (#232): an item that names a model but no voice takes the
+   * first of them, unless the list holds the base voice. */
+  voicesByModel?: Record<string, readonly { id: string }[]>
 }
 
 /** Blocking errors and confirmable previews are mutually exclusive. */
