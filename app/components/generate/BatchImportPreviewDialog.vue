@@ -51,8 +51,8 @@ function settingCells(candidate: ImportCandidate) {
   const invalid = new Set(candidate.issues.map((i) => INVALID_FIELD[i.code]))
   return (['voiceId', 'model', 'format'] as const).map((field) => ({
     field,
-    value: (field === 'voiceId' && candidate.display.voiceId && props.voiceLabel?.(candidate.display.voiceId))
-      || candidate.display[field] || '—',
+    value: (field === 'voiceId' && candidate.display.voiceId ? props.voiceLabel?.(candidate.display.voiceId) : undefined)
+      ?? candidate.display[field] ?? '—',
     invalid: invalid.has(field),
   }))
 }
