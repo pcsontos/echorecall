@@ -32,6 +32,7 @@ export {
   mergeSpeechCatalog,
   modelProviderOf,
   modelsForProvider,
+  voicesForModel,
 } from './tts/catalog'
 export {
   MAX_IDENTIFIER_LENGTH,

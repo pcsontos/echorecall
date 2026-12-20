@@ -27,15 +27,10 @@ export default defineEventHandler(async (event) => {
 
     try {
       const client = createSpeechGatewayClient({ apiKey, baseURL })
-      const [gatewayModels, gatewayVoices, rates] = await Promise.all([
-        client.listModels(),
-        client.listVoices(),
-        client.listRates(),
-      ])
+      const [gatewayModels, rates] = await Promise.all([client.listModels(), client.listRates()])
       const merged = mergeSpeechCatalog({
         builtinVoices: VOICES,
         builtinModels: MODELS,
-        gatewayVoices,
         gatewayModels,
       })
       return { ...merged, rates }

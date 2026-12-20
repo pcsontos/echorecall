@@ -25,8 +25,11 @@ export type ConnectionTestCode = 'NO_KEY' | 'UNREACHABLE' | 'UNAUTHORIZED' | 'TI
 
 /** Merged Generate catalog plus optional gateway rates and discovery error. */
 export interface SpeechCatalog {
+  /** Built-in voices, then every Gateway voice of any model (de-duplicated). */
   voices: CatalogEntry[]
   models: CatalogEntry[]
+  /** Each Gateway model's own voices (`model_info.voices`), only where the list is not empty. */
+  voicesByModel?: Record<string, CatalogEntry[]>
   rates: Record<string, GatewayRate>
   catalogError?: ConnectionTestCode
 }
@@ -36,19 +39,24 @@ export type ConnectionTestResult = { ok: true } | { ok: false; code: ConnectionT
 
 const SPEECH_MODES = new Set(['audio_speech', 'audio'])
 
+interface GatewayModelInput {
+  id: string
+  label?: string
+  mode?: string
+  provider?: string
+  voices?: readonly { id: string; label?: string }[]
+}
+
 export interface MergeSpeechCatalogInput {
   builtinVoices: readonly { id: string; label: string }[]
   builtinModels: readonly string[]
-  gatewayVoices?: readonly { id: string; label?: string }[]
-  gatewayModels?: readonly { id: string; label?: string; mode?: string; provider?: string }[]
+  gatewayModels?: readonly GatewayModelInput[]
   retainedVoiceId?: string
   retainedModel?: string
   catalogError?: SpeechCatalog['catalogError']
 }
 
-function filterGatewayModels(
-  models: readonly { id: string; label?: string; mode?: string; provider?: string }[],
-): readonly { id: string; label?: string; provider?: string }[] {
+function filterGatewayModels(models: readonly GatewayModelInput[]): readonly GatewayModelInput[] {
   const anyMode = models.some((model) => model.mode)
   if (!anyMode) return models
   return models.filter((model) => model.mode !== undefined && SPEECH_MODES.has(model.mode))
@@ -111,6 +119,14 @@ export function firstModelIdForProvider(
   return modelsForProvider(models, provider)[0]?.id
 }
 
+/** The voices to offer for a model: its own Gateway list, else the built-in voices. */
+export function voicesForModel(
+  catalog: Pick<SpeechCatalog, 'voices' | 'voicesByModel'>,
+  model: string,
+): CatalogEntry[] {
+  return catalog.voicesByModel?.[model] ?? catalog.voices.filter((voice) => voice.source === 'builtin')
+}
+
 /**
  * Pure Generate-catalog merge: built-in first, gateway-only append, case-sensitive
  * de-dupe (builtin wins), optional retained current/imported ids, speech-mode
@@ -118,7 +134,7 @@ export function firstModelIdForProvider(
  */
 export function mergeSpeechCatalog(
   input: MergeSpeechCatalogInput,
-): Pick<SpeechCatalog, 'voices' | 'models' | 'catalogError'> {
+): Pick<SpeechCatalog, 'voices' | 'models' | 'voicesByModel' | 'catalogError'> {
   const voices: CatalogEntry[] = input.builtinVoices.map((voice) =>
     entry(voice.id, voice.label, 'builtin'),
   )
@@ -127,14 +143,17 @@ export function mergeSpeechCatalog(
   )
   const voiceIds = new Set(voices.map((voice) => voice.id))
   const modelIds = new Set(models.map((model) => model.id))
+  const voicesByModel: Record<string, CatalogEntry[]> = {}
 
   if (!input.catalogError) {
-    for (const voice of input.gatewayVoices ?? []) {
-      if (voiceIds.has(voice.id)) continue
-      voices.push(entry(voice.id, voice.label ?? voice.id, 'gateway'))
-      voiceIds.add(voice.id)
-    }
     for (const model of filterGatewayModels(input.gatewayModels ?? [])) {
+      const own = (model.voices ?? []).map((voice) => entry(voice.id, voice.label ?? voice.id, 'gateway'))
+      if (own.length > 0) voicesByModel[model.id] = own
+      for (const voice of own) {
+        if (voiceIds.has(voice.id)) continue
+        voices.push(voice)
+        voiceIds.add(voice.id)
+      }
       if (modelIds.has(model.id)) continue
       models.push(entry(model.id, model.label ?? model.id, 'gateway', model.provider))
       modelIds.add(model.id)
@@ -151,6 +170,6 @@ export function mergeSpeechCatalog(
   }
 
   return input.catalogError
-    ? { voices, models, catalogError: input.catalogError }
-    : { voices, models }
+    ? { voices, models, voicesByModel, catalogError: input.catalogError }
+    : { voices, models, voicesByModel }
 }

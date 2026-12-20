@@ -9,6 +9,8 @@ export interface SpeechGatewayModel {
   label?: string
   mode?: string
   provider?: string
+  /** The model's own voices from `model_info.voices`; omitted when missing or empty. */
+  voices?: SpeechGatewayVoice[]
 }
 
 export interface SpeechGatewayVoice {
@@ -18,7 +20,6 @@ export interface SpeechGatewayVoice {
 
 export interface SpeechGatewayClient {
   listModels(): Promise<SpeechGatewayModel[]>
-  listVoices(): Promise<SpeechGatewayVoice[]>
   listRates(): Promise<Record<string, GatewayRate>>
 }
 
@@ -45,7 +46,6 @@ interface ModelInfoRow {
   model_name?: unknown
   model_info?: unknown
   litellm_params?: unknown
-  voices?: unknown
 }
 
 interface ModelInfoPayload {
@@ -100,9 +100,10 @@ function infoRates(row: ModelInfoRow): GatewayRate | undefined {
 }
 
 function infoVoices(row: ModelInfoRow): SpeechGatewayVoice[] {
-  if (!Array.isArray(row.voices)) return []
+  const listed = asRecord(row.model_info)?.voices
+  if (!Array.isArray(listed)) return []
   const voices: SpeechGatewayVoice[] = []
-  for (const item of row.voices) {
+  for (const item of listed) {
     if (typeof item === 'string' && item.trim()) {
       voices.push({ id: item, label: item })
       continue
@@ -176,30 +177,17 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
           const row = byName.get(model.id)
           const mode = row ? infoMode(row) : undefined
           const provider = row ? infoProvider(row) : undefined
+          const voices = row ? infoVoices(row) : []
           return {
             id: model.id,
             ...(mode ? { mode } : {}),
             ...(provider ? { provider } : {}),
+            ...(voices.length > 0 ? { voices } : {}),
           }
         })
       } catch (err) {
         throw wrapDiscovery(err)
       }
-    },
-
-    async listVoices() {
-      const rows = await loadInfo()
-      if (!rows) return []
-      const seen = new Set<string>()
-      const voices: SpeechGatewayVoice[] = []
-      for (const row of rows) {
-        for (const voice of infoVoices(row)) {
-          if (seen.has(voice.id)) continue
-          seen.add(voice.id)
-          voices.push(voice)
-        }
-      }
-      return voices
     },
 
     async listRates() {

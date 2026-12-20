@@ -52,7 +52,6 @@ describe('createSpeechGatewayClient', () => {
       { id: 'elevenlabs/eleven_multilingual_v2' },
     ])
     expect(await client.listRates()).toEqual({})
-    expect(await client.listVoices()).toEqual([])
   })
 
   it('attaches mode from /model/info so speech models can be filtered downstream', async () => {
@@ -202,19 +201,21 @@ describe('createSpeechGatewayClient', () => {
     })
   })
 
-  it('lists voices only when the info payload clearly includes them', async () => {
-    const openai = openaiList(['elevenlabs/eleven_multilingual_v2'])
+  it('reads each model\'s own voices from model_info.voices, in order and with their labels', async () => {
+    const openai = openaiList(['voicestudio-omnivoice', 'gpt-4o-mini-tts', 'voicestudio-kittentts'])
     const fetchFn = vi.fn(async () =>
       jsonResponse({
         data: [
           {
-            model_name: 'elevenlabs/eleven_multilingual_v2',
-            model_info: { mode: 'audio_speech' },
-            voices: [
-              { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel' },
-              'Jenny',
-            ],
+            model_name: 'voicestudio-omnivoice',
+            model_info: {
+              mode: 'audio_speech',
+              voices: [{ id: '9c0d6e10', label: 'Magyar próba' }, 'Jenny', { id: '' }, 42],
+            },
           },
+          { model_name: 'gpt-4o-mini-tts', model_info: { mode: 'audio_speech' } },
+          // A voices list outside model_info is not LiteLLM's shape and is ignored.
+          { model_name: 'voicestudio-kittentts', model_info: { mode: 'audio_speech', voices: [] }, voices: ['x'] },
         ],
       }),
     )
@@ -225,9 +226,17 @@ describe('createSpeechGatewayClient', () => {
       fetch: fetchFn,
     })
 
-    expect(await client.listVoices()).toEqual([
-      { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel' },
-      { id: 'Jenny', label: 'Jenny' },
+    expect(await client.listModels()).toEqual([
+      {
+        id: 'voicestudio-omnivoice',
+        mode: 'audio_speech',
+        voices: [
+          { id: '9c0d6e10', label: 'Magyar próba' },
+          { id: 'Jenny', label: 'Jenny' },
+        ],
+      },
+      { id: 'gpt-4o-mini-tts', mode: 'audio_speech' },
+      { id: 'voicestudio-kittentts', mode: 'audio_speech' },
     ])
   })
 

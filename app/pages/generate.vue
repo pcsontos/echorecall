@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BatchBaseInput, BatchDocumentError, Format, Metadata, Model } from '#core/client'
+import { voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
 import type { QueueItem } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields } from '../composables/useViewPreferences'
@@ -36,6 +36,14 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
+// #228: the Voice menu offers the selected model's own voices, else the built-in ones.
+const modelVoices = computed(() => voicesForModel(catalog.value, model.value))
+/** A new model whose list lacks the current voice gets the first voice of that list. */
+function chooseModel(next: Model) {
+  settings.set('model', next)
+  const offered = modelVoices.value
+  if (offered.length > 0 && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', offered[0]!.id)
+}
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {
   const code = catalog.value.catalogError
@@ -248,11 +256,11 @@ onMounted(async () => {
         :model="model"
         :format="format"
         :speed="speed"
-        :voices="catalog.voices"
+        :voices="modelVoices"
         :models="catalog.models"
         :rates="catalog.rates"
         @update:voice-id="(v: string) => settings.set('voiceId', v)"
-        @update:model="(v: Model) => settings.set('model', v)"
+        @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
         @update:speed="(v: number) => settings.set('speed', v)"
         @add="addItem"
