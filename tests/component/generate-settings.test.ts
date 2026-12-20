@@ -38,7 +38,13 @@ let configured: { voiceId?: string; model?: string; format?: string } = {}
 let configuredGate: Promise<void> | undefined
 let posted: { text: string; voiceId: string; model: string; format: string }[] = []
 
-registerEndpoint('/api/tts/catalog', () => catalog)
+// What GET /api/tts/catalog answers, and (when set) a gate it waits on.
+let catalogPayload: Record<string, unknown> = catalog
+let catalogGate: Promise<void> | undefined
+registerEndpoint('/api/tts/catalog', async () => {
+  await catalogGate
+  return catalogPayload
+})
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))
 registerEndpoint('/api/settings/generation-defaults', async () => {
   await configuredGate
@@ -58,6 +64,8 @@ afterEach(() => {
   wrapper = undefined
   configured = {}
   configuredGate = undefined
+  catalogPayload = catalog
+  catalogGate = undefined
   posted = []
   localStorage.clear()
 })
@@ -227,5 +235,24 @@ describe('Generate: the Voice menu shows the voices of the selected model (#228)
 
     expect(posted).toHaveLength(1)
     expect(posted[0]).toMatchObject({ text: 'Szia!', voiceId: '9c0d6e10', model: 'voicestudio-omnivoice' })
+  })
+
+  it('keeps the voice on a model change when the Gateway cannot be reached', async () => {
+    catalogPayload = { ...catalog, voicesByModel: {}, catalogError: 'UNREACHABLE' }
+    const w = await mountPage()
+    await pick(w, 'voice', '9c0d6e10')
+    await pick(w, 'model', 'voicestudio-kittentts')
+    expect(current(w).voiceId).toBe('9c0d6e10')
+  })
+
+  it('keeps the voice on a model change while the catalog is still loading', async () => {
+    let release!: () => void
+    catalogGate = new Promise((r) => (release = r))
+    const w = await mountPage()
+    await pick(w, 'voice', '9c0d6e10')
+    await pick(w, 'model', 'voicestudio-kittentts')
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    release()
+    await settle()
   })
 })

@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest'
+import { loadSpeechCatalog } from '../../src/core/tts/gateway-client'
+
+// GET /api/tts/catalog (#228): the chain the route runs — Gateway models.list +
+// /model/info → per-model voices → merged catalog — against a stubbed Gateway that
+// lists voices (model_info.voices) for one model and none for another.
+
+const BASE_URL = 'http://localhost:4000/v1'
+
+function stubGateway(info: unknown) {
+  return {
+    apiKey: 'sk-test',
+    baseURL: BASE_URL,
+    openai: {
+      models: {
+        list: vi.fn(async () => ({
+          data: [{ id: 'voicestudio-omnivoice' }, { id: 'voicestudio-kittentts' }],
+        })),
+      },
+    },
+    fetch: vi.fn(async () => new Response(JSON.stringify(info), { status: 200 })),
+  }
+}
+
+describe('GET /api/tts/catalog (core chain)', () => {
+  it('gives a model its own voices from model_info.voices, and none to a model without a list', async () => {
+    const catalog = await loadSpeechCatalog(
+      stubGateway({
+        data: [
+          {
+            model_name: 'voicestudio-omnivoice',
+            model_info: {
+              mode: 'audio_speech',
+              voices: [{ id: '9c0d6e10', label: 'Magyar próba' }, { id: 'b7', label: 'Öreg mesélő' }],
+            },
+          },
+          { model_name: 'voicestudio-kittentts', model_info: { mode: 'audio_speech' } },
+        ],
+      }),
+    )
+
+    expect(catalog.catalogError).toBeUndefined()
+    expect(catalog.voicesByModel).toEqual({
+      'voicestudio-omnivoice': [
+        { id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' },
+        { id: 'b7', label: 'Öreg mesélő', source: 'gateway' },
+      ],
+    })
+    expect(catalog.models.map((m) => m.id)).toContain('voicestudio-kittentts')
+    expect(catalog.voices.filter((v) => v.source === 'builtin')).toHaveLength(13)
+  })
+
+  it('offers only the built-ins, with the error code, when the Gateway rejects the key', async () => {
+    const gateway = stubGateway({})
+    gateway.fetch = vi.fn(async () => new Response(null, { status: 401 }))
+    const catalog = await loadSpeechCatalog(gateway)
+
+    expect(catalog.catalogError).toBe('UNAUTHORIZED')
+    expect(catalog.voicesByModel).toEqual({})
+    expect(catalog.voices).toHaveLength(13)
+  })
+
+  it('offers only the built-ins, without an error, when no Gateway is configured', async () => {
+    const catalog = await loadSpeechCatalog(undefined)
+    expect(catalog).toMatchObject({ voicesByModel: {}, rates: {} })
+    expect(catalog.catalogError).toBeUndefined()
+  })
+})

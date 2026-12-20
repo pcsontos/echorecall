@@ -18,6 +18,7 @@ registerEndpoint('/api/tts/catalog', () => ({
     { id: 'coral', label: 'Coral', source: 'builtin' },
   ],
   models: [{ id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' }],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))

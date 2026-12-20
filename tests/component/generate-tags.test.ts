@@ -15,6 +15,7 @@ import GeneratePage from '~/pages/generate.vue'
 const catalog = {
   voices: [{ id: 'nova', label: 'Nova', source: 'builtin' }],
   models: [{ id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' }],
+  voicesByModel: {},
   rates: {},
 }
 let defaultTags: Metadata = {}

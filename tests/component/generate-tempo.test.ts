@@ -16,6 +16,7 @@ registerEndpoint('/api/tts/catalog', () => ({
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' },
   ],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))

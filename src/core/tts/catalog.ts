@@ -29,7 +29,7 @@ export interface SpeechCatalog {
   voices: CatalogEntry[]
   models: CatalogEntry[]
   /** Each Gateway model's own voices (`model_info.voices`), only where the list is not empty. */
-  voicesByModel?: Record<string, CatalogEntry[]>
+  voicesByModel: Record<string, CatalogEntry[]>
   rates: Record<string, GatewayRate>
   catalogError?: ConnectionTestCode
 }
@@ -124,7 +124,7 @@ export function voicesForModel(
   catalog: Pick<SpeechCatalog, 'voices' | 'voicesByModel'>,
   model: string,
 ): CatalogEntry[] {
-  return catalog.voicesByModel?.[model] ?? catalog.voices.filter((voice) => voice.source === 'builtin')
+  return catalog.voicesByModel[model] ?? catalog.voices.filter((voice) => voice.source === 'builtin')
 }
 
 /**

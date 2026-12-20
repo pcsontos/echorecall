@@ -15,6 +15,7 @@ import AppLayout from '~/layouts/default.vue'
 registerEndpoint('/api/tts/catalog', () => ({
   voices: [{ id: 'nova', label: 'Nova', source: 'builtin' }],
   models: [{ id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' }],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))

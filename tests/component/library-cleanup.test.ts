@@ -69,6 +69,7 @@ registerEndpoint('/api/tts/catalog', () => ({
     { id: 'robot', label: 'Robot', source: 'gateway' },
   ],
   models: [],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/library/bulk-clean', {

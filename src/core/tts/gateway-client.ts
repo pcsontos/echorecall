@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import { mapConnectionError } from '../settings/api-key'
-import type { ConnectionTestCode, GatewayRate } from './catalog'
+import { mergeSpeechCatalog, type ConnectionTestCode, type GatewayRate, type SpeechCatalog } from './catalog'
+import { MODELS, VOICES } from './provider'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 
@@ -201,5 +202,22 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
       }
       return rates
     },
+  }
+}
+
+/**
+ * The Generate catalog: built-ins merged with what the Gateway lists. No Gateway (`undefined`)
+ * gives the built-ins; a discovery failure gives the built-ins with its error code.
+ */
+export async function loadSpeechCatalog(deps: SpeechGatewayClientDeps | undefined): Promise<SpeechCatalog> {
+  const builtins = { builtinVoices: VOICES, builtinModels: MODELS }
+  if (!deps) return { ...mergeSpeechCatalog(builtins), rates: {} }
+  try {
+    const client = createSpeechGatewayClient(deps)
+    const [gatewayModels, rates] = await Promise.all([client.listModels(), client.listRates()])
+    return { ...mergeSpeechCatalog({ ...builtins, gatewayModels }), rates }
+  } catch (err) {
+    const catalogError = err instanceof GatewayDiscoveryError ? err.code : 'UNKNOWN'
+    return { ...mergeSpeechCatalog({ ...builtins, catalogError }), rates: {} }
   }
 }

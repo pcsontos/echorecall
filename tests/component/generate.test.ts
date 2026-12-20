@@ -22,6 +22,7 @@ const catalog = {
     // A Gateway model with no reported rate: its price is "unavailable".
     { id: 'kokoro', label: 'kokoro', source: 'gateway', provider: 'gateway' },
   ],
+  voicesByModel: {},
   rates: {},
 }
 registerEndpoint('/api/tts/catalog', () => catalog)

@@ -16,7 +16,7 @@ import { defaultMetadataFields } from '../composables/useViewPreferences'
 // import (Import → preview → append the valid candidates).
 const { t } = useI18n()
 
-const { catalog, loadCatalog } = useSpeechCatalog()
+const { catalog, loaded: catalogLoaded, loadCatalog } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
@@ -38,11 +38,16 @@ const tagFields = computed(() =>
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // #228: the Voice menu offers the selected model's own voices, else the built-in ones.
 const modelVoices = computed(() => voicesForModel(catalog.value, model.value))
-/** A new model whose list lacks the current voice gets the first voice of that list. */
+/**
+ * A new model whose list lacks the current voice gets the first voice of that list. Before the
+ * Gateway's lists are in (still loading, or it could not be reached) the voice is kept.
+ */
 function chooseModel(next: Model) {
   settings.set('model', next)
+  if (!catalogLoaded.value || catalog.value.catalogError) return
   const offered = modelVoices.value
-  if (offered.length > 0 && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', offered[0]!.id)
+  const first = offered[0]
+  if (first && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', first.id)
 }
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {

@@ -17,6 +17,7 @@ const builtinOnly = {
     { id: 'nova', label: 'Nova', source: 'builtin' },
   ],
   models: [{ id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' }],
+  voicesByModel: {},
   rates: {},
 }
 const withGateway = {
