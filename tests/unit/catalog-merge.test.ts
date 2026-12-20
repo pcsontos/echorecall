@@ -36,8 +36,7 @@ describe('mergeSpeechCatalog', () => {
     const catalog = mergeSpeechCatalog({
       builtinVoices,
       builtinModels,
-      gatewayVoices: [{ id: '21m00Tcm4TlvDq8ikWAM' }],
-      gatewayModels: [{ id: 'elevenlabs/eleven_multilingual_v2' }],
+      gatewayModels: [{ id: 'elevenlabs/eleven_multilingual_v2', voices: [{ id: '21m00Tcm4TlvDq8ikWAM' }] }],
     })
     expect(catalog.voices.map((entry) => entry.id)).toEqual([
       'alloy',
@@ -61,8 +60,7 @@ describe('mergeSpeechCatalog', () => {
     const catalog = mergeSpeechCatalog({
       builtinVoices,
       builtinModels,
-      gatewayVoices: [{ id: 'alloy', label: 'Gateway Alloy' }, { id: 'Alloy' }],
-      gatewayModels: [{ id: 'tts-1' }, { id: 'TTS-1' }],
+      gatewayModels: [{ id: 'tts-1' }, { id: 'TTS-1', voices: [{ id: 'alloy', label: 'Gateway Alloy' }, { id: 'Alloy' }] }],
     })
     expect(catalog.voices).toEqual([
       { id: 'alloy', label: 'Alloy', source: 'builtin' },
@@ -149,8 +147,7 @@ describe('mergeSpeechCatalog', () => {
     const catalog = mergeSpeechCatalog({
       builtinVoices,
       builtinModels,
-      gatewayVoices: [{ id: 'should-not-appear' }],
-      gatewayModels: [{ id: 'should-not-appear' }],
+      gatewayModels: [{ id: 'should-not-appear', voices: [{ id: 'should-not-appear' }] }],
       retainedVoiceId: 'imported-voice',
       retainedModel: 'imported-model',
       catalogError: 'UNREACHABLE',
@@ -163,6 +160,30 @@ describe('mergeSpeechCatalog', () => {
       'imported-model',
     ])
     expect(catalog.voices.find((entry) => entry.id === 'imported-voice')?.source).toBe('retained')
+    expect(catalog.voicesByModel).toEqual({})
+  })
+
+  it('keeps each model\'s own voice list, in its order and with its labels, for models that have one', () => {
+    const catalog = mergeSpeechCatalog({
+      builtinVoices,
+      builtinModels,
+      gatewayModels: [
+        {
+          id: 'voicestudio-omnivoice',
+          mode: 'audio_speech',
+          voices: [{ id: '9c0d6e10', label: 'Magyar próba' }, { id: 'alloy', label: 'Alloy (alias)' }, { id: 'b2' }],
+        },
+        { id: 'voicestudio-kittentts', mode: 'audio_speech', voices: [] },
+        { id: 'gpt-4o', mode: 'chat', voices: [{ id: 'chat-voice' }] },
+      ],
+    })
+    expect(catalog.voicesByModel).toEqual({
+      'voicestudio-omnivoice': [
+        { id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' },
+        { id: 'alloy', label: 'Alloy (alias)', source: 'gateway' },
+        { id: 'b2', label: 'b2', source: 'gateway' },
+      ],
+    })
   })
 
   it('tags builtin models as openai and copies gateway provider', () => {

@@ -21,7 +21,15 @@ const catalog = {
   models: [
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
+    { id: 'voicestudio-kittentts', label: 'voicestudio-kittentts', source: 'gateway', provider: 'gateway' },
   ],
+  // The Gateway lists voices (model_info.voices) for omnivoice only; kittentts has none.
+  voicesByModel: {
+    'voicestudio-omnivoice': [
+      { id: '9c0d6e10', label: 'Magyar próba', source: 'gateway' },
+      { id: 'omni-anna', label: 'Anna (OmniVoice)', source: 'gateway' },
+    ],
+  },
   rates: {},
 }
 
@@ -30,7 +38,13 @@ let configured: { voiceId?: string; model?: string; format?: string } = {}
 let configuredGate: Promise<void> | undefined
 let posted: { text: string; voiceId: string; model: string; format: string }[] = []
 
-registerEndpoint('/api/tts/catalog', () => catalog)
+// What GET /api/tts/catalog answers, and (when set) a gate it waits on.
+let catalogPayload: Record<string, unknown> = catalog
+let catalogGate: Promise<void> | undefined
+registerEndpoint('/api/tts/catalog', async () => {
+  await catalogGate
+  return catalogPayload
+})
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))
 registerEndpoint('/api/settings/generation-defaults', async () => {
   await configuredGate
@@ -50,6 +64,8 @@ afterEach(() => {
   wrapper = undefined
   configured = {}
   configuredGate = undefined
+  catalogPayload = catalog
+  catalogGate = undefined
   posted = []
   localStorage.clear()
 })
@@ -99,11 +115,11 @@ describe('Generate: Voice / Model / Format resolution', () => {
   it('remembers a changed choice as last used, over the configured default, on the next visit', async () => {
     configured = { voiceId: 'nova', format: 'wav' }
     let w = await mountPage()
-    await pick(w, 'voice', 'omni-anna')
+    await pick(w, 'voice', 'coral')
     w.unmount()
 
     w = await mountPage()
-    expect(current(w)).toEqual({ voiceId: 'omni-anna', model: 'gpt-4o-mini-tts', format: 'wav' })
+    expect(current(w)).toEqual({ voiceId: 'coral', model: 'gpt-4o-mini-tts', format: 'wav' })
   })
 
   it('keeps a choice made while the configured defaults are still loading', async () => {
@@ -173,14 +189,43 @@ describe('Generate: Voice / Model / Format resolution', () => {
   })
 })
 
-describe('Generate: Gateway entries of the speech catalog', () => {
-  it('offers the Gateway voices and models, and generates with them', async () => {
-    const w = await mountPage()
-    const items = (select: Select) => (selectMenu(w, select).props('items') as { id: string }[]).map((i) => i.id)
-    expect(items('voice')).toContain('omni-anna')
-    expect(items('model')).toContain('voicestudio-omnivoice')
+describe('Generate: the Voice menu shows the voices of the selected model (#228)', () => {
+  const offered = (w: VueWrapper) =>
+    (selectMenu(w, 'voice').props('items') as { id: string; label: string }[]).map((i) => [i.id, i.label])
 
+  it('offers the built-in voices for a model without a list of its own', async () => {
+    const w = await mountPage()
+    expect(offered(w)).toEqual([['coral', 'Coral'], ['nova', 'Nova']])
+
+    await pick(w, 'model', 'voicestudio-kittentts')
+    expect(offered(w)).toEqual([['coral', 'Coral'], ['nova', 'Nova']])
+    expect(current(w).voiceId).toBe('coral')
+  })
+
+  it('changing the model shows its own voices, in order and with their labels, and selects the first', async () => {
+    const w = await mountPage()
+    await pick(w, 'model', 'voicestudio-omnivoice')
+
+    expect(offered(w)).toEqual([['9c0d6e10', 'Magyar próba'], ['omni-anna', 'Anna (OmniVoice)']])
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    expect(w.find('[data-test="voice"]').text()).toContain('Magyar próba')
+
+    // Back to a model without a list: the omnivoice voice is not offered there.
+    await pick(w, 'model', 'gpt-4o-mini-tts')
+    expect(offered(w)).toEqual([['coral', 'Coral'], ['nova', 'Nova']])
+    expect(current(w).voiceId).toBe('coral')
+  })
+
+  it('keeps the voice when the new model\'s list holds it', async () => {
+    const w = await mountPage()
+    await pick(w, 'model', 'voicestudio-omnivoice')
     await pick(w, 'voice', 'omni-anna')
+    await pick(w, 'model', 'voicestudio-omnivoice')
+    expect(current(w).voiceId).toBe('omni-anna')
+  })
+
+  it('generates with the model\'s own voice', async () => {
+    const w = await mountPage()
     await pick(w, 'model', 'voicestudio-omnivoice')
     await w.find('[data-test="add-text-input"]').setValue('Szia!')
     await w.find('[data-test="add-text-submit"]').trigger('click')
@@ -189,6 +234,25 @@ describe('Generate: Gateway entries of the speech catalog', () => {
     await settle()
 
     expect(posted).toHaveLength(1)
-    expect(posted[0]).toMatchObject({ text: 'Szia!', voiceId: 'omni-anna', model: 'voicestudio-omnivoice' })
+    expect(posted[0]).toMatchObject({ text: 'Szia!', voiceId: '9c0d6e10', model: 'voicestudio-omnivoice' })
+  })
+
+  it('keeps the voice on a model change when the Gateway cannot be reached', async () => {
+    catalogPayload = { ...catalog, voicesByModel: {}, catalogError: 'UNREACHABLE' }
+    const w = await mountPage()
+    await pick(w, 'voice', '9c0d6e10')
+    await pick(w, 'model', 'voicestudio-kittentts')
+    expect(current(w).voiceId).toBe('9c0d6e10')
+  })
+
+  it('keeps the voice on a model change while the catalog is still loading', async () => {
+    let release!: () => void
+    catalogGate = new Promise((r) => (release = r))
+    const w = await mountPage()
+    await pick(w, 'voice', '9c0d6e10')
+    await pick(w, 'model', 'voicestudio-kittentts')
+    expect(current(w).voiceId).toBe('9c0d6e10')
+    release()
+    await settle()
   })
 })

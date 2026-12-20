@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import { mapConnectionError } from '../settings/api-key'
-import type { ConnectionTestCode, GatewayRate } from './catalog'
+import { mergeSpeechCatalog, type ConnectionTestCode, type GatewayRate, type SpeechCatalog } from './catalog'
+import { MODELS, VOICES } from './provider'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 
@@ -9,6 +10,8 @@ export interface SpeechGatewayModel {
   label?: string
   mode?: string
   provider?: string
+  /** The model's own voices from `model_info.voices`; omitted when missing or empty. */
+  voices?: SpeechGatewayVoice[]
 }
 
 export interface SpeechGatewayVoice {
@@ -18,7 +21,6 @@ export interface SpeechGatewayVoice {
 
 export interface SpeechGatewayClient {
   listModels(): Promise<SpeechGatewayModel[]>
-  listVoices(): Promise<SpeechGatewayVoice[]>
   listRates(): Promise<Record<string, GatewayRate>>
 }
 
@@ -45,7 +47,6 @@ interface ModelInfoRow {
   model_name?: unknown
   model_info?: unknown
   litellm_params?: unknown
-  voices?: unknown
 }
 
 interface ModelInfoPayload {
@@ -100,9 +101,10 @@ function infoRates(row: ModelInfoRow): GatewayRate | undefined {
 }
 
 function infoVoices(row: ModelInfoRow): SpeechGatewayVoice[] {
-  if (!Array.isArray(row.voices)) return []
+  const listed = asRecord(row.model_info)?.voices
+  if (!Array.isArray(listed)) return []
   const voices: SpeechGatewayVoice[] = []
-  for (const item of row.voices) {
+  for (const item of listed) {
     if (typeof item === 'string' && item.trim()) {
       voices.push({ id: item, label: item })
       continue
@@ -176,30 +178,17 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
           const row = byName.get(model.id)
           const mode = row ? infoMode(row) : undefined
           const provider = row ? infoProvider(row) : undefined
+          const voices = row ? infoVoices(row) : []
           return {
             id: model.id,
             ...(mode ? { mode } : {}),
             ...(provider ? { provider } : {}),
+            ...(voices.length > 0 ? { voices } : {}),
           }
         })
       } catch (err) {
         throw wrapDiscovery(err)
       }
-    },
-
-    async listVoices() {
-      const rows = await loadInfo()
-      if (!rows) return []
-      const seen = new Set<string>()
-      const voices: SpeechGatewayVoice[] = []
-      for (const row of rows) {
-        for (const voice of infoVoices(row)) {
-          if (seen.has(voice.id)) continue
-          seen.add(voice.id)
-          voices.push(voice)
-        }
-      }
-      return voices
     },
 
     async listRates() {
@@ -213,5 +202,22 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
       }
       return rates
     },
+  }
+}
+
+/**
+ * The Generate catalog: built-ins merged with what the Gateway lists. No Gateway (`undefined`)
+ * gives the built-ins; a discovery failure gives the built-ins with its error code.
+ */
+export async function loadSpeechCatalog(deps: SpeechGatewayClientDeps | undefined): Promise<SpeechCatalog> {
+  const builtins = { builtinVoices: VOICES, builtinModels: MODELS }
+  if (!deps) return { ...mergeSpeechCatalog(builtins), rates: {} }
+  try {
+    const client = createSpeechGatewayClient(deps)
+    const [gatewayModels, rates] = await Promise.all([client.listModels(), client.listRates()])
+    return { ...mergeSpeechCatalog({ ...builtins, gatewayModels }), rates }
+  } catch (err) {
+    const catalogError = err instanceof GatewayDiscoveryError ? err.code : 'UNKNOWN'
+    return { ...mergeSpeechCatalog({ ...builtins, catalogError }), rates: {} }
   }
 }

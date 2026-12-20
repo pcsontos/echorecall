@@ -24,6 +24,7 @@ const catalog = {
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
   ],
+  voicesByModel: {},
   rates: {},
 }
 

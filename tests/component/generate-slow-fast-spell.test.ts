@@ -17,6 +17,7 @@ registerEndpoint('/api/tts/catalog', () => ({
     { id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' },
     { id: 'omnivoice', label: 'omnivoice', source: 'gateway' },
   ],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))

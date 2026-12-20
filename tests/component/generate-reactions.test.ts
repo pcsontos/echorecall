@@ -18,6 +18,7 @@ registerEndpoint('/api/tts/catalog', () => ({
     { id: 'tts-1', label: 'tts-1', source: 'builtin', provider: 'openai' },
     { id: OMNIVOICE, label: OMNIVOICE, source: 'gateway' },
   ],
+  voicesByModel: {},
   rates: {},
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))

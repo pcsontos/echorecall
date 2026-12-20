@@ -17,11 +17,15 @@ const builtinOnly = {
     { id: 'nova', label: 'Nova', source: 'builtin' },
   ],
   models: [{ id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' }],
+  voicesByModel: {},
   rates: {},
 }
 const withGateway = {
   ...builtinOnly,
-  voices: [...builtinOnly.voices, { id: 'omni-anna', label: 'Anna (OmniVoice)', source: 'gateway' }],
+  models: [
+    ...builtinOnly.models,
+    { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
+  ],
 }
 
 // What GET /api/tts/catalog answers: a payload, or a failed request.
@@ -96,6 +100,6 @@ describe('Generate: Gateway discovery notice', () => {
 
     expect(notice(w).exists()).toBe(false)
     expect(status(w).text()).toBe('')
-    expect(menuIds(w, 'voice')).toContain('omni-anna')
+    expect(menuIds(w, 'model')).toContain('voicestudio-omnivoice')
   })
 })
