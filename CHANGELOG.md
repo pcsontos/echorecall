@@ -2,6 +2,35 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v1.3.0 — December 21, 2026
+
+Each Model now offers its own Voices, so a Voice always fits the Model it is
+used with.
+
+### ✨ New Features
+
+- **Voices per Model**: The Voice menu on Generate shows the Voices of the
+  selected Model, as the Gateway lists them in `model_info.voices`. A Model
+  without a list offers the 13 built-in voices. See the README for the format.
+- **Type in any voice id**: Type a voice id into the Voice menu's search field
+  and pick "Use voice id …" to try a Voice that no list knows, on Generate and
+  in Settings.
+- **Voice names in the Queue**: The Queue and the batch preview show a Voice by
+  its name instead of its id.
+
+### ⚠️ Changes
+
+- **Changing the Model can change the Voice**: If the new Model does not offer
+  the selected Voice, its first Voice is selected. On page load, a Voice that
+  belongs to another Model is replaced the same way once, with a warning line
+  below the text. A typed-in voice id is kept.
+- **The default Voice needs a default Model**: In Settings, Defaults, a Voice
+  can only be chosen after a Model, from that Model's Voices. Clearing the Model
+  clears the Voice; changing it may replace the Voice.
+- **Batch items get their Model's Voice**: A YAML or JSON batch item that names
+  a Model but no Voice gets that Model's first Voice if the voice bar's Voice is
+  not on its list. A Voice named in the file is never changed.
+
 ## v1.2.1 — December 19, 2026
 
 EchoRecall can now be installed as a ready-made Docker image. The app itself
