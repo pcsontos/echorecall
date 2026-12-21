@@ -60,9 +60,22 @@ describe('GET /api/tts/catalog (core chain)', () => {
     expect(catalog.voices).toHaveLength(13)
   })
 
-  it('offers only the built-ins, without an error, when no Gateway is configured', async () => {
-    const catalog = await loadSpeechCatalog(undefined)
+  it('refuses with NO_BASE_URL, and asks nothing, when no address is set (#238)', async () => {
+    const gateway = stubGateway({})
+    const catalog = await loadSpeechCatalog({ ...gateway, baseURL: undefined })
+
+    expect(catalog.catalogError).toBe('NO_BASE_URL')
     expect(catalog).toMatchObject({ voicesByModel: {}, rates: {} })
+    expect(gateway.openai.models.list).not.toHaveBeenCalled()
+    expect(gateway.fetch).not.toHaveBeenCalled()
+  })
+
+  it('offers only the built-ins, and asks nothing, when the address has no key', async () => {
+    const gateway = stubGateway({})
+    const catalog = await loadSpeechCatalog({ ...gateway, apiKey: undefined })
+
     expect(catalog.catalogError).toBeUndefined()
+    expect(gateway.openai.models.list).not.toHaveBeenCalled()
+    expect(gateway.fetch).not.toHaveBeenCalled()
   })
 })

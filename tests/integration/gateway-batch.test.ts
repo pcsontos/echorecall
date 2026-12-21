@@ -57,11 +57,11 @@ describe('gateway batch per-item success and failure (009 · US3)', () => {
     )
 
     await expect(
-      generateSpeech(provider, { text: 'dead', voiceId: 'alloy' }),
+      generateSpeech(provider, { text: 'dead', voiceId: 'alloy', model: 'tts-1' }),
     ).rejects.toBeInstanceOf(ProviderUnavailableError)
     expect(service.list().rows.map((row) => row.id)).toEqual([failover.id])
 
-    const laterBytes = await generateSpeech(provider, { text: 'later', voiceId: 'nova' })
+    const laterBytes = await generateSpeech(provider, { text: 'later', voiceId: 'nova', model: 'tts-1' })
     const later = await service.save(
       { text: 'later', voiceId: 'nova', format: 'mp3', metadata: {} },
       laterBytes,

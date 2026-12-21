@@ -128,6 +128,7 @@
       "placeholder": "sk-…",
       "baseUrlPlaceholder": "http://localhost:4000/v1",
       "testCodes": {
+        "NO_BASE_URL": "Nincs megadva az átjáró címe. Add meg a Beállításokban vagy a NUXT_OPENAI_BASE_URL-ben.",
         "NO_KEY": "Nincs API-kulcs beállítva. Adj meg egy kulcsot a Beállításokban vagy a környezetben.",
         "UNREACHABLE": "A beszédszolgáltatás nem elérhető. Ellenőrizd az alap URL-t és hogy az átjáró fut-e.",
         "UNAUTHORIZED": "Az API-kulcsot elutasították. Ellenőrizd a kulcsot és hogy ehhez az átjáróhoz érvényes-e.",
@@ -284,6 +285,11 @@
     },
     "generate": {
       "title": "Új felvétel",
+      "gatewayMissing": {
+        "title": "Add meg az átjáró címét",
+        "description": "A felvételek a beszédátjárón keresztül készülnek, és még nincs megadva a címe. Addig is megírhatod a szöveget és a címkéket.",
+        "action": "Cím megadása"
+      },
       "composer": {
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
@@ -354,7 +360,8 @@
         "numberFrom": "Számozás innen",
         "generate": "{count} felvétel generálása",
         "retry": "Újrapróbálás",
-        "import": "Importálás"
+        "import": "Importálás",
+        "generateBlocked": "Generálni az átjáró megadása után lehet."
       },
       "tags": {
         "title": "Címkék",

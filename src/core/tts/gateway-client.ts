@@ -206,14 +206,20 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
 }
 
 /**
- * The Generate catalog: built-ins merged with what the Gateway lists. No Gateway (`undefined`)
- * gives the built-ins; a discovery failure gives the built-ins with its error code.
+ * The Generate catalog: built-ins merged with what the Gateway lists. No address gives the
+ * built-ins with NO_BASE_URL, no key the built-ins alone; a discovery failure gives the built-ins
+ * with its error code. Only an address and a key make a request.
  */
-export async function loadSpeechCatalog(deps: SpeechGatewayClientDeps | undefined): Promise<SpeechCatalog> {
+export async function loadSpeechCatalog(
+  deps: Omit<SpeechGatewayClientDeps, 'apiKey' | 'baseURL'> & { apiKey?: string; baseURL?: string },
+): Promise<SpeechCatalog> {
   const builtins = { builtinVoices: VOICES, builtinModels: MODELS }
-  if (!deps) return { ...mergeSpeechCatalog(builtins), rates: {} }
+  // #238: without an address nothing is asked; the page disables generating.
+  const { apiKey, baseURL } = deps
+  if (!baseURL) return { ...mergeSpeechCatalog({ ...builtins, catalogError: 'NO_BASE_URL' }), rates: {} }
+  if (!apiKey) return { ...mergeSpeechCatalog(builtins), rates: {} }
   try {
-    const client = createSpeechGatewayClient(deps)
+    const client = createSpeechGatewayClient({ ...deps, apiKey, baseURL })
     const [gatewayModels, rates] = await Promise.all([client.listModels(), client.listRates()])
     return { ...mergeSpeechCatalog({ ...builtins, gatewayModels }), rates }
   } catch (err) {

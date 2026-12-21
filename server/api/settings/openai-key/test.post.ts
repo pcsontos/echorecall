@@ -24,11 +24,7 @@ export default defineEventHandler(async (event) => {
         envBaseUrl: (config.openaiBaseUrl as string) || undefined,
       },
       async (apiKey, baseURL) => {
-        await new OpenAI(
-          baseURL
-            ? { apiKey, baseURL, timeout: 10_000 }
-            : { apiKey, timeout: 10_000 },
-        ).models.list()
+        await new OpenAI({ apiKey, baseURL, timeout: 10_000 }).models.list()
         return true
       },
       body,

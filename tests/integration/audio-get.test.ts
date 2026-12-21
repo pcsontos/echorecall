@@ -49,7 +49,7 @@ afterEach(async () => {
 })
 
 async function createOne(voiceId = 'alloy') {
-  const input = { text: 'hi', voiceId }
+  const input = { text: 'hi', voiceId, model: 'tts-1' }
   return service.save(input, await generateSpeech(provider, input))
 }
 

@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'INVALID_FORMAT'
   | 'INVALID_FILENAME'
   | 'INVALID_BASE_URL'
+  | 'NO_BASE_URL'
   | 'UPLOAD_TOO_LARGE'
   | 'NO_API_KEY'
   | 'KEY_STORAGE_DISABLED'
@@ -80,6 +81,15 @@ export class InvalidBaseUrlError extends DomainError {
 export class UploadTooLargeError extends DomainError {
   constructor(public readonly maxBytes: number) {
     super('UPLOAD_TOO_LARGE', `Uploaded file exceeds the maximum of ${maxBytes} bytes.`)
+  }
+}
+
+export class NoBaseUrlError extends DomainError {
+  constructor() {
+    super(
+      'NO_BASE_URL',
+      'No speech Gateway address is set. Set one in Settings or via the NUXT_OPENAI_BASE_URL environment variable.',
+    )
   }
 }
 

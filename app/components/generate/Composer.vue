@@ -34,6 +34,8 @@ const props = defineProps<{
   rates?: Readonly<Record<string, GatewayRate>>
   /** A line for the warning list, e.g. why the voice was replaced on page load (#230). */
   voiceWarning?: string
+  /** #238: no Gateway address. Voice, Model, preview and adding are disabled, Voice and Model show "–". */
+  noGateway?: boolean
 }>()
 const emit = defineEmits<{
   add: [text: string]
@@ -55,7 +57,7 @@ const errorMessage = computed(() => {
 
 const estimate = computed(() => estimateItemCost(props.model, text.value, props.rates))
 const costLabel = computed(() =>
-  estimate.value === 'unavailable' ? t('generateNext.cost.unavailable') : `≈ ${formatUsdEstimate(estimate.value.amountUsd)}`,
+  props.noGateway ? '≈ –' : estimate.value === 'unavailable' ? t('generateNext.cost.unavailable') : `≈ ${formatUsdEstimate(estimate.value.amountUsd)}`,
 )
 
 const warnings = computed(() => findWarnings(text.value, props))
@@ -83,7 +85,8 @@ function useTypedVoice() {
 }
 const formatItems = FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() }))
 
-const voiceLabel = computed(() => voiceItems.value.find((v) => v.id === props.voiceId)?.label ?? props.voiceId)
+const voiceLabel = computed(() => props.noGateway ? '–' : voiceItems.value.find((v) => v.id === props.voiceId)?.label ?? props.voiceId)
+const modelLabel = computed(() => props.noGateway ? '–' : props.model)
 const providerLabel = computed(() => {
   const entry = modelItems.value.find((m) => m.id === props.model)
   const provider = entry ? modelProviderOf(entry) : OTHER_MODEL_PROVIDER
@@ -93,6 +96,7 @@ const providerLabel = computed(() => {
 const formatLabel = computed(() => formatItems.find((f) => f.id === props.format)?.label ?? props.format)
 
 function onAdd() {
+  if (props.noGateway) return
   const result = validateItemText(text.value)
   if (!result.ok) {
     error.value = result.reason
@@ -253,6 +257,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :filter-fields="['label', 'id']"
         :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
         :create-item="canUseTypedVoice ? 'always' : false"
+        :disabled="noGateway"
         :class="pill"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: string) => emit('update:voiceId', v)"
@@ -266,18 +271,19 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       </USelectMenu>
       <USelectMenu
         data-test="model"
-        :aria-label="`${t('generateNext.settings.model')}: ${model}`"
+        :aria-label="`${t('generateNext.settings.model')}: ${modelLabel}`"
         :model-value="model"
         value-key="id"
         label-key="label"
         :items="modelItems"
         :search-input="false"
+        :disabled="noGateway"
         :class="pill"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: Model) => emit('update:model', v)"
       >
-        <span class="text-muted">{{ providerLabel }}</span>
-        <span class="font-mono text-xs font-medium text-highlighted">{{ model }}</span>
+        <span class="text-muted">{{ noGateway ? t('generateNext.settings.model') : providerLabel }}</span>
+        <span class="font-mono text-xs font-medium text-highlighted">{{ modelLabel }}</span>
       </USelectMenu>
       <USelectMenu
         data-test="format"
@@ -297,7 +303,8 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       <UTooltip :text="t('shell.generate.composer.preview')">
         <UButton
           data-test="voice-preview"
-          :to="PREVIEW_URL"
+          :to="noGateway ? undefined : PREVIEW_URL"
+          :disabled="noGateway"
           target="_blank"
           rel="noopener"
           icon="i-lucide-play"
@@ -313,6 +320,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         color="neutral"
         variant="outline"
         block
+        :disabled="noGateway"
         class="h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold ring-inverted"
         @click="onAdd"
       >

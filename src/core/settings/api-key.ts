@@ -129,26 +129,23 @@ export function mapConnectionError(err: unknown): ConnectionTestCode {
 }
 
 /**
- * Test the currently shown (or resolved) URL + key via an injected verifier
+ * Test the currently shown (or resolved) URL + key — refused without a URL (#238) — via an injected verifier
  * (the network call lives in the server adapter). Drafts are never persisted.
  * Reports `{ ok: true }` or `{ ok: false, code }` — never the key.
  */
 export async function testApiKey(
   deps: KeyDeps,
-  verify: (apiKey: string, baseURL?: string) => Promise<boolean>,
+  verify: (apiKey: string, baseURL: string) => Promise<boolean>,
   drafts?: ConnectionDrafts,
 ): Promise<ConnectionTestResult> {
-  const draftKey = drafts?.key?.trim()
-  const key = draftKey || resolveApiKey(deps)
-  if (!key) return { ok: false, code: 'NO_KEY' }
+  const baseURL = drafts && hasOwn(drafts, 'baseUrl')
+    ? parseBaseUrl(drafts.baseUrl)
+    : resolveBaseUrl({ config: deps.config, envBaseUrl: deps.envBaseUrl })
+  // #238: no address, no request — the SDK would fall back to api.openai.com or OPENAI_BASE_URL.
+  if (!baseURL) return { ok: false, code: 'NO_BASE_URL' }
 
-  let baseURL: string | undefined
-  if (drafts && hasOwn(drafts, 'baseUrl')) {
-    const raw = drafts.baseUrl
-    baseURL = raw?.trim() ? parseBaseUrl(raw) : undefined
-  } else {
-    baseURL = resolveBaseUrl({ config: deps.config, envBaseUrl: deps.envBaseUrl })
-  }
+  const key = drafts?.key?.trim() || resolveApiKey(deps)
+  if (!key) return { ok: false, code: 'NO_KEY' }
 
   try {
     const ok = await verify(key, baseURL)
