@@ -2,6 +2,27 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.1.0 — December 21, 2026
+
+EchoRecall now says why there is no Model to choose in Settings, and no longer
+imports a batch while nothing can be generated.
+
+### ✨ New Features
+
+- **Settings says why no Model is offered**: When the Model menu in Settings,
+  Defaults has no Models to choose from, a line below it names the reason: no
+  address, no API key, a refused key, a Gateway that cannot be reached, or no
+  speech Model. The menu is refreshed when you change the address or the key, or
+  retest the connection.
+
+### ⚠️ Changes
+
+- **Import waits until you can generate**: Without an address, an API key or a
+  speech Model, Import is disabled, like adding to the Queue. Until now such an
+  import could add Queue items without a Model, or reject the items of a correct
+  file. With an unreachable Gateway, Import still works as long as a Model is
+  selected. A saved Queue file can always be loaded.
+
 ## v2.0.0 — December 21, 2026
 
 EchoRecall now talks only to the Gateway you give it, and offers only the Models
