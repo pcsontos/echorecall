@@ -317,6 +317,7 @@ async function confirmRemove() {
         class="-mr-1.5 px-1.5 font-semibold text-highlighted"
         :loading="testing"
         :disabled="gateway.state.value === 'missing'"
+        :ui="{ base: 'disabled:opacity-50' }"
         @click="retest"
       >
         {{ t('shell.settings.connection.status.retest') }}

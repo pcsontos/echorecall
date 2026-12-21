@@ -86,6 +86,7 @@ const themeLabel = computed(() =>
           :title="gatewayLabel"
           class="flex min-w-0 items-center gap-2 rounded-md text-xs text-muted hover:text-highlighted"
         >
+          <!-- Native dot: UChip marks another element, there is none here. -->
           <span data-test="gateway-dot" class="size-2 shrink-0 rounded-full" :class="dotClass" />
           <span class="hidden truncate lg:inline">{{ gatewayLabel }}</span>
         </NuxtLink>

@@ -103,7 +103,7 @@ export function useSettings() {
         body: { baseUrl },
       })
       baseUrlDraft.value = baseUrlStatus.value.baseUrl ?? baseUrlDraft.value
-      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl))
+      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl), { changed: true })
       return true
     } catch (err) {
       baseUrlError.value =
@@ -122,7 +122,7 @@ export function useSettings() {
         method: 'DELETE',
       })
       baseUrlDraft.value = baseUrlStatus.value.baseUrl ?? ''
-      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl))
+      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl), { changed: true })
     } catch {
       baseUrlError.value = t('settings.openaiKey.errors.baseUrlClear')
     }

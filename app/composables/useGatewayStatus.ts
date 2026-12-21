@@ -60,9 +60,17 @@ export function useGatewayStatus() {
     }
   }
 
-  /** Record whether a Gateway address is set (Settings, or the sidebar's load). */
-  function reportAddress(set: boolean) {
+  /**
+   * Record whether a Gateway address is set (Settings, or the sidebar's load). A changed
+   * address (saved or cleared in Settings) forgets the last check: it was of the old one.
+   */
+  function reportAddress(set: boolean, { changed = false } = {}) {
     addressSet.value = set
+    if (changed) {
+      checked.value = 'unknown'
+      reason.value = null
+      checkedAt.value = null
+    }
   }
 
   return {

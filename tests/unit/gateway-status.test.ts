@@ -84,4 +84,15 @@ describe('useGatewayStatus', () => {
     reportAddress(true)
     expect(state.value).toBe('ok')
   })
+
+  // A check of the old address says nothing about a new one: a changed address is unchecked.
+  it('forgets the last check when the address changes', () => {
+    const { state, checkedAt, reason, reportAddress, reportTest } = useGatewayStatus()
+    reportTest(false, 'TIMEOUT')
+    reportAddress(false, { changed: true })
+    reportAddress(true, { changed: true })
+    expect(state.value).toBe('unknown')
+    expect(checkedAt.value).toBeNull()
+    expect(reason.value).toBeNull()
+  })
 })
