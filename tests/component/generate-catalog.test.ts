@@ -255,6 +255,33 @@ describe('Generate: a model the Gateway no longer offers stays marked where it i
     expect(w.findAll('[data-test="queue-row-model-gone"]')).toHaveLength(1)
   })
 
+  it('marks the retained model in the open Model menu', async () => {
+    configured = { model: 'tts-1' }
+    const w = await mountPage()
+    await w.find('[data-test="model"]').trigger('click')
+    await settle()
+
+    const options = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace(/\s+/g, ' ').trim())
+    expect(options).toEqual(['voicestudio-omnivoice', 'voicestudio-kittentts', 'tts-1 már nem elérhető'])
+  })
+
+  it('does not mark Queue items while generating is blocked for want of any speech model', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    const w = await mountPage()
+    const file = new File([JSON.stringify({
+      schema: 'echorecall.queue',
+      version: 1,
+      items: [{ text: 'saved', voiceId: 'coral', model: 'tts-1', format: 'mp3', metadata: {}, source: 'text' }],
+    })], 'queue.json', { type: 'application/json' })
+    const input = w.find('[data-test="queue-file-input"]')
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
+    await input.trigger('change')
+    await settle()
+
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toHaveLength(1)
+    expect(w.find('[data-test="queue-row-model-gone"]').exists()).toBe(false)
+  })
+
   it('does not mark a model while the Gateway cannot be reached', async () => {
     catalogResponse = failed('UNREACHABLE')
     configured = { model: 'tts-1' }

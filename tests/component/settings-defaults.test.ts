@@ -314,7 +314,7 @@ describe('Settings — Defaults (#148)', () => {
         .find((c) => c.attributes('data-test') === 'gen-default-model' || c.find('[data-test="gen-default-model"]').exists())!
       expect((menu.props('items') as { id: string }[][]).map((g) => g.map((i) => i.id)))
         .toEqual([['__none__', 'gpt-4o-mini-tts', 'voicestudio-omnivoice'], ['tts-1']])
-      expect(menu.text()).toContain('tts-1')
+      expect(menu.text()).toContain('tts-1 már nem elérhető')
       expect(section(w).find('[data-test="gen-default-model-gone"]').text()).toBe('már nem elérhető')
     })
 

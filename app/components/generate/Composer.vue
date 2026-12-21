@@ -303,8 +303,8 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <span class="text-muted">{{ noGateway ? t('generateNext.settings.model') : providerLabel }}</span>
         <span class="font-mono text-xs font-medium text-highlighted">{{ modelLabel }}</span>
         <template #item-label="{ item }">
-          <span class="font-mono text-[13px]">{{ item.label }}</span>
-          <span v-if="item.source === 'retained' && modelWithdrawn" class="ms-2 text-[13px] text-muted">
+          <span class="font-mono text-[13px]">{{ item.label }}</span>{{ ' ' }}
+          <span v-if="item.source === 'retained' && modelWithdrawn" class="ms-1 text-[13px] text-muted">
             {{ t('generateNext.settings.withdrawn') }}
           </span>
         </template>

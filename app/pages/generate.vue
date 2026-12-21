@@ -402,7 +402,7 @@ onMounted(async () => {
       :file-error="fileError"
       :importing="batchImporting"
       :voice-label="voiceLabel"
-      :model-withdrawn="isWithdrawn"
+      :model-withdrawn="blocked ? undefined : isWithdrawn"
       :blocked-reason="gatewayNotice?.blocked ? t(`shell.generate.queue.${gatewayNotice.blocked}`) : undefined"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
