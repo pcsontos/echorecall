@@ -450,6 +450,17 @@ describe('Settings — Defaults (#148)', () => {
       expect(hint(w).text()).toBe('Nincs választható modell: hiányzik az API-kulcs.')
     })
 
+    it('says why once the address is removed', async () => {
+      catalogErrorAfter = 'NO_BASE_URL'
+      const w = await mountPage()
+      const input = w.find('[data-test="base-url-input"]')
+      await waitFor(() => (input.element as HTMLInputElement).value !== '')
+      await input.setValue('')
+      await input.trigger('keydown', { key: 'Enter' })
+      await waitFor(() => hint(w).exists())
+      expect(hint(w).text()).toBe('Nincs választható modell: hiányzik az átjáró címe.')
+    })
+
     it('ignores the old address answering after the new one', async () => {
       catalogError = 'UNREACHABLE'
       const slow = gate()

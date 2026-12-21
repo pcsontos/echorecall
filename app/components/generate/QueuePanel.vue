@@ -27,7 +27,7 @@ const props = defineProps<{
   voiceLabel?: (id: string) => string
   /** Whether the Gateway answered without this model (#241): the item keeps it, marked. */
   modelWithdrawn?: (model: string) => boolean
-  /** Why generating cannot start (#238: no Gateway address); disables Generate and is shown below it. */
+  /** Why generating cannot start (#238: no Gateway address); disables Generate, where it is shown, and Import (#242). */
   blockedReason?: string
 }>()
 const emit = defineEmits<{

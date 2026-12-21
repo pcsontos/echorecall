@@ -269,6 +269,11 @@ async function onBatchFileChosen(event: Event) {
 }
 function onConfirmBatchImport() {
   if (!batchPreview.value?.canConfirm) return
+  // The Gateway's answer to a retry can disable generating while the preview is open (#242).
+  if (blocked.value) {
+    cancelBatchImport()
+    return
+  }
   const { filename, format: batchFormat, counts } = batchPreview.value
   const appended = appendImported(confirmedInputs(), filename, {
     metadataMode: batchFormat === 'text' ? 'text' : 'structured',
