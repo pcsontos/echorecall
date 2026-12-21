@@ -26,7 +26,7 @@ function errorCode(err: unknown): string | undefined {
 }
 
 /**
- * Manage the in-app OpenAI key and optional Base URL from Settings (US8 /
+ * Manage the in-app OpenAI key and the required Base URL from Settings (US8 /
  * 009 · US1): load masked key status + URL, set/clear each independently,
  * and Test Connection against the values currently shown. Saving a URL does
  * not require NUXT_APP_SECRET and does not require a prior test.
@@ -111,7 +111,7 @@ export function useSettings() {
     }
   }
 
-  /** Clear the in-app Base URL, reverting to env or the public OpenAI default. */
+  /** Clear the in-app Base URL, reverting to env, or to none (then nothing is sent, #238). */
   async function clearBaseUrl(): Promise<void> {
     baseUrlError.value = null
     try {

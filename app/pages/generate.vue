@@ -280,10 +280,8 @@ onMounted(async () => {
         </h1>
       </header>
 
-      <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
-           only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
       <!-- #238: no Gateway address (Paper "Átjáró kötelező (#226)" › 1). Not aria-hidden like the
-           notice below: its button to Settings must stay reachable. The status region announces it. -->
+           #154 notice: its button to Settings must stay reachable. The status region announces it. -->
       <UAlert
         v-if="gatewayMissing"
         data-test="gateway-missing"
@@ -306,6 +304,8 @@ onMounted(async () => {
           />
         </template>
       </UAlert>
+      <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
+           only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
       <UAlert
         v-else-if="catalogNotice"
         data-test="catalog-notice"

@@ -48,7 +48,7 @@ function tryParse(raw: string | undefined | null): string | undefined {
   }
 }
 
-/** Per-request destination precedence: in-app → env → unset (SDK default). */
+/** Per-request destination precedence: in-app → env → unset (then nothing is sent, #238). */
 export function resolveBaseUrl(deps: BaseUrlDeps): string | undefined {
   return tryParse(deps.config.get(OPENAI_BASE_URL_CONFIG_KEY)) ?? tryParse(deps.envBaseUrl)
 }

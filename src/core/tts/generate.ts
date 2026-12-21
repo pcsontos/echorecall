@@ -46,10 +46,9 @@ export interface GenerationInput {
 /**
  * Validate input and synthesize speech. Validation (text, voice, model,
  * format) runs before the provider is contacted, so invalid requests never hit
- * the network. There is no default model (#238): a missing one is INVALID_MODEL; `format`
- * defaults to `mp3`;
- * `speed` follows {@link planSpeech}; `instructions` is forwarded only for
- * `gpt-4o-mini-tts` (FR-013).
+ * the network. There is no default model (#238): a missing one is INVALID_MODEL.
+ * `format` defaults to `mp3`; `speed` follows {@link planSpeech}; `instructions` is
+ * forwarded only for `gpt-4o-mini-tts` (FR-013).
  *
  * Text with pauses or a change of Tempo is requested part by part as raw audio, joined with silence and
  * encoded once (ADR 0001); any other text is one request in the requested format.
