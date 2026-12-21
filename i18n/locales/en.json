@@ -281,7 +281,8 @@
     "gateway": {
       "ok": "Gateway connected",
       "error": "Gateway unavailable",
-      "unknown": "Gateway unchecked"
+      "unknown": "Gateway unchecked",
+      "missing": "No Gateway set"
     },
     "generate": {
       "title": "New recording",
@@ -547,7 +548,7 @@
       "connection": {
         "nav": "Connection",
         "title": "Connection",
-        "description": "OpenAI key and optional OpenAI-compatible gateway. The key is stored encrypted.",
+        "description": "Every recording goes through the Gateway, so its address is required. The key is stored encrypted.",
         "apiKey": "API key",
         "keyNotSet": "No key set",
         "keyInputLabel": "New API key",
@@ -562,6 +563,9 @@
           "cancel": "Cancel"
         },
         "gatewayUrl": "Gateway URL",
+        "required": "required",
+        "gatewayHelp": "An OpenAI-compatible gateway, such as LiteLLM, ending in /v1.",
+        "gatewayRequired": "Enter the Gateway address. Nothing can be generated without it.",
         "status": {
           "ok": "Connection works",
           "notChecked": "Not checked yet",

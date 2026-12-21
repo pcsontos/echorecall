@@ -281,7 +281,8 @@
     "gateway": {
       "ok": "Átjáró csatlakoztatva",
       "error": "Átjáró nem elérhető",
-      "unknown": "Átjáró ellenőrizetlen"
+      "unknown": "Átjáró ellenőrizetlen",
+      "missing": "Nincs átjáró megadva"
     },
     "generate": {
       "title": "Új felvétel",
@@ -547,7 +548,7 @@
       "connection": {
         "nav": "Kapcsolat",
         "title": "Kapcsolat",
-        "description": "OpenAI-kulcs és opcionális OpenAI-kompatibilis átjáró. A kulcsot titkosítva tároljuk.",
+        "description": "Minden felvétel az átjárón keresztül készül, ezért a címe kötelező. A kulcsot titkosítva tároljuk.",
         "apiKey": "API-kulcs",
         "keyNotSet": "Nincs kulcs beállítva",
         "keyInputLabel": "Új API-kulcs",
@@ -562,6 +563,9 @@
           "cancel": "Mégse"
         },
         "gatewayUrl": "Átjáró URL",
+        "required": "kötelező",
+        "gatewayHelp": "OpenAI-kompatibilis átjáró, például a LiteLLM címe, /v1 végződéssel.",
+        "gatewayRequired": "Add meg az átjáró címét. Nélküle nem lehet generálni.",
         "status": {
           "ok": "A kapcsolat működik",
           "notChecked": "Még nincs ellenőrizve",

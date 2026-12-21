@@ -33,6 +33,7 @@ let keyPutAttempts: number
 let urlGetFails: boolean
 let urlPuts: string[]
 let urlDeletes: number
+let urlAfterDelete: BaseUrlStatus
 let testResponse: { ok: true } | { ok: false; code: string }
 let calls: string[]
 
@@ -57,7 +58,7 @@ registerEndpoint(
       baseUrlStatus = { baseUrl: body.baseUrl.replace(/\/$/, ''), source: 'ui' }
     } else if (method === 'DELETE') {
       urlDeletes++
-      baseUrlStatus = { baseUrl: 'http://localhost:4000/v1', source: 'env' }
+      baseUrlStatus = urlAfterDelete
     } else if (urlGetFails) {
       event.node.res.statusCode = 500
       return { error: { code: 'INTERNAL', message: 'boom' } }
@@ -98,6 +99,7 @@ function reset() {
   urlGetFails = false
   urlPuts = []
   urlDeletes = 0
+  urlAfterDelete = { baseUrl: 'http://localhost:4000/v1', source: 'env' }
   testResponse = { ok: true }
   calls = []
 }
@@ -364,6 +366,58 @@ describe('Settings — Connection (#147)', () => {
     const wrapper = await mountPage()
     expect(section(wrapper).find('[data-test="base-url-status"]').exists()).toBe(false)
     expect(section(wrapper).find('[data-test="base-url-error"]').text()).toBe('Nem sikerült betölteni az alap URL-t.')
+    wrapper.unmount()
+  })
+})
+
+// #239 (Paper "Átjáró kötelező (#226)" › 5 and 6): the address is required.
+describe('Settings — Connection, Gateway address required (#239)', () => {
+  const field = (w: VueWrapper) => ({
+    input: section(w).find('[data-test="base-url-input"]'),
+    source: section(w).find('[data-test="base-url-status"]'),
+    help: section(w).find('[data-test="base-url-help"]'),
+    error: section(w).find('[data-test="base-url-error"]'),
+  })
+
+  it('marks an empty address as required, says so on the status line and offers no Retest', async () => {
+    baseUrlStatus = { source: 'none' }
+    const wrapper = await mountPage()
+    const f = field(wrapper)
+    expect(f.source.text()).toBe('kötelező')
+    expect(f.help.text()).toBe('OpenAI-kompatibilis átjáró, például a LiteLLM címe, /v1 végződéssel.')
+    expect(f.error.exists()).toBe(false)
+    const line = section(wrapper).find('[data-test="connection-status"]')
+    expect(line.attributes('data-state')).toBe('missing')
+    expect(line.text()).toBe('Nincs átjáró megadva')
+    expect(section(wrapper).find('[data-test="key-test"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('shows the required error right after the saved address is cleared', async () => {
+    baseUrlStatus = { baseUrl: 'http://gateway.lan:4000/v1', source: 'ui' }
+    urlAfterDelete = { source: 'none' }
+    const wrapper = await mountPage()
+    await field(wrapper).input.setValue('')
+    await field(wrapper).input.trigger('blur')
+    await waitFor(() => urlDeletes === 1 && saveState(wrapper) === 'saved')
+
+    const f = field(wrapper)
+    expect(f.error.text()).toBe('Add meg az átjáró címét. Nélküle nem lehet generálni.')
+    expect(f.input.attributes('aria-invalid')).toBe('true')
+    expect(f.help.exists()).toBe(false)
+    expect(f.source.text()).toBe('kötelező')
+    expect(section(wrapper).find('[data-test="connection-status"]').attributes('data-state')).toBe('missing')
+    wrapper.unmount()
+  })
+
+  it('keeps the present look for an address from the environment', async () => {
+    const wrapper = await mountPage()
+    const f = field(wrapper)
+    expect(f.source.text()).toBe('környezetből')
+    expect(f.help.exists()).toBe(false)
+    expect(f.error.exists()).toBe(false)
+    expect(section(wrapper).find('[data-test="connection-status"]').attributes('data-state')).not.toBe('missing')
+    expect(section(wrapper).find('[data-test="key-test"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 })

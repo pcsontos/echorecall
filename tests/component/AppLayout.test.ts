@@ -17,6 +17,9 @@ mockNuxtImport('useAppVersion', () => useAppVersionMock)
 
 registerEndpoint('/api/generations', () => ({ items: [], total: 42, page: 1, pageSize: 1 }))
 registerEndpoint('/api/settings/openai-key', () => ({ configured: true, masked: 'sk-…abcd', source: 'app' }))
+// #239: the sidebar asks once whether a Gateway address is set.
+let baseUrl: { baseUrl?: string; source: 'ui' | 'env' | 'none' }
+registerEndpoint('/api/settings/openai-base-url', () => baseUrl)
 
 let colorMode: { preference: string; value: string }
 
@@ -24,6 +27,7 @@ beforeEach(() => {
   colorMode = reactive({ preference: 'system', value: 'light' })
   useColorModeMock.mockReturnValue(colorMode)
   useAppVersionMock.mockReturnValue('0.6.0')
+  baseUrl = { baseUrl: 'http://localhost:4000/v1', source: 'env' }
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -90,6 +94,24 @@ describe('layout shell (#114)', () => {
     expect(dot().attributes('aria-label')).toBe('Átjáró csatlakoztatva')
 
     expect(dot().attributes('href')).toBe('/settings#connection')
+    wrapper.unmount()
+  })
+
+  it('says no Gateway address is set with a hollow ring, and keeps the grey dot for an unchecked one (#239)', async () => {
+    baseUrl = { source: 'none' }
+    let wrapper = await mountLayout()
+    const dot = () => wrapper.find('[data-test="gateway-status"]')
+    expect(dot().attributes('data-state')).toBe('missing')
+    expect(dot().attributes('aria-label')).toBe('Nincs átjáró megadva')
+    expect(dot().attributes('href')).toBe('/settings#connection')
+    expect(dot().find('[data-test="gateway-dot"]').classes()).toContain('border-[1.5px]')
+    wrapper.unmount()
+
+    baseUrl = { baseUrl: 'http://localhost:4000/v1', source: 'ui' }
+    wrapper = await mountLayout()
+    // With an address the checked state shows again: a filled dot, not the ring.
+    expect(dot().attributes('data-state')).not.toBe('missing')
+    expect(dot().find('[data-test="gateway-dot"]').classes()).not.toContain('border-[1.5px]')
     wrapper.unmount()
   })
 
