@@ -39,6 +39,8 @@ const props = defineProps<{
    * Model, preview and adding are disabled, Voice and Model show "–".
    */
   noGateway?: boolean
+  /** The Gateway answered without the selected model (#241): kept, marked, with a warning. */
+  modelWithdrawn?: boolean
 }>()
 const emit = defineEmits<{
   add: [text: string]
@@ -70,7 +72,10 @@ function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogE
   return [...items, { id: current, label: t('generateNext.settings.retained', { id: current }), source: 'retained' }]
 }
 const voiceItems = computed(() => retained(props.voices, props.voiceId))
-const modelItems = computed(() => retained(props.models, props.model))
+// #241: a withdrawn model stays selectable in its own group, below the offered ones.
+const modelItems = computed(() => props.modelWithdrawn
+  ? [[...props.models], [{ id: props.model, label: props.model, source: 'retained' as const }]]
+  : retained(props.models, props.model))
 // #229: any valid voice id can be typed in, so a voice that no list knows can be tried. Not offered
 // for a listed voice's id or name in other case: "Coral" would not be the voice coral.
 const voiceOpen = ref(false)
@@ -90,9 +95,11 @@ const formatItems = FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() }
 
 const voiceLabel = computed(() => props.noGateway ? '–' : voiceItems.value.find((v) => v.id === props.voiceId)?.label ?? props.voiceId)
 const modelLabel = computed(() => props.noGateway ? '–' : props.model)
+// A model the Gateway does not list has no provider to name: the pill says "Model" (#241).
 const providerLabel = computed(() => {
-  const entry = modelItems.value.find((m) => m.id === props.model)
-  const provider = entry ? modelProviderOf(entry) : OTHER_MODEL_PROVIDER
+  const entry = props.models.find((m) => m.id === props.model)
+  if (!entry) return t('generateNext.settings.model')
+  const provider = modelProviderOf(entry)
   if (provider === OTHER_MODEL_PROVIDER) return t('generateNext.settings.providerOther')
   return provider === 'openai' ? 'OpenAI' : provider
 })
@@ -149,6 +156,7 @@ function wrapSelection(tag: string) {
 
 const tool = 'h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted'
 
+const withdrawnPill = 'bg-(--er-accent-soft) ring ring-inset ring-primary hover:bg-(--er-accent-soft)'
 const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accented/60'
 </script>
 
@@ -221,7 +229,13 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
-          <ul v-if="warnings.length > 0 || voiceWarning" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+          <ul v-if="warnings.length > 0 || voiceWarning || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+            <li v-if="modelWithdrawn" data-test="model-warning" class="flex items-start gap-2">
+              <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span class="min-w-0 wrap-anywhere">
+                <span class="font-mono text-xs">{{ model }}</span> – {{ t('shell.generate.composer.warnings.modelWithdrawn') }}
+              </span>
+            </li>
             <li v-if="voiceWarning" data-test="voice-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span>{{ voiceWarning }}</span>
@@ -281,12 +295,19 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :items="modelItems"
         :search-input="false"
         :disabled="noGateway"
-        :class="pill"
-        :ui="{ trailingIcon: 'size-3' }"
+        :class="[pill, modelWithdrawn && withdrawnPill]"
+        :ui="{ trailingIcon: 'size-3', content: 'min-w-75' }"
+        :content="{ align: 'start' }"
         @update:model-value="(v: Model) => emit('update:model', v)"
       >
         <span class="text-muted">{{ noGateway ? t('generateNext.settings.model') : providerLabel }}</span>
         <span class="font-mono text-xs font-medium text-highlighted">{{ modelLabel }}</span>
+        <template #item-label="{ item }">
+          <span class="font-mono text-[13px]">{{ item.label }}</span>
+          <span v-if="item.source === 'retained' && modelWithdrawn" class="ms-2 text-[13px] text-muted">
+            {{ t('generateNext.settings.withdrawn') }}
+          </span>
+        </template>
       </USelectMenu>
       <USelectMenu
         data-test="format"

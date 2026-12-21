@@ -186,7 +186,8 @@
       "providerOther": "Egyéb",
       "model": "Modell",
       "format": "Formátum",
-      "retained": "{id} (jelenlegi)"
+      "retained": "{id} (jelenlegi)",
+      "withdrawn": "már nem elérhető"
     },
     "actionBar": {
       "saveQueue": "Sor mentése",
@@ -348,7 +349,8 @@
           "reaction": "csak az OmniVoice adja elő, ennek a modellnek szövegként megy el.",
           "tempo": "ennél a modellnél nincs hatása, kimarad a szövegből.",
           "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.",
-          "voiceReplaced": "{voice} – ennél a modellnél nem választható, helyette: {replacement}"
+          "voiceReplaced": "{voice} – ennél a modellnél nem választható, helyette: {replacement}",
+          "modelWithdrawn": "az átjáró már nem kínálja, ezért a generálás hibára futhat. Válassz másik modellt."
         },
         "tempo": {
           "label": "Tempó",

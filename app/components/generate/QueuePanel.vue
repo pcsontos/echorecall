@@ -25,6 +25,8 @@ const props = defineProps<{
   importing?: boolean
   /** The name to show for a voice id (#232); the id when not given. */
   voiceLabel?: (id: string) => string
+  /** Whether the Gateway answered without this model (#241): the item keeps it, marked. */
+  modelWithdrawn?: (model: string) => boolean
   /** Why generating cannot start (#238: no Gateway address); disables Generate and is shown below it. */
   blockedReason?: string
 }>()
@@ -304,6 +306,9 @@ async function move(index: number, delta: -1 | 1) {
           <!-- On a failed item too, so "Apply voice bar" visibly changes it. -->
           <p data-test="queue-row-meta" class="font-mono text-xs text-muted">
             {{ voiceLabel?.(item.voiceId) ?? item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+            <template v-if="modelWithdrawn?.(item.model)">
+              <br><span data-test="queue-row-model-gone" class="font-semibold text-primary">{{ item.model }} {{ t('generateNext.settings.withdrawn') }}</span>
+            </template>
           </p>
           <div v-if="item.status === 'failed'" class="flex min-w-0 flex-col items-start gap-1">
             <!-- Provider errors can be long and carry URLs: break anywhere, show 3 lines, the

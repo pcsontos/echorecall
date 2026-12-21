@@ -16,7 +16,7 @@ import { defaultMetadataFields } from '../composables/useViewPreferences'
 // import (Import → preview → append the valid candidates).
 const { t } = useI18n()
 
-const { catalog, loaded: catalogLoaded, loadCatalog } = useSpeechCatalog()
+const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
@@ -358,6 +358,7 @@ onMounted(async () => {
         :rates="catalog.rates"
         :voice-warning="voiceWarning"
         :no-gateway="blocked"
+        :model-withdrawn="!blocked && isWithdrawn(model)"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
@@ -401,6 +402,7 @@ onMounted(async () => {
       :file-error="fileError"
       :importing="batchImporting"
       :voice-label="voiceLabel"
+      :model-withdrawn="isWithdrawn"
       :blocked-reason="gatewayNotice?.blocked ? t(`shell.generate.queue.${gatewayNotice.blocked}`) : undefined"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
