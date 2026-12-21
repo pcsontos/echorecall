@@ -76,9 +76,14 @@ function reconcileVoice(bar: { voiceId: string; model: string }): string {
   replacedVoice.value = { voice: bar.voiceId, replacement: first.id }
   return first.id
 }
+/** #238: no Gateway address, so nothing can be sent: Voice, Model, preview, adding and generating wait. */
+const gatewayMissing = computed(() => catalog.value.catalogError === 'NO_BASE_URL')
 // #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
 const catalogNotice = computed(() => {
   const code = catalog.value.catalogError
+  if (gatewayMissing.value) {
+    return `${t('shell.generate.gatewayMissing.title')} ${t('shell.generate.gatewayMissing.description')}`
+  }
   return code ? t(`generateNext.settings.catalogError.${code}`) : ''
 })
 const {
@@ -96,7 +101,7 @@ const runItems = ref<QueueItem[]>([])
 
 /** Generate the given Queue items: each success leaves the Queue, failures stay. */
 async function run(target: QueueItem[]) {
-  if (target.length === 0 || generating.value) return
+  if (target.length === 0 || generating.value || gatewayMissing.value) return
   // Stamp the Tags onto un-edited items, then derive Title + Track.
   // A failed item keeps the Track of its first attempt: earlier items may have left the
   // Queue since, and renumbering it by its new position would repeat a used number.
@@ -275,10 +280,34 @@ onMounted(async () => {
         </h1>
       </header>
 
+      <!-- #238: no Gateway address (Paper "Átjáró kötelező (#226)" › 1). Not aria-hidden like the
+           #154 notice: its button to Settings must stay reachable. The status region announces it. -->
+      <UAlert
+        v-if="gatewayMissing"
+        data-test="gateway-missing"
+        color="primary"
+        variant="soft"
+        orientation="horizontal"
+        icon="i-lucide-triangle-alert"
+        :title="t('shell.generate.gatewayMissing.title')"
+        :description="t('shell.generate.gatewayMissing.description')"
+        :ui="{ title: 'text-sm font-semibold text-highlighted', description: 'text-[13px] leading-[18px] text-highlighted', wrapper: 'gap-0.5', icon: 'size-4.5' }"
+      >
+        <template #actions>
+          <UButton
+            data-test="gateway-missing-settings"
+            to="/settings#connection"
+            color="neutral"
+            variant="outline"
+            :label="t('shell.generate.gatewayMissing.action')"
+            class="h-8 bg-default px-3 font-semibold"
+          />
+        </template>
+      </UAlert>
       <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
            only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
       <UAlert
-        v-if="catalogNotice"
+        v-else-if="catalogNotice"
         data-test="catalog-notice"
         aria-hidden="true"
         color="warning"
@@ -296,6 +325,7 @@ onMounted(async () => {
         :models="catalog.models"
         :rates="catalog.rates"
         :voice-warning="voiceWarning"
+        :no-gateway="gatewayMissing"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
@@ -339,6 +369,7 @@ onMounted(async () => {
       :file-error="fileError"
       :importing="batchImporting"
       :voice-label="voiceLabel"
+      :blocked-reason="gatewayMissing ? t('shell.generate.queue.generateBlocked') : undefined"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"

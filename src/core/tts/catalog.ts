@@ -21,7 +21,7 @@ export interface GatewayRate {
 }
 
 /** Why catalog discovery or Test Connection failed. */
-export type ConnectionTestCode = 'NO_KEY' | 'UNREACHABLE' | 'UNAUTHORIZED' | 'TIMEOUT' | 'UNKNOWN'
+export type ConnectionTestCode = 'NO_BASE_URL' | 'NO_KEY' | 'UNREACHABLE' | 'UNAUTHORIZED' | 'TIMEOUT' | 'UNKNOWN'
 
 /** Merged Generate catalog plus optional gateway rates and discovery error. */
 export interface SpeechCatalog {

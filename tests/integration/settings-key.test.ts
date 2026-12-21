@@ -23,6 +23,7 @@ import { respondError } from '../../server/utils/errors'
 
 const APP_SECRET = 'integration-app-secret'
 const PLAINTEXT = 'sk-proj-integration-secret-key-1234'
+const GATEWAY_URL = 'http://localhost:4000/v1'
 
 function mapError(err: unknown): { status: number; code: string } {
   const event = { node: { res: { statusCode: 200 } } }
@@ -86,7 +87,7 @@ describe('in-app OpenAI key — with NUXT_APP_SECRET configured', () => {
   it('tests the active resolved key and reports ok without leaking the key', async () => {
     setUiKey({ config, appSecret: APP_SECRET }, PLAINTEXT)
     let seen: string | undefined
-    const ok = await testApiKey({ config, appSecret: APP_SECRET }, async (key) => {
+    const ok = await testApiKey({ config, appSecret: APP_SECRET, envBaseUrl: GATEWAY_URL }, async (key) => {
       seen = key
       return true
     })
@@ -97,7 +98,7 @@ describe('in-app OpenAI key — with NUXT_APP_SECRET configured', () => {
 
   it('reports ok:false with NO_KEY when no key is configured (verifier never called)', async () => {
     let called = false
-    const res = await testApiKey({ config, appSecret: APP_SECRET }, async () => {
+    const res = await testApiKey({ config, appSecret: APP_SECRET, envBaseUrl: GATEWAY_URL }, async () => {
       called = true
       return true
     })
@@ -158,19 +159,39 @@ describe('Test Connection — draft URL+key, typed codes, no writes (009 · US1)
     expect(seenBase).toBe(GATEWAY)
   })
 
-  it('treats a present empty draft baseUrl as the public OpenAI default', async () => {
+  it('refuses with NO_BASE_URL, without a request, when no address is saved, in the env or drafted (#238)', async () => {
+    let called = false
+    const verify = async () => {
+      called = true
+      return true
+    }
+    const deps = { config, appSecret: APP_SECRET, envKey: PLAINTEXT }
+
+    expect(await testApiKey(deps, verify)).toEqual({ ok: false, code: 'NO_BASE_URL' })
+    expect(await testApiKey(deps, verify, { key: 'sk-draft' })).toEqual({ ok: false, code: 'NO_BASE_URL' })
+    expect(called).toBe(false)
+  })
+
+  it('refuses with NO_BASE_URL when the draft clears a saved address (#238)', async () => {
     config.set('openai_base_url', ENV_URL)
-    let seenBase: string | undefined
+    let called = false
     const ok = await testApiKey(
       { config, appSecret: APP_SECRET, envKey: PLAINTEXT, envBaseUrl: ENV_URL },
-      async (_key, baseURL) => {
-        seenBase = baseURL
+      async () => {
+        called = true
         return true
       },
       { baseUrl: '' },
     )
-    expect(ok).toEqual({ ok: true })
-    expect(seenBase).toBeUndefined()
+    expect(ok).toEqual({ ok: false, code: 'NO_BASE_URL' })
+    expect(called).toBe(false)
+  })
+
+  it('names the missing address before the missing key (#238)', async () => {
+    expect(await testApiKey({ config, appSecret: APP_SECRET }, async () => true)).toEqual({
+      ok: false,
+      code: 'NO_BASE_URL',
+    })
   })
 
   it('does not write config (or audio) when the test runs', async () => {
@@ -189,7 +210,7 @@ describe('Test Connection — draft URL+key, typed codes, no writes (009 · US1)
   })
 
   it('maps verifier failures to UNREACHABLE / UNAUTHORIZED / TIMEOUT / UNKNOWN', async () => {
-    const deps = { config, appSecret: APP_SECRET, envKey: PLAINTEXT }
+    const deps = { config, appSecret: APP_SECRET, envKey: PLAINTEXT, envBaseUrl: GATEWAY }
 
     const unauthorized = new Error('Unauthorized')
     ;(unauthorized as Error & { status: number }).status = 401
@@ -220,7 +241,7 @@ describe('Test Connection — draft URL+key, typed codes, no writes (009 · US1)
 
   it('never echoes the key in a failure payload', async () => {
     const res = await testApiKey(
-      { config, appSecret: APP_SECRET, envKey: PLAINTEXT },
+      { config, appSecret: APP_SECRET, envKey: PLAINTEXT, envBaseUrl: GATEWAY },
       async () => {
         throw new Error(`bad key ${PLAINTEXT}`)
       },

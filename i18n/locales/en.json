@@ -128,6 +128,7 @@
       "placeholder": "sk-…",
       "baseUrlPlaceholder": "http://localhost:4000/v1",
       "testCodes": {
+        "NO_BASE_URL": "No Gateway address is set. Enter it in Settings or set NUXT_OPENAI_BASE_URL.",
         "NO_KEY": "No API key is configured. Add a key in Settings or the environment.",
         "UNREACHABLE": "Could not reach the speech service. Check the base URL and that the gateway is running.",
         "UNAUTHORIZED": "The API key was rejected. Check the key and that it is valid for this gateway.",
@@ -284,6 +285,11 @@
     },
     "generate": {
       "title": "New recording",
+      "gatewayMissing": {
+        "title": "Set the Gateway address",
+        "description": "Recordings are made through the speech Gateway, and its address is not set yet. Meanwhile you can write the text and the tags.",
+        "action": "Set address"
+      },
       "composer": {
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
@@ -354,7 +360,8 @@
         "numberFrom": "Number from",
         "generate": "Generate {count} recording | Generate {count} recordings",
         "retry": "Retry",
-        "import": "Import"
+        "import": "Import",
+        "generateBlocked": "You can generate once the Gateway address is set."
       },
       "tags": {
         "title": "Tags",

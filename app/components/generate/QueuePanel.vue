@@ -25,6 +25,8 @@ const props = defineProps<{
   importing?: boolean
   /** The name to show for a voice id (#232); the id when not given. */
   voiceLabel?: (id: string) => string
+  /** Why generating cannot start (#238: no Gateway address); disables Generate and is shown below it. */
+  blockedReason?: string
 }>()
 const emit = defineEmits<{
   remove: [clientId: string]
@@ -386,12 +388,13 @@ async function move(index: number, delta: -1 | 1) {
         size="xl"
         icon="i-lucide-audio-lines"
         block
-        :disabled="items.length === 0"
+        :disabled="items.length === 0 || !!blockedReason"
         class="h-13 rounded-[10px] text-[15px] font-bold shadow-[0_6px_16px_rgb(242_85_44/0.28)]"
         @click="emit('generate')"
       >
         {{ t('shell.generate.queue.generate', generateCount) }}
       </UButton>
+      <p v-if="blockedReason" data-test="generate-blocked" class="text-center text-[13px] text-muted">{{ blockedReason }}</p>
     </footer>
     <p data-test="queue-announcement" role="status" aria-live="polite" class="sr-only">{{ announcement }}</p>
   </aside>

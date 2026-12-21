@@ -6,13 +6,16 @@ import type { TtsProvider } from './provider'
 
 export interface OpenAiTtsConfig {
   apiKey: string
-  /** Optional OpenAI-compatible gateway. Omitted → public OpenAI default. */
-  baseURL?: string
+  /**
+   * The speech Gateway (OpenAI-compatible). Required (#238): left out, the SDK would fall back
+   * to api.openai.com or to OPENAI_BASE_URL from the environment.
+   */
+  baseURL: string
 }
 
 /**
  * OpenAI TTS adapter — the only place the OpenAI network call lives. Constructed
- * per request from the resolved API key and optional base URL (UI → env
+ * per request from the resolved API key and the required base URL (UI → env
  * precedence is applied by the caller). The model/format/speed/instructions all
  * come from the validated request, so this adapter just maps them onto the SDK.
  */
@@ -20,11 +23,7 @@ export class OpenAiTtsProvider implements TtsProvider {
   private readonly client: OpenAI
 
   constructor(config: OpenAiTtsConfig) {
-    this.client = new OpenAI(
-      config.baseURL
-        ? { apiKey: config.apiKey, baseURL: config.baseURL }
-        : { apiKey: config.apiKey },
-    )
+    this.client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL })
   }
 
   async synthesize(input: {

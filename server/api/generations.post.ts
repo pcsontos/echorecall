@@ -28,7 +28,8 @@ export default defineEventHandler(async (event) => {
 
     // Validation (voice/model/format/length + instructions rule) runs inside
     // generateSpeech before any provider call. The provider is resolved per
-    // request from the active key + optional base URL (UI→env).
+    // request from the required base URL + active key (UI→env); without an address
+    // it refuses with NO_BASE_URL before anything is validated or sent (#238).
     const bytes = await generateSpeech(getTtsProvider(), input)
 
     // After validation the model/format are known-good; the audio is tagged with

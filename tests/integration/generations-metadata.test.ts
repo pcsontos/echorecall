@@ -67,7 +67,7 @@ afterEach(async () => {
 
 // Mirror the route: validate+synthesize, save (tags inside), then serialize.
 async function save(input: { format?: Format }, metadata: Metadata) {
-  const base = { text: 'Hello world', voiceId: 'alloy', ...input }
+  const base = { text: 'Hello world', voiceId: 'alloy', model: 'tts-1', ...input }
   const bytes = await generateSpeech(new FakeProvider(), base)
   const { skippedTags, ...generation } = await service.save({ ...base, metadata }, bytes)
   return { generation, skippedTags, dto: toGenerationDto(generation, skippedTags) }

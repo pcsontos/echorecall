@@ -27,7 +27,7 @@ function recordingProvider() {
 
 describe('generateSpeech', () => {
   it('returns MP3 bytes for valid input', async () => {
-    const bytes = await generateSpeech(okProvider, { text: 'hello', voiceId: 'alloy' })
+    const bytes = await generateSpeech(okProvider, { text: 'hello', voiceId: 'alloy', model: 'tts-1' })
     expect(Buffer.isBuffer(bytes)).toBe(true)
     expect(bytes.length).toBeGreaterThan(0)
   })
@@ -40,7 +40,7 @@ describe('generateSpeech', () => {
         return Buffer.from('x')
       },
     }
-    await expect(generateSpeech(spy, { text: '   ', voiceId: 'alloy' })).rejects.toBeInstanceOf(
+    await expect(generateSpeech(spy, { text: '   ', voiceId: 'alloy', model: 'tts-1' })).rejects.toBeInstanceOf(
       EmptyInputError,
     )
     expect(called).toBe(false)
@@ -48,20 +48,20 @@ describe('generateSpeech', () => {
 
   it('rejects input over the max length', async () => {
     const long = 'a'.repeat(MAX_INPUT_LENGTH + 1)
-    await expect(generateSpeech(okProvider, { text: long, voiceId: 'alloy' })).rejects.toBeInstanceOf(
+    await expect(generateSpeech(okProvider, { text: long, voiceId: 'alloy', model: 'tts-1' })).rejects.toBeInstanceOf(
       InputTooLongError,
     )
   })
 
   it('accepts input exactly at the max length', async () => {
     const exact = 'a'.repeat(MAX_INPUT_LENGTH)
-    await expect(generateSpeech(okProvider, { text: exact, voiceId: 'alloy' })).resolves.toBeTruthy()
+    await expect(generateSpeech(okProvider, { text: exact, voiceId: 'alloy', model: 'tts-1' })).resolves.toBeTruthy()
   })
 
   it('accepts a custom identifier voice and forwards it to the provider', async () => {
     const { provider, calls } = recordingProvider()
-    await generateSpeech(provider, { text: 'hi', voiceId: 'bogus' })
-    expect(calls[0]).toMatchObject({ voiceId: 'bogus' })
+    await generateSpeech(provider, { text: 'hi', voiceId: 'bogus', model: 'tts-1' })
+    expect(calls[0]).toMatchObject({ voiceId: 'bogus', model: 'tts-1' })
   })
 
   it('rejects an empty, illegal, or overlong voice WITHOUT calling the provider', async () => {
@@ -85,7 +85,7 @@ describe('generateSpeech', () => {
       },
     }
     await expect(
-      generateSpeech(failProvider, { text: 'hi', voiceId: 'alloy' }),
+      generateSpeech(failProvider, { text: 'hi', voiceId: 'alloy', model: 'tts-1' }),
     ).rejects.toBeInstanceOf(ProviderUnavailableError)
   })
 
@@ -119,10 +119,18 @@ describe('generateSpeech', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('rejects a missing model WITHOUT calling the provider: there is no default model (#238)', async () => {
+    const { provider, calls } = recordingProvider()
+    await expect(generateSpeech(provider, { text: 'hi', voiceId: 'alloy' })).rejects.toMatchObject({
+      code: 'INVALID_MODEL',
+    })
+    expect(calls).toHaveLength(0)
+  })
+
   it('rejects an unknown format WITHOUT calling the provider', async () => {
     const { provider, calls } = recordingProvider()
     await expect(
-      generateSpeech(provider, { text: 'hi', voiceId: 'alloy', format: 'm4b' }),
+      generateSpeech(provider, { text: 'hi', voiceId: 'alloy', model: 'tts-1', format: 'm4b' }),
     ).rejects.toBeInstanceOf(InvalidFormatError)
     expect(calls).toHaveLength(0)
   })
@@ -149,11 +157,10 @@ describe('generateSpeech', () => {
     expect(under.calls[0]!.speed).toBe(0.25)
   })
 
-  it('always runs gpt-4o-mini-tts, the default model too, at 1×', async () => {
+  it('always runs gpt-4o-mini-tts at 1×', async () => {
     const { provider, calls } = recordingProvider()
     await generateSpeech(provider, { text: 'hi', voiceId: 'alloy', model: 'gpt-4o-mini-tts', speed: 1.5 })
-    await generateSpeech(provider, { text: 'hi', voiceId: 'alloy', speed: 1.5 })
-    expect(calls.map((c) => c.speed)).toEqual([1, 1])
+    expect(calls.map((c) => c.speed)).toEqual([1])
     // What the route stores on the Recording.
     expect(effectiveSpeed('gpt-4o-mini-tts', 1.5)).toBe(1)
     expect(effectiveSpeed(undefined, 1.5)).toBe(1)

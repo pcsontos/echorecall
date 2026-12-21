@@ -3,6 +3,7 @@ import {
   FileAudioStore,
   LibraryService,
   NoApiKeyError,
+  NoBaseUrlError,
   OpenAiTtsProvider,
   resolveApiKey,
   resolveBaseUrl,
@@ -47,7 +48,7 @@ export function resolveActiveApiKey(): string | undefined {
   })
 }
 
-/** Resolve the active speech destination: in-app → env → unset (SDK default). */
+/** Resolve the active speech destination: in-app → env → unset (then nothing may be sent, #238). */
 export function resolveActiveBaseUrl(): string | undefined {
   const config = useRuntimeConfig()
   return resolveBaseUrl({
@@ -90,14 +91,14 @@ export function getLibraryService(): Promise<LibraryService> {
 }
 
 /**
- * Resolve a TTS provider per request from the active OpenAI key (UI→env
- * precedence, US8). Raises NO_API_KEY when neither an in-app nor an environment
- * key is configured — thrown before any provider call or save, so nothing is
- * persisted (FR-045).
+ * Resolve a TTS provider per request from the active Gateway address and key (UI→env
+ * precedence, US8). Raises NO_BASE_URL without an address (#238), then NO_API_KEY without a
+ * key — thrown before any provider call or save, so nothing is sent or persisted (FR-045).
  */
 export function getTtsProvider(): TtsProvider {
+  const baseURL = resolveActiveBaseUrl()
+  if (!baseURL) throw new NoBaseUrlError()
   const apiKey = resolveActiveApiKey()
   if (!apiKey) throw new NoApiKeyError()
-  const baseURL = resolveActiveBaseUrl()
-  return new OpenAiTtsProvider(baseURL ? { apiKey, baseURL } : { apiKey })
+  return new OpenAiTtsProvider({ apiKey, baseURL })
 }

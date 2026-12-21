@@ -71,7 +71,7 @@ async function audioFileCount(): Promise<number> {
 describe('POST /api/generations', () => {
   it('synthesizes, saves the entry, and persists it across a fresh repository', async () => {
     const provider = new FakeProvider('ok', Buffer.from('the-mp3'))
-    const input = { text: 'Hello world', voiceId: 'alloy' }
+    const input = { text: 'Hello world', voiceId: 'alloy', model: 'tts-1' }
 
     const mp3 = await generateSpeech(provider, input)
     const entry = await service.save(input, mp3)
@@ -132,9 +132,19 @@ describe('POST /api/generations', () => {
     expect(mapError(err)).toEqual({ status: 400, code: 'INVALID_VOICE' })
   })
 
+  it('no model -> 400 INVALID_MODEL, provider untouched, nothing persisted (#238)', async () => {
+    const provider = new FakeProvider('ok')
+    const err = await generateSpeech(provider, { text: 'hi', voiceId: 'alloy' }).catch((e) => e)
+
+    expect(provider.calls).toBe(0)
+    expect(service.list().rows).toHaveLength(0)
+    expect(await audioFileCount()).toBe(0)
+    expect(mapError(err)).toEqual({ status: 400, code: 'INVALID_MODEL' })
+  })
+
   it('provider failure -> 502 PROVIDER_UNAVAILABLE, nothing persisted, no orphan audio', async () => {
     const provider = new FakeProvider('fail')
-    const err = await generateSpeech(provider, { text: 'hi', voiceId: 'alloy' }).catch((e) => e)
+    const err = await generateSpeech(provider, { text: 'hi', voiceId: 'alloy', model: 'tts-1' }).catch((e) => e)
 
     expect(provider.calls).toBe(1) // synthesis attempted...
     expect(service.list().rows).toHaveLength(0) // ...but nothing was saved
@@ -152,7 +162,7 @@ describe('POST /api/generations', () => {
         return Buffer.from([0, 64])
       },
     }
-    const input = { text: 'Első. [pause 1s] Második.', voiceId: 'nova', format: 'wav' as const }
+    const input = { text: 'Első. [pause 1s] Második.', voiceId: 'nova', model: 'tts-1', format: 'wav' as const }
 
     const err = await generateSpeech(provider, input).catch((e) => e)
     expect(mapError(err)).toEqual({ status: 502, code: 'PROVIDER_UNAVAILABLE' })
@@ -182,7 +192,7 @@ describe('POST /api/generations', () => {
   it('disambiguates two same-title items under the same day (no overwrite)', async () => {
     const provider = new FakeProvider('ok')
     const mk = async (body: Buffer) => {
-      const bytes = await generateSpeech(provider, { text: 'x', voiceId: 'alloy' })
+      const bytes = await generateSpeech(provider, { text: 'x', voiceId: 'alloy', model: 'tts-1' })
       void bytes
       return service.save({ text: 'x', voiceId: 'alloy', format: 'mp3', metadata: { title: 'Same' } }, body)
     }
@@ -215,6 +225,7 @@ describe('POST /api/generations', () => {
     const err = await generateSpeech(provider, {
       text: 'hi',
       voiceId: 'alloy',
+      model: 'tts-1',
       format: 'm4b',
     }).catch((e) => e)
 
