@@ -31,6 +31,8 @@ const failed = (catalogError: string) => ({ voices: builtinVoices, models: [], v
 // What GET /api/tts/catalog answers: a payload, or a failed request.
 let catalogResponse: Record<string, unknown> | 'fail' = withGateway
 let configured: { model?: string } = {}
+// When set, GET /api/settings/generation-defaults waits until the test releases it.
+let configuredGate: Promise<void> | undefined
 let posted: { model: string }[] = []
 
 registerEndpoint('/api/tts/catalog', defineEventHandler(() => {
@@ -38,7 +40,10 @@ registerEndpoint('/api/tts/catalog', defineEventHandler(() => {
   return catalogResponse
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))
-registerEndpoint('/api/settings/generation-defaults', () => ({ generationDefaults: configured }))
+registerEndpoint('/api/settings/generation-defaults', async () => {
+  await configuredGate
+  return { generationDefaults: configured }
+})
 registerEndpoint('/api/generations', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
@@ -53,6 +58,7 @@ afterEach(() => {
   wrapper = undefined
   catalogResponse = withGateway
   configured = {}
+  configuredGate = undefined
   posted = []
   localStorage.clear()
 })
@@ -127,6 +133,34 @@ describe('Generate: the Model menu holds only the Gateway\'s speech models (#240
     expect(notice(w).exists()).toBe(false)
     expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-omnivoice')
     expect(disabled(w, 'add-text-submit')).toBe(false)
+  })
+
+  it('does not keep the model the retry picked as the last used one', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    let w = await mountPage()
+    catalogResponse = withGateway
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+    w.unmount()
+
+    configured = { model: 'voicestudio-kittentts' }
+    w = await mountPage()
+    expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-kittentts')
+  })
+
+  it('gives a Queue item added before any model was known the model the retry finds', async () => {
+    catalogResponse = failed('TIMEOUT')
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await addText(w, 'korai')
+    release()
+    await settle()
+
+    catalogResponse = withGateway
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([{ model: 'voicestudio-omnivoice' }])
   })
 
   it('keeps the selected model with a warning when the Gateway cannot be reached, and generating starts', async () => {

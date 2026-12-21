@@ -104,11 +104,19 @@ const noticeDescription = computed(() => gatewayNotice.value
 const catalogNotice = computed(() => gatewayNotice.value ? `${noticeTitle.value} ${noticeDescription.value}` : '')
 /** Voice, Model, preview, adding and generating wait: there is nothing to generate with. */
 const blocked = computed(() => Boolean(gatewayNotice.value?.blocked))
-/** "Újrapróbálás": ask the Gateway again; a page without a model takes its first one. */
+/**
+ * "Újrapróbálás": ask the Gateway again. A page without a model takes its first one, as on page
+ * load, without keeping it as the last used one; so do Queue items added before any model was known.
+ */
 async function retryCatalog() {
   await loadCatalog()
   const first = catalog.value.models[0]?.id
-  if (!model.value && first) chooseModel(first)
+  if (model.value || !first) return
+  model.value = first
+  voiceId.value = reconcileVoice({ voiceId: voiceId.value, model: first })
+  for (const item of items.value) {
+    if (!item.model) Object.assign(item, { model: first, voiceId: voiceId.value })
+  }
 }
 const {
   recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,

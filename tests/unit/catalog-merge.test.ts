@@ -16,7 +16,6 @@ const builtinVoices = [
   { id: 'nova', label: 'Nova' },
 ] as const
 
-
 describe('mergeSpeechCatalog', () => {
   it('starts with the built-in voices and no model: models come only from the Gateway (#240)', () => {
     const catalog = mergeSpeechCatalog({ builtinVoices })

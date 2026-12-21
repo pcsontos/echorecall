@@ -25,7 +25,7 @@ malformed root, invalid defaults, or unknown field at document/default scope blo
 |---|---|---|---|
 | `text` | forbidden | required | String, trimmed nonblank, at most 4,096 characters and 50 Markup instructions (such as `[pause 1s]`), with something to speak besides them |
 | `voiceId` | optional | optional | A supported voice identifier |
-| `model` | optional | optional | A speech model the Gateway offers, e.g. `voicestudio-omnivoice` |
+| `model` | optional | optional | A model identifier, such as a speech model the Gateway offers (`voicestudio-omnivoice`) |
 | `format` | optional | optional | `mp3`, `wav`, `flac`, `opus`, `aac`, or `pcm` |
 | `speed` | optional | optional | Number from `0.25` to `4`; `1` is the voice's normal pace. `gpt-4o-mini-tts` ignores it |
 | `instructions` | optional | optional | String or `null` |
