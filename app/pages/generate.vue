@@ -313,7 +313,8 @@ onMounted(async () => {
       </header>
 
       <!-- #238, #240: the Gateway's state (Paper "Átjáró kötelező (#226)" › 1–3, "6 · Állapotok").
-           Not aria-hidden: its buttons must stay reachable. The status region announces it. -->
+           Not aria-hidden: its buttons must stay reachable. The status region announces it.
+           shrink-0: an overflow-hidden flex child would otherwise shrink to its padding in this column. -->
       <UAlert
         v-if="gatewayNotice"
         data-test="gateway-notice"
@@ -321,6 +322,7 @@ onMounted(async () => {
         variant="soft"
         orientation="horizontal"
         icon="i-lucide-triangle-alert"
+        class="shrink-0"
         :title="noticeTitle"
         :description="noticeDescription"
         :ui="{ title: 'text-sm font-semibold text-highlighted', description: 'text-[13px] leading-[18px] text-highlighted', wrapper: 'gap-0.5', icon: 'size-4.5' }"
