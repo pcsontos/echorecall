@@ -80,6 +80,7 @@ describe('Generate: no Gateway address (#238)', () => {
     expect(w.find('[data-test="voice-bar"]').text()).not.toContain('gpt-4o-mini-tts')
     expect(disabled(w, 'voice-preview')).toBe(true)
     expect(disabled(w, 'add-text-submit')).toBe(true)
+    expect(disabled(w, 'action-import-batch')).toBe(true)
     expect(w.findAll('[data-test="queue-row"]')).toHaveLength(1)
     expect(disabled(w, 'action-generate')).toBe(true)
     expect(w.find('[data-test="generate-blocked"]').text()).toBe('Generálni az átjáró megadása után lehet.')

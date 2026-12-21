@@ -600,6 +600,13 @@
         "voiceGroup": "Voice",
         "tagsGroup": "Tags",
         "none": "No default",
+        "modelHint": {
+          "noAddress": "No models to choose from: the Gateway address is not set.",
+          "noKey": "No models to choose from: no API key is set.",
+          "refused": "No models to choose from: the Gateway refused the key.",
+          "unreachable": "No models to choose from: the Gateway cannot be reached.",
+          "noModel": "No models to choose from: the Gateway offers no speech model."
+        },
         "resetAll": "Reset all defaults",
         "resetConfirm": {
           "title": "Reset all defaults?",

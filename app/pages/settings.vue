@@ -24,6 +24,9 @@ const SAVE_DISPLAY: Record<SettingsSaveState, { label: string; icon: string; ico
 }
 const saveDisplay = computed(() => SAVE_DISPLAY[saveState.value])
 
+// #242: a change in Connection changes which models the Defaults can offer.
+const defaults = useTemplateRef<{ reloadModels: () => void }>('defaults')
+
 // The address hash names the current section (#connection by default), so the sidebar
 // Gateway dot can link straight to /settings#connection. The page scrolls inside the
 // layout's <main>, which the router's own hash scrolling (window only) does not reach,
@@ -96,14 +99,14 @@ function select(id: string) {
         :title="t('shell.settings.connection.title')"
         :description="t('shell.settings.connection.description')"
       >
-        <SettingsConnection />
+        <SettingsConnection @changed="defaults?.reloadModels()" />
       </SettingsSection>
       <SettingsSection
         id="defaults"
         :title="t('shell.settings.defaults.title')"
         :description="t('shell.settings.defaults.description')"
       >
-        <SettingsDefaults />
+        <SettingsDefaults ref="defaults" />
       </SettingsSection>
       <SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
         <SettingsAppearance />

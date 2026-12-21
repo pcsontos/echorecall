@@ -175,6 +175,7 @@ async function move(index: number, delta: -1 | 1) {
         size="sm"
         icon="i-lucide-download"
         :loading="importing"
+        :disabled="!!blockedReason"
         class="ms-auto h-8"
         @click="emit('import-batch')"
       >

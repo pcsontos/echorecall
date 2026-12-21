@@ -102,7 +102,7 @@ const noticeDescription = computed(() => gatewayNotice.value
   ? t(`shell.generate.${gatewayNotice.value.key}.${gatewayNotice.value.description ?? 'description'}`)
   : '')
 const catalogNotice = computed(() => gatewayNotice.value ? `${noticeTitle.value} ${noticeDescription.value}` : '')
-/** Voice, Model, preview, adding and generating wait: there is nothing to generate with. */
+/** Voice, Model, preview, adding, Import and generating wait: there is nothing to generate with. */
 const blocked = computed(() => Boolean(gatewayNotice.value?.blocked))
 /**
  * "Újrapróbálás": ask the Gateway again. A page without a model takes its first one, as on page
@@ -247,13 +247,14 @@ const batchImporting = computed(() => ['reading', 'parsing'].includes(batchState
 
 /**
  * Parse the picked batch into a preview, with the voice settings and Tags as of the pick. During
- * the page load that waits for the defaults: candidates without their own values take them.
+ * the page load that waits for the defaults: candidates without their own values take them. If
+ * generating turns out to be disabled by then, the file is dropped; the notice says why (#242).
  */
 async function onBatchFileChosen(event: Event) {
   const file = takePickedFile(event)
   if (!file) return
   fileError.value = null
-  const currentBase = (): BatchBaseInput => ({
+  const currentBase = (): BatchBaseInput | null => blocked.value ? null : ({
     voiceId: voiceId.value,
     model: model.value,
     format: format.value,

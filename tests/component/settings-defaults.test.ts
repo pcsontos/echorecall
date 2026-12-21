@@ -7,6 +7,7 @@ import type { Metadata } from '#core/client'
 import { UApp } from '#components'
 import SettingsPage from '~/pages/settings.vue'
 import GeneratePage from '~/pages/generate.vue'
+import { selectMenu } from './select-menu'
 
 // #148: the Defaults section of Settings (Paper "Section — Alapértékek" card) —
 // Voice / Model / Format defaults and the default Tags, saving without a Save button, and
@@ -68,9 +69,14 @@ function sanitizeTags(body: Record<string, unknown>): Metadata {
 // When set, the catalog answers only once the test releases it; catalogError fakes an unreachable Gateway.
 let catalogGate: Promise<void> | undefined
 let catalogError: string | undefined
+let catalogModels: typeof catalog.models | undefined
 registerEndpoint('/api/tts/catalog', defineEventHandler(async () => {
+  // As of the request: a later change in the test must not reach an answer already under way.
+  const answer = catalogError
+    ? { ...catalog, models: [], voicesByModel: {}, catalogError }
+    : { ...catalog, models: catalogModels ?? catalog.models }
   await catalogGate
-  return catalogError ? { ...catalog, voicesByModel: {}, catalogError } : catalog
+  return answer
 }))
 registerEndpoint(
   '/api/settings/defaults',
@@ -117,8 +123,15 @@ registerEndpoint(
   }),
 )
 // The Connection section on the same page loads too; it only needs answers.
-registerEndpoint('/api/settings/openai-key', () => ({ configured: false, source: 'none', secretConfigured: true }))
-registerEndpoint('/api/settings/openai-base-url', () => ({ source: 'none' }))
+// #242: once the address or the key is saved or removed there, or Retest runs, the Gateway answers `catalogErrorAfter`.
+let catalogErrorAfter: string | undefined
+const connectionAnswer = (answer: Record<string, unknown>) => defineEventHandler((event) => {
+  if (getMethod(event) !== 'GET') catalogError = catalogErrorAfter
+  return answer
+})
+registerEndpoint('/api/settings/openai-key', connectionAnswer({ configured: true, masked: 'sk-••••a3F9', source: 'ui', secretConfigured: true }))
+registerEndpoint('/api/settings/openai-key/test', connectionAnswer({ ok: true }))
+registerEndpoint('/api/settings/openai-base-url', connectionAnswer({ baseUrl: 'http://localhost:4000/v1', source: 'ui' }))
 
 function reset() {
   defaultTags = { artist: 'EchoRecall', album: 'Magyar nyelvleckék', genre: 'Speech', languages: ['hun', 'eng'] }
@@ -134,6 +147,8 @@ function reset() {
   loadGate = undefined
   catalogGate = undefined
   catalogError = undefined
+  catalogErrorAfter = undefined
+  catalogModels = undefined
 }
 reset()
 
@@ -366,6 +381,91 @@ describe('Settings — Defaults (#148)', () => {
       expect(menu.props('createItem')).toBe(false)
     })
   })
+  describe('why the Model menu offers no model (#242)', () => {
+    const hint = (w: VueWrapper) => section(w).find('[data-test="gen-default-model-hint"]')
+
+    it.each([
+      ['NO_BASE_URL', 'Nincs választható modell: hiányzik az átjáró címe.'],
+      ['NO_KEY', 'Nincs választható modell: hiányzik az API-kulcs.'],
+      ['UNAUTHORIZED', 'Nincs választható modell: az átjáró elutasította a kulcsot.'],
+      ['UNREACHABLE', 'Nincs választható modell: az átjáró nem érhető el.'],
+      ['TIMEOUT', 'Nincs választható modell: az átjáró nem érhető el.'],
+      ['UNKNOWN', 'Nincs választható modell: az átjáró nem érhető el.'],
+    ])('%s', async (code, text) => {
+      catalogError = code
+      const w = await mountPage()
+      await waitFor(() => hint(w).exists())
+      expect(hint(w).text()).toBe(text)
+    })
+
+    it('no speech model', async () => {
+      catalogModels = []
+      const w = await mountPage()
+      await waitFor(() => hint(w).exists())
+      expect(hint(w).text()).toBe('Nincs választható modell: az átjáró nem kínál beszédmodellt.')
+    })
+
+    it('says nothing while the models load, nor while the Gateway offers some', async () => {
+      const lists = gate()
+      catalogGate = lists.promise
+      const w = await mountPage()
+      expect(hint(w).exists()).toBe(false)
+      lists.release()
+      await waitFor(() => selectMenu(w, 'gen-default-model').props('disabled') === false)
+      expect(selectMenu(w, 'gen-default-model').props('disabled')).toBe(false)
+      expect(hint(w).exists()).toBe(false)
+    })
+
+    const saveUrl = async (w: VueWrapper) => {
+      const input = w.find('[data-test="base-url-input"]')
+      await input.setValue('http://localhost:5000/v1')
+      await input.trigger('keydown', { key: 'Enter' })
+    }
+    it.each([
+      ['a saved address', saveUrl],
+      ['a saved key', async (w: VueWrapper) => {
+        await w.find('[data-test="key-replace"]').trigger('click')
+        await settle()
+        await w.find('[data-test="key-input"]').setValue('sk-new')
+        await w.find('[data-test="key-input"]').trigger('keydown', { key: 'Enter' })
+      }],
+      ['Retest', (w: VueWrapper) => w.find('[data-test="key-test"]').trigger('click')],
+    ])('asks the Gateway again after %s', async (_, act) => {
+      catalogError = 'UNAUTHORIZED'
+      const w = await mountPage()
+      await waitFor(() => hint(w).exists())
+      await act(w)
+      await waitFor(() => !hint(w).exists() && selectMenu(w, 'gen-default-model').props('disabled') === false)
+      expect(hint(w).exists()).toBe(false)
+      expect(selectMenu(w, 'gen-default-model').props('items')).toContainEqual(expect.objectContaining({ id: 'voicestudio-omnivoice' }))
+    })
+
+    it('says why once the key is removed', async () => {
+      catalogErrorAfter = 'NO_KEY'
+      const w = await mountPage()
+      await w.find('[data-test="key-clear"]').trigger('click')
+      await settle()
+      w.findAllComponents({ name: 'ConfirmDialog' }).find((d) => d.props('open'))!.vm.$emit('confirm')
+      await waitFor(() => hint(w).exists())
+      expect(hint(w).text()).toBe('Nincs választható modell: hiányzik az API-kulcs.')
+    })
+
+    it('ignores the old address answering after the new one', async () => {
+      catalogError = 'UNREACHABLE'
+      const slow = gate()
+      catalogGate = slow.promise
+      const w = await mountPage()
+      catalogGate = undefined
+      await saveUrl(w)
+      await waitFor(() => selectMenu(w, 'gen-default-model').props('disabled') === false)
+      slow.release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await settle()
+      expect(hint(w).exists()).toBe(false)
+      expect(selectMenu(w, 'gen-default-model').props('items')).toContainEqual(expect.objectContaining({ id: 'voicestudio-omnivoice' }))
+    })
+  })
+
   it('saves a default Tag on blur or Enter, and nothing when the value is unchanged', async () => {
     let w = await mountPage()
     const artist = section(w).find('[data-test="default-artist"]')

@@ -7,6 +7,9 @@
 import type { Ref } from 'vue'
 import { parseBaseUrl } from '#core/client'
 
+/** The address or the key was saved or removed, or the connection retested (#242). */
+const emit = defineEmits<{ changed: [] }>()
+
 const { t } = useI18n()
 const {
   status,
@@ -43,7 +46,9 @@ async function tracked(flag: Ref<boolean>, save: () => Promise<boolean>): Promis
   const running = trackSave(save)
   pendingSaves.add(running)
   try {
-    return await running
+    const ok = await running
+    if (ok) emit('changed')
+    return ok
   } finally {
     pendingSaves.delete(running)
     flag.value = false
@@ -165,6 +170,7 @@ async function retest() {
   if (testing.value) return
   await Promise.all(pendingSaves)
   await testKey()
+  emit('changed')
   now.value = Date.now()
 }
 

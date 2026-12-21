@@ -82,6 +82,22 @@ const modelItems = computed(() => {
     ? [[noneItem.value, ...offered], [{ id: gen.values.model, label: gen.values.model }]]
     : withSaved(offered, gen.values.model)
 })
+/** Why the menu offers no model (#242); nothing while the models load or there are some. */
+const modelHint = computed(() => {
+  if (!catalogLoaded.value || catalog.value.models.length > 0) return undefined
+  const code = catalog.value.catalogError
+  const reason = !code ? 'noModel'
+    : code === 'NO_BASE_URL' ? 'noAddress'
+      : code === 'NO_KEY' ? 'noKey'
+        : code === 'UNAUTHORIZED' ? 'refused' : 'unreachable'
+  return t(`shell.settings.defaults.modelHint.${reason}`)
+})
+/** Ask the Gateway again; the model menu is shut meanwhile, as on the first load. */
+function reloadModels() {
+  catalogLoaded.value = false
+  void loadCatalog()
+}
+defineExpose({ reloadModels })
 const formatItems = computed(() =>
   withSaved(FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() })), gen.values.format),
 )
@@ -185,7 +201,7 @@ async function confirmReset() {
 
 const groupHeading = 'text-xs leading-4 font-semibold tracking-[0.08em] text-muted uppercase'
 // Paper's fields are 40 px high; size lg alone is 36 px.
-const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-muted', container: 'mt-0' }
+const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-muted', container: 'mt-0', help: 'mt-1.5 text-xs leading-4 text-muted' }
 </script>
 
 <template>
@@ -217,7 +233,7 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           </template>
         </USelectMenu>
       </UFormField>
-      <UFormField :label="t('settings.generationDefaults.fields.model')" :ui="fieldUi" class="min-w-0 flex-[1.4]">
+      <UFormField :label="t('settings.generationDefaults.fields.model')" :help="modelHint" :ui="fieldUi" class="min-w-0 flex-[1.4]">
         <USelectMenu
           data-test="gen-default-model"
           :model-value="gen.values.model || NONE"
@@ -240,6 +256,9 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
             <span v-if="modelWithdrawn && item.id === gen.values.model" class="ms-2 text-muted">{{ t('generateNext.settings.withdrawn') }}</span>
           </template>
         </USelectMenu>
+        <template v-if="modelHint" #help>
+          <span data-test="gen-default-model-hint">{{ modelHint }}</span>
+        </template>
       </UFormField>
       <UFormField :label="t('settings.generationDefaults.fields.format')" :ui="fieldUi" class="min-w-0 flex-[0.8]">
         <USelectMenu
