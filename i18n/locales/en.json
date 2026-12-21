@@ -186,7 +186,8 @@
       "providerOther": "Other",
       "model": "Model",
       "format": "Format",
-      "retained": "{id} (current)"
+      "retained": "{id} (current)",
+      "withdrawn": "no longer available"
     },
     "actionBar": {
       "saveQueue": "Save queue",
@@ -348,7 +349,8 @@
           "reaction": "only OmniVoice performs it; it will be sent to this model as text.",
           "tempo": "has no effect with this model and is left out of the text.",
           "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the Markup needs several requests, so the narrator may change within the recording.",
-          "voiceReplaced": "{voice} – not available with this model; using {replacement} instead"
+          "voiceReplaced": "{voice} – not available with this model; using {replacement} instead",
+          "modelWithdrawn": "the Gateway no longer offers it, so generating may fail. Choose another model."
         },
         "tempo": {
           "label": "Tempo",

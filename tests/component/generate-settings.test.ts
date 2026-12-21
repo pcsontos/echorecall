@@ -183,7 +183,9 @@ describe('Generate: Voice / Model / Format resolution', () => {
     const items = (select: Select) =>
       (selectMenu(w, select).props('items') as { id: string; label: string }[]).map((i) => [i.id, i.label])
     expect(items('voice')).toContainEqual(['retired-voice', 'retired-voice (jelenlegi)'])
-    expect(items('model')).toContainEqual(['retired-model', 'retired-model (jelenlegi)'])
+    // #241: a model the Gateway answered without is marked "no longer available", in its own group.
+    const models = (selectMenu(w, 'model').props('items') as { id: string }[][]).map((g) => g.map((i) => i.id))
+    expect(models.at(-1)).toEqual(['retired-model'])
     // Only the missing value is added: a catalog entry is not doubled.
     expect(items('voice').filter(([id]) => id === 'retired-voice')).toHaveLength(1)
     expect(w.find('[data-test="voice"]').text()).toContain('retired-voice (jelenlegi)')

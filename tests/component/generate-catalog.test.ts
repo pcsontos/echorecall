@@ -83,7 +83,7 @@ async function mountPage() {
 const notice = (w: VueWrapper) => w.find('[data-test="gateway-notice"]')
 const status = (w: VueWrapper) => w.find('[data-test="catalog-status"]')
 const menuIds = (w: VueWrapper, select: 'voice' | 'model') =>
-  (selectMenu(w, select).props('items') as { id: string }[]).map((i) => i.id)
+  (selectMenu(w, select).props('items') as ({ id: string } | { id: string }[])[]).flat().map((i) => i.id)
 const disabled = (w: VueWrapper, test: string) => w.find(`[data-test="${test}"]`).attributes('disabled') !== undefined
 
 async function addText(w: VueWrapper, text: string) {
@@ -216,5 +216,79 @@ describe('Generate: the Model menu holds only the Gateway\'s speech models (#240
     expect(link.text()).toBe('Kulcs megadása')
     expect(link.attributes('href')).toBe('/settings#connection')
     expectBlocked(w, 'Generálni API-kulcs nélkül nem lehet.')
+  })
+})
+
+describe('Generate: a model the Gateway no longer offers stays marked where it is used (#241)', () => {
+  // Paper "Átjáró kötelező (#226)" › "4 · Generálás — A modell már nem elérhető".
+
+  it('keeps the selected model marked in its own group, with a warning, and generating starts', async () => {
+    configured = { model: 'tts-1' }
+    const w = await mountPage()
+
+    const items = selectMenu(w, 'model').props('items') as { id: string }[][]
+    expect(items.map((g) => g.map((i) => i.id))).toEqual([['voicestudio-omnivoice', 'voicestudio-kittentts'], ['tts-1']])
+    expect(selectMenu(w, 'model').text()).toContain('Modell')
+    expect(selectMenu(w, 'model').text()).not.toContain('Egyéb')
+    expect(w.find('[data-test="model-warning"]').text())
+      .toBe('tts-1 – az átjáró már nem kínálja, ezért a generálás hibára futhat. Válassz másik modellt.')
+    expect(notice(w).exists()).toBe(false)
+
+    await addText(w, 'Szia!')
+    expect(w.find('[data-test="queue-row-model-gone"]').text()).toBe('tts-1 már nem elérhető')
+    expect(w.find('[data-test="generate-blocked"]').exists()).toBe(false)
+    await w.find('[data-test="action-generate"]').trigger('click')
+    await settle()
+    expect(posted).toMatchObject([{ model: 'tts-1' }])
+  })
+
+  it('drops the model from the menu once another one is chosen; the Queue item keeps its mark', async () => {
+    configured = { model: 'tts-1' }
+    const w = await mountPage()
+    await addText(w, 'Szia!')
+
+    selectMenu(w, 'model').vm.$emit('update:modelValue', 'voicestudio-kittentts')
+    await settle()
+
+    expect(menuIds(w, 'model')).toEqual(['voicestudio-omnivoice', 'voicestudio-kittentts'])
+    expect(w.find('[data-test="model-warning"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="queue-row-model-gone"]')).toHaveLength(1)
+  })
+
+  it('marks the retained model in the open Model menu', async () => {
+    configured = { model: 'tts-1' }
+    const w = await mountPage()
+    await w.find('[data-test="model"]').trigger('click')
+    await settle()
+
+    const options = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace(/\s+/g, ' ').trim())
+    expect(options).toEqual(['voicestudio-omnivoice', 'voicestudio-kittentts', 'tts-1 már nem elérhető'])
+  })
+
+  it('does not mark Queue items while generating is blocked for want of any speech model', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    const w = await mountPage()
+    const file = new File([JSON.stringify({
+      schema: 'echorecall.queue',
+      version: 1,
+      items: [{ text: 'saved', voiceId: 'coral', model: 'tts-1', format: 'mp3', metadata: {}, source: 'text' }],
+    })], 'queue.json', { type: 'application/json' })
+    const input = w.find('[data-test="queue-file-input"]')
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
+    await input.trigger('change')
+    await settle()
+
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toHaveLength(1)
+    expect(w.find('[data-test="queue-row-model-gone"]').exists()).toBe(false)
+  })
+
+  it('does not mark a model while the Gateway cannot be reached', async () => {
+    catalogResponse = failed('UNREACHABLE')
+    configured = { model: 'tts-1' }
+    const w = await mountPage()
+    await addText(w, 'Szia!')
+
+    expect(w.find('[data-test="model-warning"]').exists()).toBe(false)
+    expect(w.find('[data-test="queue-row-model-gone"]').exists()).toBe(false)
   })
 })

@@ -15,7 +15,7 @@ import type { GenerationDefaultField } from '../../composables/useGenerationDefa
 const { t } = useI18n()
 const tags = useDefaultTags()
 const gen = useGenerationDefaults()
-const { catalog, loaded: catalogLoaded, loadCatalog } = useSpeechCatalog()
+const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCatalog()
 const { trackSave } = useSettingsSaveStatus()
 
 // A group is editable only once its saved values have loaded: every save is a full
@@ -74,9 +74,14 @@ function useTypedVoice() {
   void chooseGen('voiceId', typedVoice.value)
   voiceOpen.value = false
 }
-const modelItems = computed(() =>
-  withSaved(catalog.value.models.map((m) => ({ id: m.id, label: m.label })), gen.values.model),
-)
+// #241: a saved model the Gateway no longer offers stays, marked, in its own group, as on Generate.
+const modelWithdrawn = computed(() => isWithdrawn(gen.values.model))
+const modelItems = computed(() => {
+  const offered = catalog.value.models.map((m) => ({ id: m.id, label: m.label }))
+  return modelWithdrawn.value
+    ? [[noneItem.value, ...offered], [{ id: gen.values.model, label: gen.values.model }]]
+    : withSaved(offered, gen.values.model)
+})
 const formatItems = computed(() =>
   withSaved(FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() })), gen.values.format),
 )
@@ -223,9 +228,18 @@ const fieldUi = { root: 'gap-1.5', label: 'text-sm leading-4 font-medium text-mu
           :disabled="!genReady || !catalogLoaded"
           size="lg"
           class="w-full"
-          :ui="{ base: gen.values.model ? 'h-10 font-mono' : 'h-10' }"
+          :ui="{ base: [gen.values.model ? 'h-10 font-mono' : 'h-10', modelWithdrawn && 'ring-primary'] }"
           @update:model-value="(v: string) => chooseGen('model', v)"
-        />
+        >
+          <template v-if="modelWithdrawn" #default>
+            {{ gen.values.model }}
+            <span data-test="gen-default-model-gone" class="ms-2 font-sans text-muted">{{ t('generateNext.settings.withdrawn') }}</span>
+          </template>
+          <template #item-label="{ item }">
+            {{ item.label }}
+            <span v-if="modelWithdrawn && item.id === gen.values.model" class="ms-2 text-muted">{{ t('generateNext.settings.withdrawn') }}</span>
+          </template>
+        </USelectMenu>
       </UFormField>
       <UFormField :label="t('settings.generationDefaults.fields.format')" :ui="fieldUi" class="min-w-0 flex-[0.8]">
         <USelectMenu

@@ -32,5 +32,12 @@ export function useSpeechCatalog() {
     }
   }
 
-  return { catalog, loaded, loadCatalog }
+  /**
+   * A model the Gateway answered without (#241): kept where it is used, but marked. Never while
+   * the lists load or the Gateway cannot be asked, when no answer says it is gone.
+   */
+  const isWithdrawn = (model: string | undefined) =>
+    Boolean(model) && loaded.value && !catalog.value.catalogError && !catalog.value.models.some((m) => m.id === model)
+
+  return { catalog, loaded, loadCatalog, isWithdrawn }
 }

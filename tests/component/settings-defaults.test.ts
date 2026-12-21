@@ -306,6 +306,26 @@ describe('Settings — Defaults (#148)', () => {
       expect(genPuts[0]).toEqual({ voiceId: 'nova', model: 'voicestudio-omnivoice' })
     })
 
+    it('keeps a saved model the Gateway no longer offers, marked (#241)', async () => {
+      generationDefaults = { model: 'tts-1' }
+      const w = await mountPage()
+      await waitFor(() => section(w).find('[data-test="gen-default-model-gone"]').exists())
+      const menu = w.findAllComponents({ name: 'USelectMenu' })
+        .find((c) => c.attributes('data-test') === 'gen-default-model' || c.find('[data-test="gen-default-model"]').exists())!
+      expect((menu.props('items') as { id: string }[][]).map((g) => g.map((i) => i.id)))
+        .toEqual([['__none__', 'gpt-4o-mini-tts', 'voicestudio-omnivoice'], ['tts-1']])
+      expect(menu.text()).toContain('tts-1 már nem elérhető')
+      expect(section(w).find('[data-test="gen-default-model-gone"]').text()).toBe('már nem elérhető')
+    })
+
+    it('does not mark the saved model while the Gateway cannot be reached', async () => {
+      catalogError = 'UNREACHABLE'
+      generationDefaults = { model: 'tts-1' }
+      const w = await mountPage()
+      await settle()
+      expect(section(w).find('[data-test="gen-default-model-gone"]').exists()).toBe(false)
+    })
+
     it('shuts the model menu until the voice lists have loaded', async () => {
       const lists = gate()
       catalogGate = lists.promise
