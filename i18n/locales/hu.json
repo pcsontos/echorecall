@@ -600,6 +600,13 @@
         "voiceGroup": "Hang",
         "tagsGroup": "Címkék",
         "none": "Nincs alapérték",
+        "modelHint": {
+          "noAddress": "Nincs választható modell: hiányzik az átjáró címe.",
+          "noKey": "Nincs választható modell: hiányzik az API-kulcs.",
+          "refused": "Nincs választható modell: az átjáró elutasította a kulcsot.",
+          "unreachable": "Nincs választható modell: az átjáró nem érhető el.",
+          "noModel": "Nincs választható modell: az átjáró nem kínál beszédmodellt."
+        },
         "resetAll": "Minden alapérték visszaállítása",
         "resetConfirm": {
           "title": "Visszaállítod az összes alapértéket?",

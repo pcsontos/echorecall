@@ -20,16 +20,22 @@ export function useSpeechCatalog() {
   /** The catalog request has answered (with the Gateway's lists, or with its error). */
   const loaded = ref(false)
 
+  // Only the newest request counts: an old address may time out after the new one answered (#242).
+  let newest = 0
+
   async function loadCatalog() {
+    const request = ++newest
+    let answer: SpeechCatalog
     try {
-      catalog.value = await $fetch<SpeechCatalog>('/api/tts/catalog')
-      loaded.value = true
+      answer = await $fetch<SpeechCatalog>('/api/tts/catalog')
     } catch {
       // Our own catalog route is best-effort. Gateway discovery errors arrive as
       // a 200 payload with catalogError set; a failed fetch reports UNKNOWN (#154, #240).
-      catalog.value = { ...builtinCatalog(), catalogError: 'UNKNOWN' }
-      loaded.value = true
+      answer = { ...builtinCatalog(), catalogError: 'UNKNOWN' }
     }
+    if (request !== newest) return
+    catalog.value = answer
+    loaded.value = true
   }
 
   /**

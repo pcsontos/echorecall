@@ -26,11 +26,12 @@ export function useBatchImport() {
 
   /**
    * `base` may still be loading: the state reads `reading` until it arrives. `voicesByModel` is
-   * read once it has (#232), so the Gateway's lists are in by then.
+   * read once it has (#232), so the Gateway's lists are in by then. A `null` base cancels the
+   * import: nothing can be generated, so the items would have no usable model (#242).
    */
   async function selectBatchFile(
     file: File,
-    base: BatchBaseInput | Promise<BatchBaseInput>,
+    base: BatchBaseInput | null | Promise<BatchBaseInput | null>,
     voicesByModel?: () => ParseBatchRequest['voicesByModel'],
   ): Promise<void> {
     const filename = file.name
@@ -51,7 +52,12 @@ export function useBatchImport() {
     }
 
     state.value = { status: 'reading', filename }
-    const frozenBase = structuredClone(await base)
+    const resolvedBase = await base
+    if (!resolvedBase) {
+      cancelBatchImport()
+      return
+    }
+    const frozenBase = structuredClone(resolvedBase)
     let content: string
     try {
       content = await file.text()

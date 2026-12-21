@@ -97,8 +97,16 @@ function expectBlocked(w: VueWrapper, reason: string) {
   expect(selectMenu(w, 'model').props('disabled')).toBe(true)
   expect(disabled(w, 'voice-preview')).toBe(true)
   expect(disabled(w, 'add-text-submit')).toBe(true)
+  expect(disabled(w, 'action-import-batch')).toBe(true)
   expect(disabled(w, 'action-generate')).toBe(true)
   expect(w.find('[data-test="generate-blocked"]').text()).toBe(reason)
+}
+
+async function pick(w: VueWrapper, input: string, file: File) {
+  const el = w.find(`[data-test="${input}"]`)
+  Object.defineProperty(el.element, 'files', { configurable: true, value: [file] })
+  await el.trigger('change')
+  await settle()
 }
 
 describe('Generate: the Model menu holds only the Gateway\'s speech models (#240)', () => {
@@ -133,6 +141,67 @@ describe('Generate: the Model menu holds only the Gateway\'s speech models (#240
     expect(notice(w).exists()).toBe(false)
     expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-omnivoice')
     expect(disabled(w, 'add-text-submit')).toBe(false)
+    expect(disabled(w, 'action-import-batch')).toBe(false)
+  })
+
+  it('imports a batch while the Gateway cannot be reached but a model is selected (#242)', async () => {
+    catalogResponse = failed('UNREACHABLE')
+    configured = { model: 'voicestudio-omnivoice' }
+    const w = await mountPage()
+    expect(disabled(w, 'action-import-batch')).toBe(false)
+
+    await pick(w, 'batch-file-input', new File(['Egy sor'], 'sorok.txt', { type: 'text/plain' }))
+    await w.findAllComponents({ name: 'UButton' })
+      .find((b) => b.attributes('data-test') === 'batch-preview-confirm')!.trigger('click')
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([{ model: 'voicestudio-omnivoice' }])
+  })
+
+  it('drops a batch file picked during the page load when generating turns out to be disabled (#242)', async () => {
+    catalogResponse = failed('NO_KEY')
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File(['Egy sor'], 'sorok.txt', { type: 'text/plain' }))
+    expect(w.find('[data-test="batch-import-status"]').text()).toContain('sorok.txt')
+    release()
+    await settle()
+
+    expect(w.findComponent({ name: 'BatchImportPreviewDialog' }).exists()).toBe(false)
+    expect(w.find('[data-test="batch-import-status"]').text()).toBe('')
+    expect(disabled(w, 'action-import-batch')).toBe(true)
+
+    // The picker may have been opened during the load, and the file picked only now.
+    await pick(w, 'batch-file-input', new File(['Egy sor'], 'sorok.txt', { type: 'text/plain' }))
+    expect(w.findComponent({ name: 'BatchImportPreviewDialog' }).exists()).toBe(false)
+  })
+
+  it('adds nothing from an open preview once generating is disabled (#242)', async () => {
+    catalogResponse = failed('UNREACHABLE')
+    configured = { model: 'voicestudio-omnivoice' }
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File(['Egy sor'], 'sorok.txt', { type: 'text/plain' }))
+    // "Újrapróbálás" was clicked before the pick; its answer arrives while the preview is open.
+    catalogResponse = failed('NO_KEY')
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+    await w.findAllComponents({ name: 'UButton' })
+      .find((b) => b.attributes('data-test') === 'batch-preview-confirm')!.trigger('click')
+    await settle()
+
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
+    expect(w.findComponent({ name: 'BatchImportPreviewDialog' }).exists()).toBe(false)
+  })
+
+  it.each(['NO_BASE_URL', 'NO_KEY', 'UNREACHABLE', undefined])('loads a queue file whatever the Gateway answers: %s (#242)', async (code) => {
+    catalogResponse = code ? failed(code) : { ...withGateway, models: [] }
+    const w = await mountPage()
+    await pick(w, 'queue-file-input', new File([JSON.stringify({
+      schema: 'echorecall.queue',
+      version: 1,
+      items: [{ text: 'mentett', voiceId: 'coral', model: 'tts-1', format: 'mp3', metadata: {}, source: 'text' }],
+    })], 'queue.json', { type: 'application/json' }))
+    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(1)
   })
 
   it('does not keep the model the retry picked as the last used one', async () => {
