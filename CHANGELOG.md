@@ -2,6 +2,41 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.0.0 — December 21, 2026
+
+EchoRecall now talks only to the Gateway you give it, and offers only the Models
+that Gateway has.
+
+### 💥 Breaking Changes
+
+- **The Gateway address is required**: Without an address nothing is sent
+  anywhere. Until now EchoRecall silently used the public OpenAI API. If you use
+  OpenAI without an address, enter one in Settings, Connection, or set
+  `NUXT_OPENAI_BASE_URL`. `https://api.openai.com/v1` can be entered, but we have
+  not tried it, and the Model menu may then also list Models that are not for
+  speech. The `OPENAI_BASE_URL` variable is not used.
+- **Only the Gateway's Models**: `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` are no
+  longer always in the Model menu, only when the Gateway offers them. Without a
+  saved default, the Gateway's first Model is selected.
+- **The API needs a Model**: `POST /api/generations` without a `model` is refused
+  with `INVALID_MODEL`. Until now it used `gpt-4o-mini-tts`.
+
+### ✨ New Features
+
+- **Generate says what is missing**: Without an address, an API key or a speech
+  Model, a notice names the reason and leads to Settings, and generating is
+  disabled. If the Gateway cannot be reached or refuses the key, you only get a
+  warning as long as a Model is selected.
+- **Try again**: When the Gateway cannot be reached or offers no speech Model,
+  "Try again" asks it for its Models without reloading the page.
+- **Models that are gone are marked**: A Model the Gateway no longer offers stays
+  where you use it, on Generate, in the Queue and in Settings, Defaults, marked
+  as no longer available. You can still try to generate with it.
+- **Missing address in the sidebar and Settings**: The sidebar shows when no
+  Gateway is set, and Settings marks the address as required.
+
+The Library, playing and editing Tags work without a Gateway.
+
 ## v1.3.0 — December 21, 2026
 
 Each Model now offers its own Voices, so a Voice always fits the Model it is
