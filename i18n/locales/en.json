@@ -186,14 +186,7 @@
       "providerOther": "Other",
       "model": "Model",
       "format": "Format",
-      "retained": "{id} (current)",
-      "catalogError": {
-        "UNREACHABLE": "Could not load extra voices and models from the speech gateway. Built-in options are still available.",
-        "UNAUTHORIZED": "The speech gateway rejected the API key, so extra voices and models could not be loaded. Built-in options are still available.",
-        "TIMEOUT": "The speech gateway did not respond in time. Built-in voices and models are still available.",
-        "UNKNOWN": "Could not load extra voices and models from the speech gateway. Built-in options are still available.",
-        "NO_KEY": "No API key is configured, so extra voices and models could not be loaded. Built-in options are still available."
-      }
+      "retained": "{id} (current)"
     },
     "actionBar": {
       "saveQueue": "Save queue",
@@ -291,6 +284,27 @@
         "description": "Recordings are made through the speech Gateway, and its address is not set yet. Meanwhile you can write the text and the tags.",
         "action": "Set address"
       },
+      "gatewayNoKey": {
+        "title": "No API key set",
+        "description": "The Gateway address is set, but you cannot generate without a key.",
+        "action": "Set key"
+      },
+      "gatewayRefused": {
+        "title": "The Gateway refused the key",
+        "description": "Check the API key in Settings. The selected model is kept.",
+        "descriptionNoModel": "Check the API key in Settings."
+      },
+      "gatewayUnreachable": {
+        "title": "The Gateway cannot be reached",
+        "description": "The list of models cannot be loaded now; the selected model is kept. Check that the Gateway is running.",
+        "descriptionNoModel": "The list of models cannot be loaded now. Check that the Gateway is running."
+      },
+      "gatewayNoModel": {
+        "title": "The Gateway offers no speech model",
+        "description": "The Gateway answers, but no speech model is available with this key. Check the key’s models on the Gateway."
+      },
+      "gatewaySettings": "Settings",
+      "gatewayRetry": "Try again",
       "composer": {
         "label": "Text to record",
         "preview": "Preview voices on openai.fm (opens a new tab)",
@@ -362,7 +376,9 @@
         "generate": "Generate {count} recording | Generate {count} recordings",
         "retry": "Retry",
         "import": "Import",
-        "generateBlocked": "You can generate once the Gateway address is set."
+        "generateBlocked": "You can generate once the Gateway address is set.",
+        "generateBlockedNoKey": "You cannot generate without an API key.",
+        "generateBlockedNoModel": "You cannot generate without a speech model."
       },
       "tags": {
         "title": "Tags",

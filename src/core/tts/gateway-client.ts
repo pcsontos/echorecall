@@ -1,7 +1,7 @@
 import OpenAI from 'openai'
 import { mapConnectionError } from '../settings/api-key'
 import { mergeSpeechCatalog, type ConnectionTestCode, type GatewayRate, type SpeechCatalog } from './catalog'
-import { MODELS, VOICES } from './provider'
+import { VOICES } from './provider'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 
@@ -206,18 +206,18 @@ export function createSpeechGatewayClient(deps: SpeechGatewayClientDeps): Speech
 }
 
 /**
- * The Generate catalog: built-ins merged with what the Gateway lists. No address gives the
- * built-ins with NO_BASE_URL, no key the built-ins alone; a discovery failure gives the built-ins
- * with its error code. Only an address and a key make a request.
+ * The Generate catalog: the built-in voices merged with what the Gateway lists; models come only
+ * from the Gateway (#240). No address gives NO_BASE_URL, no key NO_KEY, a discovery failure its
+ * error code, each with no model. Only an address and a key make a request.
  */
 export async function loadSpeechCatalog(
   deps: Omit<SpeechGatewayClientDeps, 'apiKey' | 'baseURL'> & { apiKey?: string; baseURL?: string },
 ): Promise<SpeechCatalog> {
-  const builtins = { builtinVoices: VOICES, builtinModels: MODELS }
+  const builtins = { builtinVoices: VOICES }
   // #238: without an address nothing is asked; the page disables generating.
   const { apiKey, baseURL } = deps
   if (!baseURL) return { ...mergeSpeechCatalog({ ...builtins, catalogError: 'NO_BASE_URL' }), rates: {} }
-  if (!apiKey) return { ...mergeSpeechCatalog(builtins), rates: {} }
+  if (!apiKey) return { ...mergeSpeechCatalog({ ...builtins, catalogError: 'NO_KEY' }), rates: {} }
   try {
     const client = createSpeechGatewayClient({ ...deps, apiKey, baseURL })
     const [gatewayModels, rates] = await Promise.all([client.listModels(), client.listRates()])

@@ -34,7 +34,10 @@ const props = defineProps<{
   rates?: Readonly<Record<string, GatewayRate>>
   /** A line for the warning list, e.g. why the voice was replaced on page load (#230). */
   voiceWarning?: string
-  /** #238: no Gateway address. Voice, Model, preview and adding are disabled, Voice and Model show "–". */
+  /**
+   * Nothing to generate with (#238, #240): no Gateway address, no key, or no speech model. Voice,
+   * Model, preview and adding are disabled, Voice and Model show "–".
+   */
   noGateway?: boolean
 }>()
 const emit = defineEmits<{

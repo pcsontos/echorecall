@@ -67,14 +67,12 @@ describe('Generate: no Gateway address (#238)', () => {
     const w = await mountPage()
     await loadQueue(w)
 
-    const notice = w.find('[data-test="gateway-missing"]')
+    const notice = w.find('[data-test="gateway-notice"]')
     expect(notice.text()).toContain('Add meg az átjáró címét')
     expect(notice.text()).toContain('még nincs megadva a címe')
-    const link = notice.find('[data-test="gateway-missing-settings"]')
+    const link = notice.find('[data-test="gateway-notice-settings"]')
     expect(link.text()).toBe('Cím megadása')
     expect(link.attributes('href')).toBe('/settings#connection')
-    // The general discovery warning is not shown on top of it.
-    expect(w.find('[data-test="catalog-notice"]').exists()).toBe(false)
     expect(w.find('[data-test="catalog-status"]').text()).toContain('Add meg az átjáró címét')
 
     expect(selectMenu(w, 'voice').props('disabled')).toBe(true)
@@ -113,9 +111,9 @@ describe('Generate: no Gateway address (#238)', () => {
 
     it('says the same in English', async () => {
       const w = await mountPage()
-      const notice = w.find('[data-test="gateway-missing"]')
+      const notice = w.find('[data-test="gateway-notice"]')
       expect(notice.text()).toContain('Set the Gateway address')
-      expect(notice.find('[data-test="gateway-missing-settings"]').text()).toBe('Set address')
+      expect(notice.find('[data-test="gateway-notice-settings"]').text()).toBe('Set address')
       expect(w.find('[data-test="generate-blocked"]').text()).toBe('You can generate once the Gateway address is set.')
     })
   })

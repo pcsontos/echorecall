@@ -186,14 +186,7 @@
       "providerOther": "Egyéb",
       "model": "Modell",
       "format": "Formátum",
-      "retained": "{id} (jelenlegi)",
-      "catalogError": {
-        "UNREACHABLE": "A beszédátjáró extra hangjai és modelljei nem tölthetők be. A beépített lehetőségek továbbra is elérhetők.",
-        "UNAUTHORIZED": "A beszédátjáró elutasította az API-kulcsot, ezért az extra hangok és modellek nem tölthetők be. A beépített lehetőségek továbbra is elérhetők.",
-        "TIMEOUT": "A beszédátjáró nem válaszolt időben. A beépített hangok és modellek továbbra is elérhetők.",
-        "UNKNOWN": "A beszédátjáró extra hangjai és modelljei nem tölthetők be. A beépített lehetőségek továbbra is elérhetők.",
-        "NO_KEY": "Nincs beállítva API-kulcs, ezért az extra hangok és modellek nem tölthetők be. A beépített lehetőségek továbbra is elérhetők."
-      }
+      "retained": "{id} (jelenlegi)"
     },
     "actionBar": {
       "saveQueue": "Sor mentése",
@@ -291,6 +284,27 @@
         "description": "A felvételek a beszédátjárón keresztül készülnek, és még nincs megadva a címe. Addig is megírhatod a szöveget és a címkéket.",
         "action": "Cím megadása"
       },
+      "gatewayNoKey": {
+        "title": "Nincs megadva API-kulcs",
+        "description": "Az átjáró címe megvan, de kulcs nélkül nem lehet generálni.",
+        "action": "Kulcs megadása"
+      },
+      "gatewayRefused": {
+        "title": "Az átjáró elutasította a kulcsot",
+        "description": "Ellenőrizd az API-kulcsot a Beállításokban. A beállított modell megmaradt.",
+        "descriptionNoModel": "Ellenőrizd az API-kulcsot a Beállításokban."
+      },
+      "gatewayUnreachable": {
+        "title": "Az átjáró nem érhető el",
+        "description": "A modellek listája most nem tölthető be, a beállított modell megmaradt. Ellenőrizd, hogy fut-e az átjáró.",
+        "descriptionNoModel": "A modellek listája most nem tölthető be. Ellenőrizd, hogy fut-e az átjáró."
+      },
+      "gatewayNoModel": {
+        "title": "Az átjáró nem kínál beszédmodellt",
+        "description": "Az átjáró válaszol, de ezzel a kulccsal egy beszédmodell sem érhető el. Ellenőrizd a kulcs modelljeit az átjárón."
+      },
+      "gatewaySettings": "Beállítások",
+      "gatewayRetry": "Újrapróbálás",
       "composer": {
         "label": "Felolvasandó szöveg",
         "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
@@ -362,7 +376,9 @@
         "generate": "{count} felvétel generálása",
         "retry": "Újrapróbálás",
         "import": "Importálás",
-        "generateBlocked": "Generálni az átjáró megadása után lehet."
+        "generateBlocked": "Generálni az átjáró megadása után lehet.",
+        "generateBlockedNoKey": "Generálni API-kulcs nélkül nem lehet.",
+        "generateBlockedNoModel": "Generálni beszédmodell nélkül nem lehet."
       },
       "tags": {
         "title": "Címkék",

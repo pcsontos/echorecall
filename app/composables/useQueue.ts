@@ -90,7 +90,8 @@ export interface UseQueueOptions {
 export function useQueue(options?: UseQueueOptions) {
   const items = ref<QueueItem[]>([])
   const voiceId = ref('')
-  const model = ref<Model>('gpt-4o-mini-tts')
+  // Set by the page once the Gateway's models are in (#240): there is no fixed default model.
+  const model = ref<Model>('')
   const format = ref<Format>('mp3')
   const speed = ref(1)
   // Form-level metadata applied to every newly-added row (US2). Each row gets its

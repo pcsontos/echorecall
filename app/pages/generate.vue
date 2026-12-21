@@ -76,16 +76,40 @@ function reconcileVoice(bar: { voiceId: string; model: string }): string {
   replacedVoice.value = { voice: bar.voiceId, replacement: first.id }
   return first.id
 }
-/** #238: no Gateway address, so nothing can be sent: Voice, Model, preview, adding and generating wait. */
-const gatewayMissing = computed(() => catalog.value.catalogError === 'NO_BASE_URL')
-// #154: Gateway discovery failed (or the catalog request did), so only the built-ins are offered.
-const catalogNotice = computed(() => {
+/**
+ * What the Gateway's answer means for Generate (#238, #240; Paper "Átjáró kötelező (#226)").
+ * `blocked` names why nothing can be generated: no address, no key, or no model to generate with.
+ * An unreachable Gateway or a refused key only warns while a model is selected.
+ */
+const gatewayNotice = computed(() => {
+  if (!catalogLoaded.value || !settings.ready.value) return null
   const code = catalog.value.catalogError
-  if (gatewayMissing.value) {
-    return `${t('shell.generate.gatewayMissing.title')} ${t('shell.generate.gatewayMissing.description')}`
+  const noModel = !model.value
+  if (code === 'NO_BASE_URL') return { key: 'gatewayMissing', action: 'gatewayMissing.action', retry: false, blocked: 'generateBlocked' }
+  if (code === 'NO_KEY') return { key: 'gatewayNoKey', action: 'gatewayNoKey.action', retry: false, blocked: 'generateBlockedNoKey' }
+  const blocked = noModel ? 'generateBlockedNoModel' : undefined
+  if (code === 'UNAUTHORIZED') {
+    return { key: 'gatewayRefused', description: noModel ? 'descriptionNoModel' : undefined, action: 'gatewaySettings', retry: false, blocked }
   }
-  return code ? t(`generateNext.settings.catalogError.${code}`) : ''
+  if (code) {
+    return { key: 'gatewayUnreachable', description: noModel ? 'descriptionNoModel' : undefined, action: 'gatewaySettings', retry: true, blocked }
+  }
+  if (catalog.value.models.length === 0) return { key: 'gatewayNoModel', action: 'gatewaySettings', retry: true, blocked: 'generateBlockedNoModel' }
+  return null
 })
+const noticeTitle = computed(() => gatewayNotice.value ? t(`shell.generate.${gatewayNotice.value.key}.title`) : '')
+const noticeDescription = computed(() => gatewayNotice.value
+  ? t(`shell.generate.${gatewayNotice.value.key}.${gatewayNotice.value.description ?? 'description'}`)
+  : '')
+const catalogNotice = computed(() => gatewayNotice.value ? `${noticeTitle.value} ${noticeDescription.value}` : '')
+/** Voice, Model, preview, adding and generating wait: there is nothing to generate with. */
+const blocked = computed(() => Boolean(gatewayNotice.value?.blocked))
+/** "Újrapróbálás": ask the Gateway again; a page without a model takes its first one. */
+async function retryCatalog() {
+  await loadCatalog()
+  const first = catalog.value.models[0]?.id
+  if (!model.value && first) chooseModel(first)
+}
 const {
   recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
 } = useRecentRecordings()
@@ -101,7 +125,7 @@ const runItems = ref<QueueItem[]>([])
 
 /** Generate the given Queue items: each success leaves the Queue, failures stay. */
 async function run(target: QueueItem[]) {
-  if (target.length === 0 || generating.value || gatewayMissing.value) return
+  if (target.length === 0 || generating.value || blocked.value) return
   // Stamp the Tags onto un-edited items, then derive Title + Track.
   // A failed item keeps the Track of its first attempt: earlier items may have left the
   // Queue since, and renumbering it by its new position would repeat a used number.
@@ -280,41 +304,39 @@ onMounted(async () => {
         </h1>
       </header>
 
-      <!-- #238: no Gateway address (Paper "Átjáró kötelező (#226)" › 1). Not aria-hidden like the
-           #154 notice: its button to Settings must stay reachable. The status region announces it. -->
+      <!-- #238, #240: the Gateway's state (Paper "Átjáró kötelező (#226)" › 1–3, "6 · Állapotok").
+           Not aria-hidden: its buttons must stay reachable. The status region announces it. -->
       <UAlert
-        v-if="gatewayMissing"
-        data-test="gateway-missing"
+        v-if="gatewayNotice"
+        data-test="gateway-notice"
         color="primary"
         variant="soft"
         orientation="horizontal"
         icon="i-lucide-triangle-alert"
-        :title="t('shell.generate.gatewayMissing.title')"
-        :description="t('shell.generate.gatewayMissing.description')"
+        :title="noticeTitle"
+        :description="noticeDescription"
         :ui="{ title: 'text-sm font-semibold text-highlighted', description: 'text-[13px] leading-[18px] text-highlighted', wrapper: 'gap-0.5', icon: 'size-4.5' }"
       >
         <template #actions>
           <UButton
-            data-test="gateway-missing-settings"
+            data-test="gateway-notice-settings"
             to="/settings#connection"
             color="neutral"
+            :variant="gatewayNotice.retry ? 'ghost' : 'outline'"
+            :label="t(`shell.generate.${gatewayNotice.action}`)"
+            :class="['h-8 px-3 font-semibold', !gatewayNotice.retry && 'bg-default']"
+          />
+          <UButton
+            v-if="gatewayNotice.retry"
+            data-test="gateway-notice-retry"
+            color="neutral"
             variant="outline"
-            :label="t('shell.generate.gatewayMissing.action')"
+            :label="t('shell.generate.gatewayRetry')"
             class="h-8 bg-default px-3 font-semibold"
+            @click="retryCatalog"
           />
         </template>
       </UAlert>
-      <!-- #154: Gateway discovery failed, so the menus hold only the built-ins. Visible notice
-           only (aria-hidden): screen readers hear it once, from the catalog-status region below. -->
-      <UAlert
-        v-else-if="catalogNotice"
-        data-test="catalog-notice"
-        aria-hidden="true"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-triangle-alert"
-        :description="catalogNotice"
-      />
 
       <Composer
         :voice-id="voiceId"
@@ -325,7 +347,7 @@ onMounted(async () => {
         :models="catalog.models"
         :rates="catalog.rates"
         :voice-warning="voiceWarning"
-        :no-gateway="gatewayMissing"
+        :no-gateway="blocked"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
         @update:format="(v: Format) => settings.set('format', v)"
@@ -369,7 +391,7 @@ onMounted(async () => {
       :file-error="fileError"
       :importing="batchImporting"
       :voice-label="voiceLabel"
-      :blocked-reason="gatewayMissing ? t('shell.generate.queue.generateBlocked') : undefined"
+      :blocked-reason="gatewayNotice?.blocked ? t(`shell.generate.queue.${gatewayNotice.blocked}`) : undefined"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"

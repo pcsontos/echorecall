@@ -99,11 +99,6 @@ const BATCH_IMPORT_PATHS = [
 /** Every user-visible leaf added by Feature 009 (gateway catalog + Settings URL). */
 const GATEWAY_PATHS = [
   'generateNext.settings.retained',
-  'generateNext.settings.catalogError.UNREACHABLE',
-  'generateNext.settings.catalogError.UNAUTHORIZED',
-  'generateNext.settings.catalogError.TIMEOUT',
-  'generateNext.settings.catalogError.UNKNOWN',
-  'generateNext.settings.catalogError.NO_KEY',
   'settings.openaiKey.baseUrlPlaceholder',
   'settings.openaiKey.testCodes.NO_KEY',
   'settings.openaiKey.testCodes.UNREACHABLE',
