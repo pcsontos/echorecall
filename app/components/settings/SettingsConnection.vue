@@ -94,20 +94,26 @@ async function commitKey(via: 'enter' | 'blur') {
 }
 
 // ── Gateway URL ────────────────────────────────────────────────────────────────────
+// The address is required (#239): with none, the source column says so and a help line
+// stands under the field; right after the saved one is cleared, a field error instead.
+const addressMissing = computed(() => baseUrlStatus.value?.source === 'none')
+
 // An invalid URL is caught here, before any request, so it shows only as the field error
 // and never reaches the indicator. Leaving the URL as it is saves nothing; emptying it
-// clears the app setting (back to the environment URL or the default), when there is one.
+// clears the app setting (back to the environment URL, or to none), when there is one.
 async function commitUrl() {
   if (urlSaving.value) return
   const raw = baseUrlDraft.value.trim()
   const shown = baseUrlStatus.value?.baseUrl ?? ''
   if (!raw) {
     baseUrlError.value = null
-    if (baseUrlStatus.value?.source === 'ui') await tracked(urlSaving, async () => {
-      await clearBaseUrl()
-      return baseUrlError.value === null
-    })
-    else baseUrlDraft.value = shown
+    if (baseUrlStatus.value?.source === 'ui') {
+      const cleared = await tracked(urlSaving, async () => {
+        await clearBaseUrl()
+        return baseUrlError.value === null
+      })
+      if (cleared && addressMissing.value) baseUrlError.value = t('shell.settings.connection.gatewayRequired')
+    } else baseUrlDraft.value = shown
     return
   }
   let parsed: string | undefined
@@ -137,6 +143,7 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(clock))
 
 const statusText = computed(() => {
+  if (gateway.state.value === 'missing') return t('shell.gateway.missing')
   if (gateway.state.value === 'unknown') return t('shell.settings.connection.status.notChecked')
   return gateway.state.value === 'ok'
     ? t('shell.settings.connection.status.ok')
@@ -144,7 +151,7 @@ const statusText = computed(() => {
 })
 const checkedAgo = computed(() => {
   const at = gateway.checkedAt.value
-  if (at === null || gateway.state.value === 'unknown') return ''
+  if (at === null || gateway.state.value === 'unknown' || gateway.state.value === 'missing') return ''
   const minutes = Math.max(0, Math.floor((now.value - at) / 60_000))
   if (minutes < 1) return t('shell.settings.connection.status.checkedNow')
   if (minutes < 60) return t('shell.settings.connection.status.checkedMinutes', { n: minutes }, minutes)
@@ -261,10 +268,15 @@ async function confirmRemove() {
         </label>
         <!-- No source while the status is unknown (not loaded, or the load failed). -->
         <span v-if="baseUrlStatus" data-test="base-url-status" class="text-xs leading-4 text-muted">
-          {{ t(`settings.openaiKey.source.${baseUrlStatus.source}`) }}
+          {{ addressMissing ? t('shell.settings.connection.required') : t(`settings.openaiKey.source.${baseUrlStatus.source}`) }}
         </span>
       </div>
-      <UFormField :error="baseUrlError ?? false" class="min-w-0 flex-1">
+      <UFormField
+        :error="baseUrlError ?? false"
+        :help="addressMissing ? t('shell.settings.connection.gatewayHelp') : undefined"
+        :ui="{ help: 'text-[13px] leading-[18px]' }"
+        class="min-w-0 flex-1"
+      >
         <UInput
           id="gateway-url"
           v-model="baseUrlDraft"
@@ -281,6 +293,9 @@ async function confirmRemove() {
         />
         <template v-if="baseUrlError" #error>
           <span data-test="base-url-error" role="alert">{{ baseUrlError }}</span>
+        </template>
+        <template v-if="addressMissing" #help="{ help }">
+          <span data-test="base-url-help">{{ help }}</span>
         </template>
       </UFormField>
     </div>
@@ -301,6 +316,7 @@ async function confirmRemove() {
         variant="link"
         class="-mr-1.5 px-1.5 font-semibold text-highlighted"
         :loading="testing"
+        :disabled="gateway.state.value === 'missing'"
         @click="retest"
       >
         {{ t('shell.settings.connection.status.retest') }}

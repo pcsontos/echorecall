@@ -12,7 +12,7 @@ export interface OpenAiKeyStatus {
   secretConfigured: boolean
 }
 
-/** Optional speech gateway Base URL status (configuration, not a secret). */
+/** Speech Gateway Base URL status, required since #238 (configuration, not a secret). */
 export interface OpenAiBaseUrlStatus {
   baseUrl?: string
   source: 'ui' | 'env' | 'none'
@@ -39,6 +39,7 @@ export function useSettings() {
   const testing = ref(false)
   const error = ref<string | null>(null)
   const baseUrlError = ref<string | null>(null)
+  const gateway = useGatewayStatus()
 
   async function load() {
     error.value = null
@@ -51,6 +52,7 @@ export function useSettings() {
     try {
       const loaded = await $fetch<OpenAiBaseUrlStatus>('/api/settings/openai-base-url')
       baseUrlStatus.value = loaded
+      gateway.reportAddress(Boolean(loaded.baseUrl))
       // Don't clobber a URL the user already typed while this GET was in flight.
       if (!baseUrlDraft.value) baseUrlDraft.value = loaded.baseUrl ?? ''
     } catch {
@@ -101,6 +103,7 @@ export function useSettings() {
         body: { baseUrl },
       })
       baseUrlDraft.value = baseUrlStatus.value.baseUrl ?? baseUrlDraft.value
+      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl))
       return true
     } catch (err) {
       baseUrlError.value =
@@ -119,6 +122,7 @@ export function useSettings() {
         method: 'DELETE',
       })
       baseUrlDraft.value = baseUrlStatus.value.baseUrl ?? ''
+      gateway.reportAddress(Boolean(baseUrlStatus.value.baseUrl))
     } catch {
       baseUrlError.value = t('settings.openaiKey.errors.baseUrlClear')
     }
@@ -128,8 +132,6 @@ export function useSettings() {
    * Test the currently shown URL + key (drafts when provided). Never writes
    * config or audio. Typed `{ ok }` / `{ ok: false, code }` — never the key.
    */
-  const gateway = useGatewayStatus()
-
   async function testKey(drafts?: { baseUrl?: string; key?: string }): Promise<void> {
     testing.value = true
     error.value = null

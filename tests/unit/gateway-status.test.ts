@@ -9,6 +9,7 @@ describe('useGatewayStatus', () => {
   beforeEach(() => {
     // Shared module state: reset through the public API to a known baseline.
     useGatewayStatus().reportTest(true)
+    useGatewayStatus().reportAddress(true)
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -70,5 +71,17 @@ describe('useGatewayStatus', () => {
     reportGeneration({ ok: false, code: 'INPUT_TOO_LONG' })
     expect(checkedAt.value).toBe(Date.parse('2026-12-16T11:00:00Z'))
     expect(reason.value).toBe('UNREACHABLE')
+  })
+
+  // #239: with no Gateway address the state is `missing`, whatever was checked before.
+  it('is missing while no address is set, and back to the last check once one is', () => {
+    const { state, reportAddress, reportTest } = useGatewayStatus()
+    reportTest(false)
+    reportAddress(false)
+    expect(state.value).toBe('missing')
+    reportTest(true)
+    expect(state.value).toBe('missing')
+    reportAddress(true)
+    expect(state.value).toBe('ok')
   })
 })

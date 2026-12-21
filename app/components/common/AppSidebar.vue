@@ -5,7 +5,18 @@
 const { t } = useI18n()
 const route = useRoute()
 const version = useAppVersion()
-const { state: gatewayState } = useGatewayStatus()
+const { state: gatewayState, reportAddress } = useGatewayStatus()
+
+// Whether a Gateway address is set (#239), asked once per page load; Settings reports
+// later saves and clears. A failed request leaves the dot as it was.
+onMounted(async () => {
+  try {
+    const { baseUrl } = await $fetch<{ baseUrl?: string }>('/api/settings/openai-base-url')
+    reportAddress(Boolean(baseUrl))
+  } catch {
+    // Unknown stays unknown: no ring on a guess.
+  }
+})
 
 // Recording count for the Library item; a missing count is simply not shown.
 const { data: libraryTotal } = await useLibraryTotal()
@@ -75,7 +86,7 @@ const themeLabel = computed(() =>
           :title="gatewayLabel"
           class="flex min-w-0 items-center gap-2 rounded-md text-xs text-muted hover:text-highlighted"
         >
-          <span class="size-2 shrink-0 rounded-full" :class="dotClass" />
+          <span data-test="gateway-dot" class="size-2 shrink-0 rounded-full" :class="dotClass" />
           <span class="hidden truncate lg:inline">{{ gatewayLabel }}</span>
         </NuxtLink>
         <UColorModeButton data-test="theme-toggle" size="sm" :aria-label="themeLabel" />
