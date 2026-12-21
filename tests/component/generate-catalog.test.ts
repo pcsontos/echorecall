@@ -1,48 +1,65 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { createError, defineEventHandler } from 'h3'
+import { createError, defineEventHandler, readBody } from 'h3'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
 import { selectMenu } from './select-menu'
 
-// The Gateway discovery notice on Generate (#154): when the speech catalog could not
-// load the Gateway voices and models, a non-blocking notice says the built-in list is in
-// use. Tested at the page seam, faking only the HTTP API.
+// What Generate does with the Gateway's answer (#240, Paper "Átjáró kötelező (#226)" › 2, 3 and
+// "6 · Állapotok"): the Model menu holds only the Gateway's speech models. Without a speech model,
+// without a key, or with an unreachable Gateway and no model selected, Voice, Model, preview,
+// adding and generating are disabled, with a message. An unreachable Gateway with a model
+// selected only warns. Tested at the page seam, faking only the HTTP API.
 
-const builtinOnly = {
-  voices: [
-    { id: 'coral', label: 'Coral', source: 'builtin' },
-    { id: 'nova', label: 'Nova', source: 'builtin' },
+const builtinVoices = [
+  { id: 'coral', label: 'Coral', source: 'builtin' },
+  { id: 'nova', label: 'Nova', source: 'builtin' },
+]
+const withGateway = {
+  voices: builtinVoices,
+  models: [
+    { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
+    { id: 'voicestudio-kittentts', label: 'voicestudio-kittentts', source: 'gateway', provider: 'gateway' },
   ],
-  models: [{ id: 'gpt-4o-mini-tts', label: 'gpt-4o-mini-tts', source: 'builtin', provider: 'openai' }],
   voicesByModel: {},
   rates: {},
 }
-const withGateway = {
-  ...builtinOnly,
-  models: [
-    ...builtinOnly.models,
-    { id: 'voicestudio-omnivoice', label: 'voicestudio-omnivoice', source: 'gateway', provider: 'gateway' },
-  ],
-}
+const failed = (catalogError: string) => ({ voices: builtinVoices, models: [], voicesByModel: {}, rates: {}, catalogError })
 
 // What GET /api/tts/catalog answers: a payload, or a failed request.
 let catalogResponse: Record<string, unknown> | 'fail' = withGateway
+let configured: { model?: string } = {}
+// When set, GET /api/settings/generation-defaults waits until the test releases it.
+let configuredGate: Promise<void> | undefined
+let posted: { model: string }[] = []
 
 registerEndpoint('/api/tts/catalog', defineEventHandler(() => {
   if (catalogResponse === 'fail') throw createError({ statusCode: 500, statusMessage: 'boom' })
   return catalogResponse
 }))
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))
-registerEndpoint('/api/settings/generation-defaults', () => ({ generationDefaults: {} }))
+registerEndpoint('/api/settings/generation-defaults', async () => {
+  await configuredGate
+  return { generationDefaults: configured }
+})
+registerEndpoint('/api/generations', {
+  method: 'POST',
+  handler: defineEventHandler(async (event) => {
+    posted.push(await readBody(event))
+    return { id: `gen-${posted.length}`, audioUrl: `/api/generations/gen-${posted.length}/audio` }
+  }),
+})
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   catalogResponse = withGateway
+  configured = {}
+  configuredGate = undefined
+  posted = []
   localStorage.clear()
 })
 
@@ -50,56 +67,154 @@ const Host = defineComponent({
   setup: () => () => h(UApp, null, { default: () => h(GeneratePage) }),
 })
 
-async function mountPage() {
-  wrapper = await mountSuspended(Host)
+async function settle() {
   for (let i = 0; i < 6; i++) {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 1))
   }
+}
+
+async function mountPage() {
+  wrapper = await mountSuspended(Host)
+  await settle()
   return wrapper
 }
 
-const notice = (w: VueWrapper) => w.find('[data-test="catalog-notice"]')
+const notice = (w: VueWrapper) => w.find('[data-test="gateway-notice"]')
 const status = (w: VueWrapper) => w.find('[data-test="catalog-status"]')
 const menuIds = (w: VueWrapper, select: 'voice' | 'model') =>
   (selectMenu(w, select).props('items') as { id: string }[]).map((i) => i.id)
+const disabled = (w: VueWrapper, test: string) => w.find(`[data-test="${test}"]`).attributes('disabled') !== undefined
 
-describe('Generate: Gateway discovery notice', () => {
-  it('says so when the Gateway rejected the key, and the built-ins stay selectable', async () => {
-    catalogResponse = { ...builtinOnly, catalogError: 'UNAUTHORIZED' }
+async function addText(w: VueWrapper, text: string) {
+  await w.find('[data-test="add-text-input"]').setValue(text)
+  await w.find('[data-test="add-text-submit"]').trigger('click')
+  await settle()
+}
+
+function expectBlocked(w: VueWrapper, reason: string) {
+  expect(selectMenu(w, 'voice').props('disabled')).toBe(true)
+  expect(selectMenu(w, 'model').props('disabled')).toBe(true)
+  expect(disabled(w, 'voice-preview')).toBe(true)
+  expect(disabled(w, 'add-text-submit')).toBe(true)
+  expect(disabled(w, 'action-generate')).toBe(true)
+  expect(w.find('[data-test="generate-blocked"]').text()).toBe(reason)
+}
+
+describe('Generate: the Model menu holds only the Gateway\'s speech models (#240)', () => {
+  it('offers the Gateway\'s models and selects its first one without a saved default', async () => {
     const w = await mountPage()
 
-    expect(notice(w).exists()).toBe(true)
-    // Screen readers hear the text once, from the status region, not from the notice too.
-    expect(notice(w).attributes('aria-hidden')).toBe('true')
-    // The status region is always on the page, so screen readers announce the notice.
-    expect(status(w).attributes('role')).toBe('status')
-    expect(status(w).text()).toContain('A beszédátjáró elutasította az API-kulcsot')
-    expect(menuIds(w, 'voice')).toEqual(['coral', 'nova'])
-    expect(menuIds(w, 'model')).toEqual(['gpt-4o-mini-tts'])
-    // Non-blocking: the page is not inert and the Composer still takes text.
-    expect(w.find('[data-test="generate"]').attributes('inert')).toBeUndefined()
-    await w.find('[data-test="add-text-input"]').setValue('Szia!')
-    await w.find('[data-test="add-text-submit"]').trigger('click')
-    await flushPromises()
-    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(1)
+    expect(menuIds(w, 'model')).toEqual(['voicestudio-omnivoice', 'voicestudio-kittentts'])
+    expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-omnivoice')
+    expect(notice(w).exists()).toBe(false)
+    expect(status(w).text()).toBe('')
   })
 
-  it('says so when the catalog request itself fails', async () => {
+  it('disables what needs a speech model when the Gateway offers none, and says why', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    const w = await mountPage()
+
+    expect(notice(w).text()).toContain('Az átjáró nem kínál beszédmodellt')
+    expect(notice(w).text()).toContain('Ellenőrizd a kulcs modelljeit az átjárón.')
+    expect(notice(w).find('[data-test="gateway-notice-settings"]').attributes('href')).toBe('/settings#connection')
+    expect(notice(w).find('[data-test="gateway-notice-retry"]').exists()).toBe(true)
+    expect(status(w).text()).toContain('Az átjáró nem kínál beszédmodellt')
+    expectBlocked(w, 'Generálni beszédmodell nélkül nem lehet.')
+  })
+
+  it('retrying picks up the models the Gateway offers by then', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    const w = await mountPage()
+    catalogResponse = withGateway
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+
+    expect(notice(w).exists()).toBe(false)
+    expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-omnivoice')
+    expect(disabled(w, 'add-text-submit')).toBe(false)
+  })
+
+  it('does not keep the model the retry picked as the last used one', async () => {
+    catalogResponse = { ...withGateway, models: [] }
+    let w = await mountPage()
+    catalogResponse = withGateway
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+    w.unmount()
+
+    configured = { model: 'voicestudio-kittentts' }
+    w = await mountPage()
+    expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-kittentts')
+  })
+
+  it('gives a Queue item added before any model was known the model the retry finds', async () => {
+    catalogResponse = failed('TIMEOUT')
+    let release!: () => void
+    configuredGate = new Promise((r) => { release = r })
+    const w = await mountPage()
+    await addText(w, 'korai')
+    release()
+    await settle()
+
+    catalogResponse = withGateway
+    await notice(w).find('[data-test="gateway-notice-retry"]').trigger('click')
+    await settle()
+    expect(w.findComponent({ name: 'QueuePanel' }).props('items')).toMatchObject([{ model: 'voicestudio-omnivoice' }])
+  })
+
+  it('keeps the selected model with a warning when the Gateway cannot be reached, and generating starts', async () => {
+    catalogResponse = failed('UNREACHABLE')
+    configured = { model: 'voicestudio-omnivoice' }
+    const w = await mountPage()
+
+    expect(notice(w).text()).toContain('Az átjáró nem érhető el')
+    expect(notice(w).text()).toContain('a beállított modell megmaradt')
+    expect(selectMenu(w, 'model').props('modelValue')).toBe('voicestudio-omnivoice')
+    await addText(w, 'Szia!')
+    expect(w.find('[data-test="generate-blocked"]').exists()).toBe(false)
+    await w.find('[data-test="action-generate"]').trigger('click')
+    await settle()
+    expect(posted).toMatchObject([{ model: 'voicestudio-omnivoice' }])
+  })
+
+  it('treats a failed catalog request like an unreachable Gateway', async () => {
     catalogResponse = 'fail'
     const w = await mountPage()
 
-    expect(notice(w).exists()).toBe(true)
-    expect(status(w).text()).toContain('A beszédátjáró extra hangjai és modelljei nem tölthetők be')
-    expect(menuIds(w, 'voice')).toContain('coral')
-    expect(menuIds(w, 'model')).toContain('gpt-4o-mini-tts')
+    expect(notice(w).text()).toContain('Az átjáró nem érhető el')
+    expect(menuIds(w, 'model')).toEqual([])
   })
 
-  it('shows no notice when discovery succeeds', async () => {
+  it('disables generating when the Gateway cannot be reached and no model is selected', async () => {
+    catalogResponse = failed('TIMEOUT')
     const w = await mountPage()
 
-    expect(notice(w).exists()).toBe(false)
-    expect(status(w).text()).toBe('')
-    expect(menuIds(w, 'model')).toContain('voicestudio-omnivoice')
+    expect(notice(w).text()).toContain('Az átjáró nem érhető el')
+    expect(notice(w).text()).not.toContain('megmaradt')
+    expectBlocked(w, 'Generálni beszédmodell nélkül nem lehet.')
+  })
+
+  it('says the Gateway refused the key, and keeps a selected model usable', async () => {
+    catalogResponse = failed('UNAUTHORIZED')
+    configured = { model: 'voicestudio-omnivoice' }
+    const w = await mountPage()
+
+    expect(notice(w).text()).toContain('Az átjáró elutasította a kulcsot')
+    expect(notice(w).text()).toContain('A beállított modell megmaradt.')
+    expect(notice(w).find('[data-test="gateway-notice-settings"]').text()).toBe('Beállítások')
+    expect(disabled(w, 'add-text-submit')).toBe(false)
+  })
+
+  it('disables generating without an API key, and links to set one', async () => {
+    catalogResponse = failed('NO_KEY')
+    const w = await mountPage()
+
+    expect(notice(w).text()).toContain('Nincs megadva API-kulcs')
+    expect(notice(w).text()).toContain('kulcs nélkül nem lehet generálni')
+    const link = notice(w).find('[data-test="gateway-notice-settings"]')
+    expect(link.text()).toBe('Kulcs megadása')
+    expect(link.attributes('href')).toBe('/settings#connection')
+    expectBlocked(w, 'Generálni API-kulcs nélkül nem lehet.')
   })
 })

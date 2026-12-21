@@ -46,11 +46,12 @@ describe('GET /api/tts/catalog (core chain)', () => {
         { id: 'b7', label: 'Öreg mesélő', source: 'gateway' },
       ],
     })
-    expect(catalog.models.map((m) => m.id)).toContain('voicestudio-kittentts')
+    // #240: exactly the Gateway's speech models, no fixed OpenAI model names.
+    expect(catalog.models.map((m) => m.id)).toEqual(['voicestudio-omnivoice', 'voicestudio-kittentts'])
     expect(catalog.voices.filter((v) => v.source === 'builtin')).toHaveLength(13)
   })
 
-  it('offers only the built-ins, with the error code, when the Gateway rejects the key', async () => {
+  it('offers no model, with the error code, when the Gateway rejects the key', async () => {
     const gateway = stubGateway({})
     gateway.fetch = vi.fn(async () => new Response(null, { status: 401 }))
     const catalog = await loadSpeechCatalog(gateway)
@@ -58,6 +59,7 @@ describe('GET /api/tts/catalog (core chain)', () => {
     expect(catalog.catalogError).toBe('UNAUTHORIZED')
     expect(catalog.voicesByModel).toEqual({})
     expect(catalog.voices).toHaveLength(13)
+    expect(catalog.models).toEqual([])
   })
 
   it('refuses with NO_BASE_URL, and asks nothing, when no address is set (#238)', async () => {
@@ -70,11 +72,12 @@ describe('GET /api/tts/catalog (core chain)', () => {
     expect(gateway.fetch).not.toHaveBeenCalled()
   })
 
-  it('offers only the built-ins, and asks nothing, when the address has no key', async () => {
+  it('refuses with NO_KEY, and asks nothing, when the address has no key (#240)', async () => {
     const gateway = stubGateway({})
     const catalog = await loadSpeechCatalog({ ...gateway, apiKey: undefined })
 
-    expect(catalog.catalogError).toBeUndefined()
+    expect(catalog.catalogError).toBe('NO_KEY')
+    expect(catalog.models).toEqual([])
     expect(gateway.openai.models.list).not.toHaveBeenCalled()
     expect(gateway.fetch).not.toHaveBeenCalled()
   })

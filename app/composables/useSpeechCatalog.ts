@@ -1,22 +1,19 @@
-import {
-  MODELS,
-  VOICES,
-  type SpeechCatalog,
-} from '#core/client'
+import { VOICES, type SpeechCatalog } from '#core/client'
 
 function builtinCatalog(): SpeechCatalog {
   return {
     voices: VOICES.map((voice) => ({ id: voice.id, label: voice.label, source: 'builtin' })),
-    models: MODELS.map((id) => ({ id, label: id, source: 'builtin' })),
+    // #240: models come only from the Gateway.
+    models: [],
     voicesByModel: {},
     rates: {},
   }
 }
 
 /**
- * Load the merged Generate catalog from GET /api/tts/catalog. Falls back to the
- * built-in catalog (with catalogError UNKNOWN) when the request itself fails, so Voice
- * and Model menus never go empty and Generate can say the Gateway list is missing.
+ * Load the merged Generate catalog from GET /api/tts/catalog. When the request itself fails,
+ * the built-in voices remain, with no model and catalogError UNKNOWN, so Generate says the
+ * Gateway cannot be reached.
  */
 export function useSpeechCatalog() {
   const catalog = ref<SpeechCatalog>(builtinCatalog())
@@ -29,8 +26,7 @@ export function useSpeechCatalog() {
       loaded.value = true
     } catch {
       // Our own catalog route is best-effort. Gateway discovery errors arrive as
-      // a 200 payload with catalogError set; a failed fetch keeps builtins only and
-      // reports UNKNOWN, so Generate still says the Gateway list is missing (#154).
+      // a 200 payload with catalogError set; a failed fetch reports UNKNOWN (#154, #240).
       catalog.value = { ...builtinCatalog(), catalogError: 'UNKNOWN' }
       loaded.value = true
     }

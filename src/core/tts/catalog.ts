@@ -2,12 +2,13 @@
 export interface CatalogEntry {
   id: string
   label: string
+  /** `builtin`: an OpenAI voice, the fallback for a model without its own list. Models are never built in (#240). */
   source: 'builtin' | 'gateway' | 'retained'
   /** Explicit TTS provider. Models only; omitted voices stay ungrouped. */
   provider?: string
 }
 
-/** Built-in OpenAI catalog models. */
+/** OpenAI's provider id, listed first among the providers. */
 export const BUILTIN_MODEL_PROVIDER = 'openai'
 
 /** Models with no gateway-reported provider. */
@@ -27,6 +28,7 @@ export type ConnectionTestCode = 'NO_BASE_URL' | 'NO_KEY' | 'UNREACHABLE' | 'UNA
 export interface SpeechCatalog {
   /** Built-in voices, then every Gateway voice of any model (de-duplicated). */
   voices: CatalogEntry[]
+  /** Only the Gateway's speech models (#240); empty when it lists none or cannot be asked. */
   models: CatalogEntry[]
   /** Each Gateway model's own voices (`model_info.voices`), only where the list is not empty. */
   voicesByModel: Record<string, CatalogEntry[]>
@@ -49,7 +51,6 @@ interface GatewayModelInput {
 
 export interface MergeSpeechCatalogInput {
   builtinVoices: readonly { id: string; label: string }[]
-  builtinModels: readonly string[]
   gatewayModels?: readonly GatewayModelInput[]
   retainedVoiceId?: string
   retainedModel?: string
@@ -128,9 +129,9 @@ export function voicesForModel(
 }
 
 /**
- * Pure Generate-catalog merge: built-in first, gateway-only append, case-sensitive
- * de-dupe (builtin wins), optional retained current/imported ids, speech-mode
- * filter, and catalogError fallback (builtin + retained only).
+ * Pure Generate-catalog merge. Voices: built-in first, gateway-only append, case-sensitive
+ * de-dupe (builtin wins). Models: the Gateway's speech models only (#240). Optional retained
+ * current/imported ids; on catalogError the Gateway's entries are ignored.
  */
 export function mergeSpeechCatalog(
   input: MergeSpeechCatalogInput,
@@ -138,11 +139,9 @@ export function mergeSpeechCatalog(
   const voices: CatalogEntry[] = input.builtinVoices.map((voice) =>
     entry(voice.id, voice.label, 'builtin'),
   )
-  const models: CatalogEntry[] = input.builtinModels.map((id) =>
-    entry(id, id, 'builtin', BUILTIN_MODEL_PROVIDER),
-  )
+  const models: CatalogEntry[] = []
   const voiceIds = new Set(voices.map((voice) => voice.id))
-  const modelIds = new Set(models.map((model) => model.id))
+  const modelIds = new Set<string>()
   const voicesByModel: Record<string, CatalogEntry[]> = {}
 
   if (!input.catalogError) {

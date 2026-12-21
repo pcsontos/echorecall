@@ -102,7 +102,7 @@ async function pick(w: VueWrapper, select: Select, value: string) {
 }
 
 describe('Generate: Voice / Model / Format resolution', () => {
-  it('starts from the built-ins when nothing is configured or last used', async () => {
+  it('starts from the catalog\'s first voice and model when nothing is configured or last used', async () => {
     const w = await mountPage()
     expect(current(w)).toEqual({ voiceId: 'coral', model: 'gpt-4o-mini-tts', format: 'mp3' })
   })
