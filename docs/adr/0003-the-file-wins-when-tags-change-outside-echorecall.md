@@ -1,0 +1,9 @@
+# The file wins when a Recording's tags change outside EchoRecall
+
+A Recording's Tags live in two places: in the file and in the Library's database row, and EchoRecall used to write only one way, from the row into the file. When the file was edited with another tool, the Library kept showing the old values and the next edit in EchoRecall wrote those stale values back over the file. EchoRecall therefore **Re-reads** changed files: it records each Recording's file modification time and size after every write of its own, treats a difference as an outside change, and copies the file's tags into the row. The start-up Re-read runs silently, so the row follows the file without asking. A Re-read never writes the file, and values that exist only in the database (Rating, Source text) are left alone. This is the first schema change to `generations` since spec 002, and it sets aside spec 006's rule of adding no columns. The price of the cheap check is that an outside tool which preserves both the modification time and the size goes unnoticed.
+
+## Considered Options
+
+- **Let the user choose the sync direction per Recording** (the "sync check" idea in `specs/specs-plan.md`): rejected because the file is the one the user changed on purpose, so there is nothing to choose in the common case, and the other direction already exists as tagging. Asking on every start-up would turn a routine repair into a dialog.
+- **Detect outside changes by a content hash**: rejected because it means reading every file on every start-up, while the modification time and size come from a cheap `stat`.
+- **Re-read every selected Recording on demand, changed or not**: rejected because it would give the manual Re-read two different rules to explain, and a change the start-up run cannot see is rare enough to leave undetected.

@@ -60,6 +60,10 @@ _Avoid_: Archive, history
 The metadata written into a **Recording** (title, artist, album, genre, date, languages, comment and custom fields).
 _Avoid_: Metadata, labels, ID3 fields
 
+**Re-read** _(Magyar UI: Tagek újrabeolvasása)_:
+Updating a **Recording**'s **Tags** in EchoRecall from the tags carried by its file. The file is never written during a Re-read.
+_Avoid_: Rescan, sync, synchronize, drift check
+
 **Defaults** _(Magyar UI: Alapértékek)_:
 The voice settings and **Tags** pre-filled into every new **Queue item**.
 _Avoid_: Presets, templates
