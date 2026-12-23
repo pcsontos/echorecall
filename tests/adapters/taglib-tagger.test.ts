@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { TagLib } from 'taglib-wasm'
 import { TagLibAudioTagger } from '../../src/core/tagging/taglib-tagger'
+import { tagAudio } from '../../src/core/tagging/tag-audio'
 import type { Format, Metadata } from '../../src/core/shared/types'
 
 // GATED adapter test for the real taglib-wasm backend (research §1 spike). It is
@@ -36,6 +39,18 @@ function minimalWav(): Buffer {
   buf.write('data', 36)
   buf.writeUInt32LE(dataSize, 40)
   return buf
+}
+
+/**
+ * Untagged real containers, one per format taglib-wasm cannot build itself
+ * (only WAV is assembled in code above). Generated once with ffmpeg 8.1 and
+ * committed so the suite needs no system binary:
+ *   ffmpeg -f lavfi -i sine=frequency=440:duration=0.3 <encoder> -map_metadata -1 sine.<ext>
+ * with `<encoder>` = `-c:a libmp3lame -b:a 64k -write_id3v2 0 -write_xing 0` (mp3),
+ * `-c:a flac` (flac) or `-c:a libopus -b:a 48k` (opus).
+ */
+function fixture(name: 'mp3' | 'flac' | 'opus'): Buffer {
+  return readFileSync(join(import.meta.dirname, '..', 'fixtures', 'audio', `sine.${name}`))
 }
 
 const full: Metadata = {
@@ -151,3 +166,139 @@ describe('TagLibAudioTagger (real taglib-wasm)', () => {
     }
   })
 })
+
+/**
+ * Saving replaces the whole tag set, so a field missing from the second `tag()`
+ * must lose its frame in the file (pcsontos/issue-tracker#243).
+ */
+describe('TagLibAudioTagger removes cleared fields from the file', () => {
+  const containers: [Format, Buffer][] = [
+    ['mp3', fixture('mp3')],
+    ['wav', minimalWav()],
+    ['flac', fixture('flac')],
+    ['opus', fixture('opus')],
+  ]
+
+  it('removes the frame of a cleared single-value field in every taggable format', async () => {
+    for (const [format, audio] of containers) {
+      const written = await tagger.tag(format, audio, { title: 'Kept Title', genre: 'Stale Genre' })
+      const cleared = await tagger.tag(format, written.bytes, { title: 'Kept Title' })
+      const props = await readback(cleared.bytes)
+
+      expect(valuesOf(props, 'genre') ?? [], format).toEqual([])
+      expect(findValue(props, 'Stale Genre'), format).toBe(false)
+      expect(valuesOf(props, 'title'), format).toEqual(['Kept Title']) // the retag still writes
+    }
+  })
+
+  /** Every field with a fixed key, as [metadata field, key taglib-wasm reports on read-back]. */
+  const fixedFields = [
+    ['title', 'title'],
+    ['artist', 'artist'],
+    ['album', 'album'],
+    ['genre', 'genre'],
+    ['comment', 'comment'],
+    ['recordedAt', 'date'],
+    ['track', 'trackNumber'],
+    ['encodedBy', 'encodedBy'],
+    ['albumArtist', 'albumArtist'],
+    ['composer', 'composer'],
+    ['bpm', 'bpm'],
+    ['notes', 'NOTES'],
+    ['languages', 'language'],
+  ] as const
+
+  const staleSet: Metadata = {
+    title: 'stale-title',
+    artist: 'stale-artist',
+    album: 'stale-album',
+    genre: 'stale-genre',
+    comment: 'stale-comment',
+    recordedAt: '1999',
+    track: '7/9',
+    encodedBy: 'stale-encoder',
+    albumArtist: 'stale-album-artist',
+    composer: 'stale-composer',
+    bpm: 150,
+    notes: 'stale-note',
+    languages: ['stale-language'],
+  }
+
+  it('removes only the frame of the field that was cleared, for every fixed-key field', async () => {
+    for (const [format, audio] of containers) {
+      const written = await tagger.tag(format, audio, staleSet)
+      for (const [field, key] of fixedFields) {
+        const { [field]: _cleared, ...kept } = staleSet
+        const cleared = await tagger.tag(format, written.bytes, kept)
+        const props = await readback(cleared.bytes)
+
+        expect(valuesOf(props, key) ?? [], `${format}.${field}`).toEqual([])
+        for (const [other, otherKey] of fixedFields) {
+          if (other !== field) {
+            expect(valuesOf(props, otherKey) ?? [], `${format}.${other}`).not.toEqual([])
+          }
+        }
+      }
+    }
+  })
+
+  it('removes custom text and custom URL fields that are gone from the new tag set', async () => {
+    for (const [format, audio] of containers) {
+      const previous: Metadata = {
+        title: 'T',
+        customText: [
+          { description: 'Series', value: 'series-one' },
+          { description: 'Guest', value: 'guest-name' },
+        ],
+        // Custom URLs are ID3-only: on FLAC/Opus this frame never existed.
+        customUrl: [{ description: 'homepage', url: 'https://example.com/old' }],
+      }
+      const written = await tagger.tag(format, audio, previous)
+      // 'Guest' and 'homepage' are deleted; 'Series' is kept.
+      const next: Metadata = { title: 'T', customText: [{ description: 'Series', value: 'series-one' }] }
+      const cleared = await tagger.tag(format, written.bytes, next, previous)
+      const props = await readback(cleared.bytes)
+
+      expect(findValue(props, 'series-one'), format).toBe(true)
+      expect(findValue(props, 'guest-name'), format).toBe(false)
+      expect(findValue(props, 'https://example.com/old'), format).toBe(false)
+      if (format !== 'wav') {
+        // A frame EchoRecall never wrote (the encoder name) is left alone.
+        const encoder = Object.values(props).some((values) => values.some((v) => v.startsWith('Lav')))
+        expect(encoder, format).toBe(true)
+      }
+    }
+  })
+
+  it('keeps a built-in field when a deleted custom field had the same name', async () => {
+    for (const [format, audio] of containers) {
+      const previous: Metadata = {
+        title: 'T',
+        genre: 'Rock',
+        customText: [{ description: 'Genre', value: 'custom-genre' }],
+      }
+      const written = await tagger.tag(format, audio, previous)
+      const cleared = await tagger.tag(format, written.bytes, { title: 'T', genre: 'Rock' }, previous)
+
+      expect(valuesOf(await readback(cleared.bytes), 'genre'), format).toEqual(['Rock'])
+    }
+  })
+
+  it('removes the last remaining fields of a recording when they are cleared', async () => {
+    // Through the use case, because an empty new tag set on its own skips the tagger.
+    for (const [format, audio] of containers) {
+      const previous: Metadata = { languages: ['eng'], notes: 'last-note' }
+      const written = await tagAudio(tagger, format, audio, previous)
+      const cleared = await tagAudio(tagger, format, written.bytes, {}, previous)
+      const props = await readback(cleared.bytes)
+
+      expect(valuesOf(props, 'language') ?? [], format).toEqual([])
+      expect(findValue(props, 'last-note'), format).toBe(false)
+    }
+  })
+})
+
+/** Values stored under `key`, whatever the case taglib-wasm reports the key in. */
+function valuesOf(props: Record<string, string[]>, key: string): string[] | undefined {
+  return Object.entries(props).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1]
+}

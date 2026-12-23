@@ -31,7 +31,18 @@ export class TagLibAudioTagger implements AudioTagger {
     return new TagLibAudioTagger(await TagLib.initialize())
   }
 
-  async tag(format: Format, audio: Buffer, metadata: Metadata): Promise<TagResult> {
+  /**
+   * Replace the tags in `audio` with `metadata`. With `previous` (the tag set the
+   * file was last saved with), custom fields that it carried and `metadata` no
+   * longer does are removed as well; they are absent from `metadata`, so nothing
+   * else could name their frames.
+   */
+  async tag(
+    format: Format,
+    audio: Buffer,
+    metadata: Metadata,
+    previous?: Metadata,
+  ): Promise<TagResult> {
     const skipped = skippedFields(format, metadata)
     // Untaggable containers are never opened — return the bytes verbatim so the
     // generation still completes (US2 scenario 4).
@@ -42,7 +53,17 @@ export class TagLibAudioTagger implements AudioTagger {
     let file: AudioFile | undefined
     try {
       file = await this.taglib.open(new Uint8Array(audio))
-      file.setProperties(buildPropertyMap(format, metadata))
+      const props = buildPropertyMap(format, metadata)
+      // `??=`: a deleted custom field may share its name with a built-in one (a custom
+      // "Genre"), whose current value must survive.
+      for (const key of removedCustomKeys(format, metadata, previous)) props[key] ??= []
+      file.setProperties(props)
+      // taglib-wasm (1.3.1) keeps numeric mirrors of these two fields that an empty
+      // list cannot clear: `DATE: []` leaves the old year behind and `TRACKNUMBER: []`
+      // is dropped as unparseable, so the old frames survive. Clear them through the
+      // tag accessors, which remove date+year / the track number together.
+      if (isCleared(props, 'DATE')) file.tag().setDate('')
+      if (isCleared(props, 'TRACKNUMBER')) file.tag().setTrack(0)
       if (!file.save()) throw new TaggingFailedError()
       // Copy out of the WASM heap before dispose() frees it.
       return { bytes: Buffer.from(file.getFileBuffer()), skipped }
@@ -69,8 +90,10 @@ export class TagLibAudioTagger implements AudioTagger {
  * canonical uppercase keys (it normalises them per format on save); `languages`
  * is multi-value (`TLAN`); custom text entries become `TXXX` frames keyed by
  * description; custom URLs are emitted only for ID3 formats (Vorbis omits them —
- * already reflected in `skipped`). Empty values are not written, so clearing a
- * field removes it (FR-023).
+ * already reflected in `skipped`). A field with no value is written as an
+ * explicit empty list (`GENRE: []`): taglib-wasm leaves every frame whose key
+ * is missing from the map untouched, so omitting the key would keep the old
+ * frame. Clearing a field therefore removes it from the file (FR-023).
  */
 function buildPropertyMap(format: Format, metadata: Metadata): PropertyMap {
   const props: Record<string, string[]> = {}
@@ -78,7 +101,7 @@ function buildPropertyMap(format: Format, metadata: Metadata): PropertyMap {
   // values (and guard the array fields below) so a malformed payload can't crash
   // generation with a TypeError.
   const set = (key: string, value?: unknown) => {
-    if (typeof value === 'string' && value !== '') props[key] = [value]
+    props[key] = typeof value === 'string' && value !== '' ? [value] : []
   }
 
   set('TITLE', metadata.title)
@@ -96,31 +119,68 @@ function buildPropertyMap(format: Format, metadata: Metadata): PropertyMap {
   set('ENCODEDBY', metadata.encodedBy)
   set('ALBUMARTIST', metadata.albumArtist)
   set('COMPOSER', metadata.composer)
-  if (typeof metadata.bpm === 'number' && Number.isFinite(metadata.bpm)) {
-    props.BPM = [String(Math.round(metadata.bpm))]
-  }
-  if (typeof metadata.notes === 'string' && metadata.notes !== '') {
-    addCustom(props, 'notes', metadata.notes)
-  }
+  props.BPM =
+    typeof metadata.bpm === 'number' && Number.isFinite(metadata.bpm)
+      ? [String(Math.round(metadata.bpm))]
+      : []
+  // `notes` is a fixed-key custom entry.
+  props.NOTES = typeof metadata.notes === 'string' && metadata.notes !== '' ? [metadata.notes] : []
 
   if (Array.isArray(metadata.languages)) {
-    const languages = (metadata.languages as unknown[]).filter(
+    props.LANGUAGE = (metadata.languages as unknown[]).filter(
       (l): l is string => typeof l === 'string' && l !== '',
     )
-    if (languages.length > 0) props.LANGUAGE = languages
+  } else {
+    props.LANGUAGE = []
   }
 
-  for (const entry of objectEntries(metadata.customText)) {
-    addCustom(props, String(entry.description ?? ''), String(entry.value ?? ''))
-  }
   // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
-  if (formatInfo(format)?.taggable === 'id3') {
-    for (const entry of objectEntries(metadata.customUrl)) {
-      addCustom(props, String(entry.description ?? ''), String(entry.url ?? ''))
-    }
-  }
+  for (const [key, value] of customEntries(format, metadata)) addCustom(props, key, value)
 
   return props
+}
+
+/** Whether the property map asks for `key` to hold no value at all (an explicit clear). */
+function isCleared(props: PropertyMap, key: string): boolean {
+  return props[key]?.length === 0
+}
+
+/** The property-map key of a custom text/URL entry: its upper-cased description. */
+function customKey(description: unknown): string {
+  return String(description ?? '').trim().toUpperCase()
+}
+
+/**
+ * Every custom entry of `metadata` as a `[key, value]` pair: all custom text
+ * entries, plus the custom URL entries on ID3 formats (Vorbis cannot carry them).
+ */
+function customEntries(format: Format, metadata: Metadata): [string, string][] {
+  const entries: [string, string][] = objectEntries(metadata.customText).map((entry) => [
+    customKey(entry.description),
+    String(entry.value ?? ''),
+  ])
+  if (formatInfo(format)?.taggable === 'id3') {
+    for (const entry of objectEntries(metadata.customUrl)) {
+      entries.push([customKey(entry.description), String(entry.url ?? '')])
+    }
+  }
+  return entries
+}
+
+/**
+ * Keys of the custom fields `previous` carried and `metadata` no longer does.
+ * Only keys EchoRecall wrote itself are ever named here, so frames written by
+ * other tools are never removed.
+ */
+function removedCustomKeys(
+  format: Format,
+  metadata: Metadata,
+  previous?: Metadata,
+): string[] {
+  if (!previous) return []
+  const kept = new Set(customEntries(format, metadata).map(([key]) => key))
+  const before = new Set(customEntries(format, previous).map(([key]) => key))
+  return [...before].filter((key) => key !== '' && !kept.has(key))
 }
 
 /** Coerce a possibly-malformed field into an array of plain objects (empty otherwise). */
@@ -131,13 +191,12 @@ function objectEntries(value: unknown): Record<string, unknown>[] {
 
 /**
  * Append a description-keyed custom value, merging repeats under one key. The key
- * is upper-cased because TagLib's PropertyMap silently drops unknown lower-case
- * keys and only persists upper-case ones as `TXXX` frames (verified against
- * taglib-wasm 1.3.1 / TagLib 2.3.0). The original-case description is retained in
- * the library row for re-editing.
+ * is upper-cased (see {@link customKey}) because TagLib's PropertyMap silently
+ * drops unknown lower-case keys and only persists upper-case ones as `TXXX` frames
+ * (verified against taglib-wasm 1.3.1 / TagLib 2.3.0). The original-case
+ * description is retained in the library row for re-editing.
  */
-function addCustom(props: Record<string, string[]>, description: string, value: string): void {
-  const key = description.trim().toUpperCase()
+function addCustom(props: Record<string, string[]>, key: string, value: string): void {
   if (key === '' || value === '') return
   const existing = props[key]
   if (existing) existing.push(value)

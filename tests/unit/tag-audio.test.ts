@@ -10,9 +10,14 @@ import type { Format, Metadata } from '../../src/core/shared/types'
 // format logic independently of any concrete backend (research §1; FR-018..021).
 
 class FakeTagger implements AudioTagger {
-  calls: { format: Format; metadata: Metadata }[] = []
-  async tag(format: Format, audio: Buffer, metadata: Metadata): Promise<TagResult> {
-    this.calls.push({ format, metadata })
+  calls: { format: Format; metadata: Metadata; previous?: Metadata }[] = []
+  async tag(
+    format: Format,
+    audio: Buffer,
+    metadata: Metadata,
+    previous?: Metadata,
+  ): Promise<TagResult> {
+    this.calls.push({ format, metadata, previous })
     // Stamp the bytes so callers can prove the tagger's output is what gets used.
     return { bytes: Buffer.concat([Buffer.from('TAGGED:'), audio]), skipped: [] }
   }
@@ -82,6 +87,32 @@ describe('tagAudio', () => {
     expect(tagger.calls).toHaveLength(0)
     expect(res.bytes.toString()).toBe('audio')
     expect(res.skipped).toEqual([])
+  })
+
+  it('a retag with an empty new tag set still opens the tagger when the previous set had tags', async () => {
+    // The file still carries the previous tags; skipping the tagger would leave them.
+    const tagger = new FakeTagger()
+    const previous: Metadata = { languages: ['eng'] }
+    const res = await tagAudio(tagger, 'mp3', Buffer.from('audio'), {}, previous)
+
+    expect(tagger.calls).toHaveLength(1)
+    expect(tagger.calls[0]!.previous).toBe(previous)
+    expect(res.bytes.toString()).toBe('TAGGED:audio')
+    expect(res.skipped).toEqual([])
+  })
+
+  it('a retag with nothing to write or remove leaves the bytes untouched', async () => {
+    const tagger = new FakeTagger()
+    const res = await tagAudio(tagger, 'mp3', Buffer.from('audio'), {}, {})
+    expect(tagger.calls).toHaveLength(0)
+    expect(res.bytes.toString()).toBe('audio')
+  })
+
+  it('hands the previous tag set to the tagger so it can remove cleared custom fields', async () => {
+    const tagger = new FakeTagger()
+    const previous: Metadata = { title: 'Old' }
+    await tagAudio(tagger, 'mp3', Buffer.from('audio'), { artist: 'A' }, previous)
+    expect(tagger.calls[0]!.previous).toBe(previous)
   })
 
   it('opens the tagger when the only metadata is a new R-TAGS extra field', async () => {
