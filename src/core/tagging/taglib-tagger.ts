@@ -4,7 +4,10 @@ import type { AudioProperties, Format, Metadata } from '../shared/types'
 import { formatInfo } from '../tts/provider'
 import { TaggingFailedError } from '../shared/errors'
 import type { AudioTagger, TagResult } from './tagger'
-import { customEntries, customFieldKey, skippedFields } from './tagger'
+import {
+  TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customEntries, customFieldKey, skippedFields, ungarble,
+} from './tagger'
+import { toMetadata, wireKey } from './read-metadata'
 import { readAudioProperties } from '../library/audio-properties'
 
 /**
@@ -21,7 +24,8 @@ import { readAudioProperties } from '../library/audio-properties'
  * description (research §1's accepted "TXXX fallback"). TagLib owns the
  * key→frame mapping, so a description that collides with one of its reserved
  * property keys may be normalised or dropped at the file-tag level; the library
- * row keeps the full, re-editable value regardless (FR-030/033).
+ * row keeps the full, re-editable value (FR-030/033), also through a Re-read when the
+ * file cannot give it back.
  */
 export class TagLibAudioTagger implements AudioTagger {
   private constructor(private readonly taglib: TagLib) {}
@@ -56,14 +60,16 @@ export class TagLibAudioTagger implements AudioTagger {
     let file: AudioFile | undefined
     try {
       file = await this.taglib.open(new Uint8Array(audio))
-      const props = buildPropertyMap(format, metadata)
+      const inFile = Object.keys(file.properties())
+      const props = buildPropertyMap(format, metadata, inFile)
       // taglib-wasm leaves a frame whose key is missing from the map untouched, so a
       // cleared field needs an explicit empty list (`GENRE: []`).
-      const cleared = Object.keys(buildPropertyMap(format, previous ?? {})).filter(
-        (key) => !(key in props),
-      )
+      const cleared = [
+        ...Object.keys(buildPropertyMap(format, previous ?? {}, inFile)),
+        ...Object.keys(buildPropertyMap(format, previous ?? {})),
+      ].filter((key) => !(key in props))
       for (const key of cleared) props[key] = []
-      for (const key of garbledKeys(Object.keys(file.properties()), Object.keys(props))) props[key] = []
+      for (const key of staleKeys(inFile, Object.keys(props))) props[key] = []
       file.setProperties(props)
       if (!file.save()) throw new TaggingFailedError()
       // Copy out of the WASM heap before dispose() frees it.
@@ -76,15 +82,14 @@ export class TagLibAudioTagger implements AudioTagger {
     }
   }
 
-  /** Read the built-in Tags out of `audio` ({@link import('./tagger').TagReader}). */
-  async readTags(audio: Buffer): Promise<Metadata> {
+  /** Read the Tags out of `audio` ({@link import('./tagger').TagReader}). */
+  async readTags(format: Format, audio: Buffer, current: Metadata): Promise<Metadata> {
     const file = await this.taglib.open(new Uint8Array(audio))
     try {
       // TagLib also opens a file cut off before its audio, and finds few or no Tags in it.
-      const audioProps = file.audioProperties()
-      if (!audioProps?.durationMs) throw new Error('The file holds no audio.')
-      const isVorbis = audioProps.containerFormat === 'FLAC' || audioProps.containerFormat === 'OGG'
-      return toMetadata(file.properties(), isVorbis)
+      if (!file.audioProperties()?.durationMs) throw new Error('The file holds no audio.')
+      const props = file.properties()
+      return toMetadata(props, formatInfo(format)?.taggable ?? 'none', current, readBackProbe(file))
     } finally {
       file.dispose()
     }
@@ -100,74 +105,20 @@ export class TagLibAudioTagger implements AudioTagger {
   }
 }
 
-/** The single-value text Tags and the property key each is stored under. */
-const TEXT_KEYS = {
-  title: 'TITLE',
-  artist: 'ARTIST',
-  album: 'ALBUM',
-  genre: 'GENRE',
-  comment: 'COMMENT',
-  recordedAt: 'DATE',
-  track: 'TRACKNUMBER',
-  // 006 · R-TAGS — extra editable fields → their native ID3 frames (TagLib maps the
-  // canonical property keys to TENC/TPE2/TCOM); `notes` becomes a TXXX entry.
-  encodedBy: 'ENCODEDBY',
-  albumArtist: 'ALBUMARTIST',
-  composer: 'COMPOSER',
-  notes: 'NOTES',
-} as const satisfies Partial<Record<keyof Metadata, string>>
-const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
-
-/**
- * The reverse of {@link buildPropertyMap} for the built-in Tags. taglib-wasm returns its
- * standard keys in camelCase (`trackNumber`) and others upper-cased (`NOTES`), so keys are
- * compared in upper case. Values are kept as found, except a full recording timestamp.
- * Of several values under a single-value key the first is taken: the tagger writes the
- * built-in Tag there, and custom fields of the same name after it.
- */
-function toMetadata(props: Record<string, string[] | undefined>, isVorbis: boolean): Metadata {
-  const byKey = new Map(
-    Object.entries(props).map(([key, values]) => [key.toUpperCase(), (values ?? []).filter((v) => v !== '')]),
-  )
-  const metadata: Metadata = {}
-  for (const field of TEXT_FIELDS) {
-    const value = byKey.get(TEXT_KEYS[field])?.[0]
-    if (value) metadata[field] = field === 'recordedAt' ? normaliseTimestamp(value) : value
-  }
-  // ffmpeg renames COMMENT to DESCRIPTION when it rewrites a FLAC or Opus file. In MP3 and
-  // WAV that name is a custom field.
-  const description = isVorbis ? byKey.get('DESCRIPTION')?.[0] : undefined
-  if (!metadata.comment && description) metadata.comment = description
-  const languages = byKey.get('LANGUAGE')
-  if (languages?.length) metadata.languages = languages
-  const bpm = Math.round(Number(byKey.get('BPM')?.[0] ?? NaN))
-  if (Number.isFinite(bpm)) metadata.bpm = bpm
-  return metadata
-}
-
-/**
- * Bring a full timestamp to EchoRecall's form, `YYYY-MM-DDThh:mm:ssZ`: ID3 returns it with a
- * space, and other tools may leave out the zone (ID3v2.4 defines it as UTC) or write an
- * offset. A year, a date or anything that is not a valid timestamp is returned as found.
- */
-function normaliseTimestamp(value: string): string {
-  const match = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?$/.exec(value)
-  if (!match) return value
-  const iso = `${match[1]}T${match[2]}${match[3] ?? 'Z'}`
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return value
-  return iso.endsWith('Z') ? iso : date.toISOString().replace('.000Z', 'Z')
-}
-
 /**
  * Map our {@link Metadata} to a TagLib PropertyMap. Standard fields use TagLib's
  * canonical uppercase keys (it normalises them per format on save); `languages`
  * is multi-value (`TLAN`); custom text entries become `TXXX` frames (ID3) or
  * comments (Vorbis) keyed by {@link customFieldKey}; custom URLs are emitted only for
- * ID3 formats (Vorbis omits them — already reflected in `skipped`). Empty values get no key; that alone does not
+ * ID3 formats (Vorbis omits them — already reflected in `skipped`), as text unless `inFile`,
+ * the keys already in the file, holds a URL frame of that name. Empty values get no key; that alone does not
  * remove a frame already in the file, see {@link TagLibAudioTagger.tag} (FR-023).
  */
-function buildPropertyMap(format: Format, metadata: Metadata): Record<string, string[]> {
+function buildPropertyMap(
+  format: Format,
+  metadata: Metadata,
+  inFile: string[] = [],
+): Record<string, string[]> {
   const props: Record<string, string[]> = {}
   // `metadata` originates from an untrusted request body; only embed well-typed
   // values (and guard the array fields below) so a malformed payload can't crash
@@ -191,35 +142,48 @@ function buildPropertyMap(format: Format, metadata: Metadata): Record<string, st
   }
 
   const taggable = formatInfo(format)?.taggable ?? 'none'
-  const custom = customEntries(metadata.customText, 'value')
-  // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
-  if (taggable === 'id3') custom.push(...customEntries(metadata.customUrl, 'url'))
-  for (const { name, value } of custom) {
+  // Repeats of one name are merged under one key.
+  const add = (key: string, value: string) => (props[key] ??= []).push(value)
+  for (const { name, value } of customEntries(metadata.customText, 'value')) {
     const key = customFieldKey(taggable, name)
-    if (key === null) continue // reported by `skippedFields`
-    // Repeats of one name are merged under one key.
-    const existing = props[key]
-    if (existing) existing.push(value)
-    else props[key] = [value]
+    if (key !== null) add(key, value) // otherwise reported by `skippedFields`
+  }
+  // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
+  if (!UNSUPPORTED_FIELDS[taggable].includes('customUrl')) {
+    const frames = new Set(inFile.map((key) => key.toUpperCase()))
+    for (const { name, value } of customEntries(metadata.customUrl, 'url')) {
+      const key = customFieldKey(taggable, name)
+      if (key !== null) add(frames.has(`URL:${key}`) ? `URL:${key}` : key, value)
+    }
   }
 
   return props
 }
 
 /**
- * The keys in the file that are garbled forms of one of `keys`. Up to v2.1.0 every save
- * re-read non-ASCII names as Latin-1, so a frame may be garbled several times over
- * (pcsontos/issue-tracker#244). Undoes one round at a time until a known key appears.
+ * Finds the key taglib-wasm returns a stored key under (`ORGANIZATION` → `LABEL`), or `null`
+ * when its value does not come back (`LYRICS`). It does not export its alias table, so this
+ * writes a marker into the open `file`, which must never be saved after it.
  */
-function garbledKeys(inFile: string[], keys: string[]): string[] {
-  return inFile.filter((key) => {
-    if (keys.includes(key)) return false // a real field that only looks garbled
-    let name = key
-    // Each round shortens the name, so this ends; U+FFFD means it was not garbled.
-    while (/[\u0080-\u00ff]/.test(name) && !/[^\0-\u00ff]/.test(name)) {
-      name = Buffer.from(name, 'latin1').toString('utf8')
-      if (keys.includes(name)) return true
-    }
-    return false
-  })
+function readBackProbe(file: AudioFile): (written: string) => string | null {
+  let count = 0
+  return (written) => {
+    const marker = `echorecall-probe-${count++}`
+    file.setProperties({ [written]: [marker] })
+    const found = Object.entries(file.properties()).find(([, values]) => values?.includes(marker))
+    return found ? wireKey(found[0]) : null
+  }
+}
+
+/**
+ * The keys in the file that are other forms of one of `keys` and would stay beside it: garbled
+ * ones (see {@link ungarble}), and `VENDéG` for `VENDÉG`, because TagLib upper-cases only the
+ * ASCII letters of a name another tool wrote.
+ */
+function staleKeys(inFile: string[], keys: string[]): string[] {
+  return inFile.filter(
+    (key) =>
+      ungarble(key, keys) !== undefined ||
+      (/[^\0-\x7f]/.test(key) && !keys.includes(key) && keys.includes(key.toUpperCase())),
+  )
 }

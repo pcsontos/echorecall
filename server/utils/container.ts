@@ -82,7 +82,7 @@ export function getLibraryService(): Promise<LibraryService> {
           undefined,
           tagger,
           (bytes) => tagger.readAudioProperties(bytes),
-          (bytes) => tagger.readTags(bytes),
+          (format, bytes, current) => tagger.readTags(format, bytes, current),
         )
       } catch (err) {
         // Don't cache a rejected promise: clear it so a transient failure (WASM

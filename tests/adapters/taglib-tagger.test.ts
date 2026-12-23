@@ -469,20 +469,20 @@ describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
       customText: [{ description: 'Mood', value: 'calm' }],
       customUrl: [{ description: 'Home', url: 'https://example.com' }],
     })
-    expect(await tagger.readTags(bytes)).toEqual(builtIn)
+    expect(await tagger.readTags(format, bytes, {})).toMatchObject(builtIn)
   })
 
-  it.each(formats)('returns the Tags another tool wrote to %s as found, and none for the rest', async (_format, audio) => {
+  it.each(formats)('returns the Tags another tool wrote to %s as found, and none for the rest', async (format, audio) => {
     const bytes = await writtenOutside(audio(), {
       TITLE: ['Outside'], LANGUAGE: ['English'], DATE: ['2026-06'], TRACKNUMBER: ['07'], MOOD: ['calm'], CONTACT: ['me'],
     })
-    expect(await tagger.readTags(bytes)).toEqual({
+    expect(await tagger.readTags(format, bytes, {})).toEqual({
       title: 'Outside', languages: ['English'], recordedAt: '2026-06', track: '07',
     })
   })
 
-  it.each(formats)('returns no Tags for an untagged %s', async (_format, audio) => {
-    expect(await tagger.readTags(audio())).toEqual({})
+  it.each(formats)('returns no Tags for an untagged %s', async (format, audio) => {
+    expect(await tagger.readTags(format, audio(), {})).toEqual({})
   })
 
   it.each([
@@ -495,7 +495,7 @@ describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
     ['last summer', 'last summer'],
   ])('reads the recording date %s as %s', async (inFile, expected) => {
     const bytes = await writtenOutside(fixture('flac'), { DATE: [inFile] })
-    expect(await tagger.readTags(bytes)).toEqual({ recordedAt: expected })
+    expect(await tagger.readTags('flac', bytes, {})).toEqual({ recordedAt: expected })
   })
 
   it.each([
@@ -503,31 +503,33 @@ describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
     ['fast', {}],
   ])('reads the BPM %s as %o', async (inFile, expected) => {
     const bytes = await writtenOutside(fixture('mp3'), { BPM: [inFile] })
-    expect(await tagger.readTags(bytes)).toEqual(expected)
+    expect(await tagger.readTags('mp3', bytes, {})).toEqual(expected)
   })
 
   it('throws for a file that is not audio', async () => {
-    await expect(tagger.readTags(Buffer.from('not audio'))).rejects.toThrow()
+    await expect(tagger.readTags('mp3', Buffer.from('not audio'), {})).rejects.toThrow()
   })
 
   // TagLib opens these without an error and finds no (or only some) Tags in them.
   it.each(['mp3', 'opus'] as const)('throws for a %s cut off before its audio', async (format) => {
     const { bytes } = await tagger.tag(format, fixture(format), { title: 'T', artist: 'A' })
-    await expect(tagger.readTags(bytes.subarray(0, 100))).rejects.toThrow()
+    await expect(tagger.readTags(format, bytes.subarray(0, 100), {})).rejects.toThrow()
   })
 
   // ffmpeg renames COMMENT to DESCRIPTION whenever it rewrites a FLAC or Opus file.
   it.each(['flac', 'opus'] as const)('reads a %s comment stored as DESCRIPTION', async (format) => {
     const renamed = await writtenOutside(fixture(format), { DESCRIPTION: ['From ffmpeg'] })
-    expect(await tagger.readTags(renamed)).toEqual({ comment: 'From ffmpeg' })
+    expect(await tagger.readTags(format, renamed, {})).toEqual({ comment: 'From ffmpeg' })
     const both = await writtenOutside(fixture(format), { DESCRIPTION: ['Other'], COMMENT: ['Mine'] })
-    expect(await tagger.readTags(both)).toEqual({ comment: 'Mine' })
+    expect(await tagger.readTags(format, both, {})).toEqual({ comment: 'Mine' })
   })
 
   it('does not take a custom field called Description for the comment in MP3 and WAV', async () => {
     for (const [format, audio] of formats.slice(0, 2)) {
       const { bytes } = await tagger.tag(format, audio(), { customText: [{ description: 'Description', value: 'Mine' }] })
-      expect(await tagger.readTags(bytes)).toEqual({})
+      expect(await tagger.readTags(format, bytes, {})).toEqual({
+        customText: [{ description: 'DESCRIPTION', value: 'Mine' }],
+      })
     }
   })
 })

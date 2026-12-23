@@ -15,7 +15,7 @@ import type { Format, Metadata } from '../../src/core/shared/types'
 const tagger: AudioTagger = {
   tag: async (_format, _audio, metadata) => ({ bytes: Buffer.from(JSON.stringify(metadata)), skipped: [] }),
 }
-const readTags = vi.fn(async (bytes: Buffer): Promise<Metadata> => JSON.parse(bytes.toString()))
+const readTags = vi.fn(async (_format: Format, bytes: Buffer, _current: Metadata): Promise<Metadata> => JSON.parse(bytes.toString()))
 const readProps = vi.fn(async (bytes: Buffer) => ({ duration: bytes.length }))
 
 let dir: string
@@ -65,18 +65,29 @@ describe('Re-read: a file changed outside EchoRecall', () => {
     expect(service.list({ sort: 'title', order: 'asc' }).rows.map((r) => r.id)).toEqual([id, other.id])
   })
 
-  it('clears a Tag missing from the file, but keeps Rating, Source text and custom fields', async () => {
-    const custom = {
-      customText: [{ description: 'Mood', value: 'calm' }],
-      customUrl: [{ description: 'Home', url: 'https://example.com' }],
-    }
-    const { id } = await save({ title: 'T', artist: 'A', languages: ['eng'], bpm: 90, rating: 4, ...custom })
+  it('clears a Tag missing from the file, but keeps Rating and Source text', async () => {
+    const { id } = await save({ title: 'T', artist: 'A', languages: ['eng'], bpm: 90, rating: 4 })
     await editOutside(id, { title: 'T' })
 
     expect(await service.reread(id)).toBe('updated')
 
     expect(service.get(id)).toMatchObject({ text: 'Source' })
-    expect(service.get(id).metadata).toEqual({ title: 'T', rating: 4, ...custom })
+    expect(service.get(id).metadata).toEqual({ title: 'T', rating: 4 })
+  })
+
+  it('brings custom fields in as read, matched against those of the row', async () => {
+    const custom = { customText: [{ description: 'Mood', value: 'calm' }] }
+    const { id } = await save({ title: 'T', ...custom }, 'flac')
+    const edited = {
+      customText: [{ description: 'Mood', value: 'tense' }],
+      customUrl: [{ description: 'Home', url: 'https://example.com' }],
+    }
+    await editOutside(id, edited)
+
+    expect(await service.reread(id)).toBe('updated')
+
+    expect(readTags).toHaveBeenCalledWith('flac', expect.any(Buffer), { title: 'T', ...custom })
+    expect(service.get(id).metadata).toEqual(edited)
   })
 
   it('reads a changed file once: the next Re-read finds it unchanged', async () => {
@@ -176,7 +187,7 @@ describe('Re-read: files that are not read', () => {
   it('does not undo a Tag edit saved while the file was being read', async () => {
     const { id } = await save({ title: 'T' })
     await editOutside(id, { title: 'Outside' })
-    readTags.mockImplementationOnce(async (bytes) => {
+    readTags.mockImplementationOnce(async (_format, bytes) => {
       await service.updateMetadata(id, { title: 'Mine', rating: 5 })
       return JSON.parse(bytes.toString())
     })
