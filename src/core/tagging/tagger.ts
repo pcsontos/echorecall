@@ -22,7 +22,8 @@ export interface TagResult {
  * both sets (added by another tool) are kept. A new generation has no `previous`.
  *
  * Untaggable formats (AAC/PCM) MUST return the input bytes unchanged with
- * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl).
+ * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl) and
+ * custom text whose name has no ASCII form (see {@link customFieldKey}).
  */
 export interface AudioTagger {
   tag(
@@ -48,14 +49,47 @@ export const UNSUPPORTED_FIELDS: Record<FormatInfo['taggable'], readonly string[
 /**
  * Compute the fields/paths skipped for `format` given the metadata actually
  * present. Untaggable formats always report `['*']`; for Vorbis, `customUrl` is
- * reported only when the user supplied at least one custom URL entry. This is a
+ * reported only when the user supplied at least one custom URL entry, and a custom
+ * text entry whose name Vorbis cannot store as `customText.<name>`. This is a
  * pure function so the use-case (not the concrete tagger) is the single source of
  * the skipped set.
  */
 export function skippedFields(format: Format, metadata: Metadata): string[] {
   const taggable = formatInfo(format)?.taggable ?? 'none'
   if (taggable === 'none') return ['*']
-  return UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata))
+  const unnamed = customEntries(metadata.customText, 'value')
+    .filter(({ name }) => customFieldKey(taggable, name) === null)
+    .map(({ name }) => `customText.${name}`)
+  return [...UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata)), ...unnamed]
+}
+
+/**
+ * The key a custom field called `name` is stored under in the file, or `null` when
+ * the tagging path has no key for it. Upper-cased, because TagLib stores it that way
+ * and the tagger compares these keys with the ones in the file. ID3 keeps accents; a
+ * Vorbis comment name is limited to ASCII 0x20–0x7D without `=`, so there the accents
+ * are dropped (`Vendég` → `VENDEG`) and a name that still does not fit has no key.
+ */
+export function customFieldKey(taggable: FormatInfo['taggable'], name: string): string | null {
+  const key = name.toUpperCase()
+  if (taggable !== 'vorbis') return key
+  const ascii = key.normalize('NFD').replace(/\p{M}/gu, '')
+  return /^[\x20-\x7d]+$/.test(ascii) && !ascii.includes('=') ? ascii : null
+}
+
+/**
+ * The custom entries that have both a name and a value; names are trimmed.
+ * `entries` comes from an untrusted request body, so anything malformed is dropped.
+ */
+export function customEntries(
+  entries: unknown,
+  valueKey: 'value' | 'url',
+): { name: string; value: string }[] {
+  if (!Array.isArray(entries)) return []
+  return entries
+    .filter((e): e is Record<string, unknown> => e != null && typeof e === 'object')
+    .map((e) => ({ name: String(e.description ?? '').trim(), value: String(e[valueKey] ?? '') }))
+    .filter(({ name, value }) => name !== '' && value !== '')
 }
 
 /** Whether a named metadata field carries a value worth reporting as skipped. */
@@ -93,7 +127,8 @@ const EMBEDDABLE_FIELDS = [
 /**
  * Whether `metadata` has at least one field that would actually be embedded for
  * `format`. False for an untaggable container, an empty set, or a set whose only
- * present fields are unsupported by the format (e.g. just `customUrl` on Vorbis).
+ * present fields are unsupported by the format (e.g. just `customUrl` on Vorbis, or
+ * custom text whose name has no Vorbis key).
  * Lets {@link import('./tag-audio').tagAudio} skip opening the tagger entirely and
  * return the original bytes — so a no-metadata generation is neither rewritten nor
  * exposed to a spurious tagging failure.
@@ -102,5 +137,10 @@ export function hasEmbeddableTags(format: Format, metadata: Metadata): boolean {
   const taggable = formatInfo(format)?.taggable ?? 'none'
   if (taggable === 'none') return false
   const unsupported = UNSUPPORTED_FIELDS[taggable]
-  return EMBEDDABLE_FIELDS.some((field) => !unsupported.includes(field) && isPresent(field, metadata))
+  return EMBEDDABLE_FIELDS.some((field) => {
+    if (field === 'customText') {
+      return customEntries(metadata.customText, 'value').some(({ name }) => customFieldKey(taggable, name) !== null)
+    }
+    return !unsupported.includes(field) && isPresent(field, metadata)
+  })
 }

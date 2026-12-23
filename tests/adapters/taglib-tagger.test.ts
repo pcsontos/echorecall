@@ -329,6 +329,110 @@ describe('TagLibAudioTagger removes cleared fields from the file', () => {
   })
 })
 
+/**
+ * Custom field names with non-ASCII letters (pcsontos/issue-tracker#244). ID3 stores
+ * the name as it is; Vorbis comment names are ASCII only.
+ */
+describe('TagLibAudioTagger custom fields with accented names', () => {
+  const id3: [Format, Buffer][] = [
+    ['mp3', fixture('mp3')],
+    ['wav', minimalWav()],
+  ]
+  // É is a Latin-1 letter, Ő is not: the two take different paths when garbled.
+  const guest = { description: 'Vendég', value: 'guest-name' }
+  const lead = { description: 'Fő szereplő', value: 'lead-name' }
+  const accented: Metadata = { title: 'T', customText: [guest, lead] }
+
+  it('reads the field back from MP3 and WAV under the same name', async () => {
+    for (const [format, audio] of id3) {
+      const { bytes } = await tagger.tag(format, audio, accented)
+      const props = await readback(bytes)
+
+      expect(valuesOf(props, 'Vendég'), format).toEqual(['guest-name'])
+      expect(valuesOf(props, 'Fő szereplő'), format).toEqual(['lead-name'])
+    }
+  })
+
+  it('does not duplicate the field in MP3 and WAV on an unrelated edit', async () => {
+    for (const [format, audio] of id3) {
+      const written = await tagger.tag(format, audio, accented)
+      const edited = await tagger.tag(format, written.bytes, { ...accented, title: 'T2' }, accented)
+
+      expect(keysHolding(await readback(edited.bytes), 'guest-name'), format).toEqual(['VENDÉG'])
+    }
+  })
+
+  it('removes the old frame from MP3 and WAV when the field is deleted or renamed', async () => {
+    for (const [format, audio] of id3) {
+      const written = await tagger.tag(format, audio, accented)
+      const next: Metadata = { title: 'T', customText: [{ description: 'Hős', value: 'lead-name' }] }
+      const props = await readback((await tagger.tag(format, written.bytes, next, accented)).bytes)
+
+      expect(findValue(props, 'guest-name'), format).toBe(false)
+      expect(keysHolding(props, 'lead-name'), format).toEqual(['HŐS'])
+    }
+  })
+
+  it('stores the field in FLAC and Opus under its name without accents', async () => {
+    for (const format of ['flac', 'opus'] as const) {
+      const written = await tagger.tag(format, fixture(format), accented)
+      const props = await readback(written.bytes)
+      expect(written.skipped, format).toEqual([])
+      expect(keysHolding(props, 'guest-name'), format).toEqual(['VENDEG'])
+      expect(keysHolding(props, 'lead-name'), format).toEqual(['FO SZEREPLO'])
+
+      const next: Metadata = { title: 'T', customText: [lead] }
+      const cleared = await readback((await tagger.tag(format, written.bytes, next, accented)).bytes)
+      expect(findValue(cleared, 'guest-name'), format).toBe(false)
+      expect(findValue(cleared, 'lead-name'), format).toBe(true)
+    }
+  })
+
+  it('leaves out of FLAC and Opus, and reports, a name with no ASCII form', async () => {
+    const guestInCyrillic: Metadata = { title: 'T', customText: [{ description: 'Гость', value: 'guest-name' }] }
+    for (const format of ['flac', 'opus'] as const) {
+      const { bytes, skipped } = await tagger.tag(format, fixture(format), guestInCyrillic)
+      expect(skipped, format).toEqual(['customText.Гость'])
+      expect(findValue(await readback(bytes), 'guest-name'), format).toBe(false)
+    }
+    for (const [format, audio] of id3) {
+      const { bytes, skipped } = await tagger.tag(format, audio, guestInCyrillic)
+      expect(skipped, format).toEqual([])
+      expect(valuesOf(await readback(bytes), 'Гость'), format).toEqual(['guest-name'])
+    }
+  })
+
+  it('removes the garbled frames that earlier versions left in MP3 and WAV', async () => {
+    // The names v2.1.0 wrote for "Vendég" and "Fő szereplő": garbled once by the first
+    // save, and once more by every later one.
+    const garbled: Metadata = {
+      title: 'T',
+      customText: [
+        { description: 'VEND\u00c3\u0089G', value: 'stale-once' },
+        { description: 'VEND\u00c3\u0083\u00c2\u0089G', value: 'stale-twice' },
+        { description: 'F\u00c5\u0090 SZEREPL\u00c5\u0090', value: 'stale-lead' },
+        { description: '\u00c3\u0089V', value: 'other-tool' }, // garbled "Év", not a field of this row
+      ],
+    }
+    for (const [format, audio] of id3) {
+      const old = await tagger.tag(format, audio, garbled)
+      const next: Metadata = { title: 'T', customText: [guest] }
+      const props = await readback((await tagger.tag(format, old.bytes, next, accented)).bytes)
+
+      expect(keysHolding(props, 'guest-name'), format).toEqual(['VENDÉG'])
+      for (const stale of ['stale-once', 'stale-twice', 'stale-lead']) {
+        expect(findValue(props, stale), `${format}.${stale}`).toBe(false)
+      }
+      expect(findValue(props, 'other-tool'), format).toBe(true)
+    }
+  })
+})
+
+/** The keys, as read back, that carry `value`. */
+function keysHolding(props: Record<string, string[]>, value: string): string[] {
+  return Object.keys(props).filter((key) => props[key]?.includes(value))
+}
+
 /** Values stored under `key`, whatever the case taglib-wasm reports the key in. */
 function valuesOf(props: Record<string, string[]>, key: string): string[] | undefined {
   return Object.entries(props).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1]

@@ -10,7 +10,7 @@ without regenerating.
 - **Voices, models & formats** — choose a voice and model, and render to MP3, WAV, FLAC, Opus, AAC, or PCM.
 - **Pauses** — `[pause]`, `[pause 1.5s]`, `[pause 800ms]` or `[pause 1m]` in the text becomes real silence, up to 1 minute each, with any model. Works with MP3, WAV, and PCM.
 - **Slow, fast and spelled-out passages** — `[slow]…[/slow]` and `[fast]…[/fast]` change the Tempo of a passage (0.7× and 1.15×; no effect with `gpt-4o-mini-tts`), `[spell]TV[/spell]` spells it out. Changing the Tempo within a text works with MP3, WAV, and PCM; a text entirely inside `[slow]` or `[fast]` works with every format. An item can hold 50 pauses and slow, fast or spelled-out passages in all.
-- **Standards-based metadata** — attach title, artist, album, genre, comment, languages, a recording date, and repeatable custom text/URL tags, written as ID3v2.4 / Vorbis comments where the format supports them.
+- **Standards-based metadata** — attach title, artist, album, genre, comment, languages, a recording date, and repeatable custom text/URL tags, written as ID3v2.4 / Vorbis comments where the format supports them. FLAC and Opus only allow ASCII field names, so a custom field is stored there without accents (`Vendég` → `VENDEG`), and one whose name has no ASCII form (such as `Гость`) is left out of the file; the Library keeps the original name.
 - **Persistent library** — every generation is stored (SQLite + on-disk audio under `data/`) and survives restarts; replay makes no new provider call. Files are saved with human-readable, title-slugged names under a `YYYY/MM/DD` folder.
 - **Library workspace** — the same two-pane layout (results table + an audio-tags panel with previous/next), plus a **waveform review player** with zoom and loop regions (playback aid only — it never modifies the audio). Server-side search, sort, filter (voice/format/date), and pagination; rename, retag, delete, or bulk-clean by filter.
 - **Personalize** — light/dark theme and language (English / Hungarian, Hungarian default), persisted per browser.
@@ -33,7 +33,7 @@ core lives in `src/core/`; the Nuxt server (`server/`) and UI (`app/`) are adapt
 
 - **Node.js 26.15.0** — pinned in `.mise.toml` / `.node-version`. Using [mise](https://mise.jdx.dev)
   (`mise install`) is recommended; the native `better-sqlite3` addon must be built
-  against this version. (Node ≥ 22.6 is required for the WASM tagger.)
+  against this version. (Node ≥ 24.23 is required for the WASM tagger.)
 - **pnpm 12** (`npm install -g pnpm@12.6.0`; Node 26 comes without Corepack).
 - An **OpenAI API key** with TTS access — set it in `.env` or in **Settings** (the in-app modal).
 
