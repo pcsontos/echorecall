@@ -35,6 +35,13 @@ export interface AudioTagger {
 }
 
 /**
+ * Port: reads the built-in Tags a file carries, for a Re-read. A field the file does not
+ * have is absent from the result; custom fields are not included. Throws when the file
+ * cannot be read as audio.
+ */
+export type TagReader = (audio: Buffer) => Promise<Metadata>
+
+/**
  * Per tagging-path applicability map: which {@link Metadata} fields can never be
  * embedded for each tag path. `id3` (MP3/WAV) carries the full set; `vorbis`
  * (FLAC/Opus) cannot carry custom URLs (WXXX is ID3-only, spec); `none`

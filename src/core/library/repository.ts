@@ -11,6 +11,12 @@ import type {
 // here for server consumers that import everything library-related from one place.
 export type { BulkCleanFilter } from '../shared/types'
 
+/** What a stored file looked like on disk: its modification time (ms) and size (bytes). */
+export interface FileStamp {
+  mtime: number
+  size: number
+}
+
 export interface NewGenerationRecord {
   id: string
   text: string
@@ -22,6 +28,8 @@ export interface NewGenerationRecord {
   /** Stored audio path relative to the data dir. */
   path: string
   metadata: Metadata
+  /** The file as EchoRecall wrote it, see {@link GenerationRepository.fileStamp}. */
+  file?: FileStamp
 }
 
 /** A page of library rows plus the unpaginated match count (FR-036). */
@@ -49,13 +57,19 @@ export interface GenerationRepository {
   list(query?: LibraryQuery): LibraryListResult
   get(id: string): Generation | undefined
   /**
+   * The file as it was when EchoRecall last wrote or Re-read it; a file that looks
+   * different now was changed outside. `undefined` when never recorded (rows from before
+   * the Re-read).
+   */
+  fileStamp(id: string): FileStamp | undefined
+  /**
    * Update the mutable parts of a row in place (FR-030/031): the stored `path`
    * (after a rename) and/or the embedded {@link Metadata} set (replaced whole, so
-   * cleared fields are removed). Other fields are immutable. Only the keys present
+   * cleared fields are removed), and the recorded {@link FileStamp}. Other fields are immutable. Only the keys present
    * on `patch` are written.
    * @returns true if the row exists (and was updated).
    */
-  update(id: string, patch: { path?: string; metadata?: Metadata }): boolean
+  update(id: string, patch: { path?: string; metadata?: Metadata; file?: FileStamp }): boolean
   /** @returns true if a row was removed. */
   delete(id: string): boolean
   /**

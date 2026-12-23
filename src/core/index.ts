@@ -24,6 +24,7 @@ export type { SpeechGatewayClient, SpeechGatewayClientDeps } from './tts/gateway
 
 export type {
   BulkCleanFilter,
+  FileStamp,
   GenerationRepository,
   LibraryListResult,
   NewGenerationRecord,
@@ -38,7 +39,7 @@ export { LibraryService } from './library/library-service'
 export type { SaveInput, SaveResult } from './library/library-service'
 
 // Multi-format tagging (AudioTagger port + taglib-wasm adapter + use-case).
-export type { AudioTagger, TagResult } from './tagging/tagger'
+export type { AudioTagger, TagReader, TagResult } from './tagging/tagger'
 export { skippedFields, UNSUPPORTED_FIELDS } from './tagging/tagger'
 export { tagAudio } from './tagging/tag-audio'
 export { TagLibAudioTagger } from './tagging/taglib-tagger'

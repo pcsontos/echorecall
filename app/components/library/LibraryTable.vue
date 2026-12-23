@@ -15,7 +15,8 @@ import { recordingTitle } from '../../utils/recordingTitle'
 // @select is not used, as it would make every <tr> a second role="button" around it.
 // Each row also has a checkbox (#135) for the selection (v-model:selected-ids, kept across
 // pages); while any Recording is selected, the pager row shows "N kijelölve" and Törlés
-// (the #selection-actions slot takes the further actions, e.g. Tömeges címkézés).
+// (the #selection-actions slot takes the further actions, e.g. Tömeges címkézés). "Re-read
+// tags" is in that row too, but also without a selection, when it is disabled.
 const props = defineProps<{
   items: LibraryItem[]
   total: number
@@ -27,7 +28,7 @@ const props = defineProps<{
 const query = defineModel<LibraryQuery>('query', { required: true })
 const activeId = defineModel<string | null>('activeId', { default: null })
 const selectedIds = defineModel<Set<string>>('selectedIds', { default: () => new Set<string>() })
-const emit = defineEmits<{ 'bulk-delete': [] }>()
+const emit = defineEmits<{ 'bulk-delete': []; reread: [] }>()
 
 const { t } = useI18n()
 
@@ -187,7 +188,7 @@ function goToPage(page: number) {
       </template>
     </UTable>
 
-    <div v-if="items.length > 0 || selectedIds.size > 0" class="flex items-center gap-4 px-1">
+    <div v-if="items.length > 0 || selectedIds.size > 0" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 whitespace-nowrap">
       <div v-if="selectedIds.size > 0" data-test="selection-bar" class="flex items-center gap-1.5">
         <span data-test="selection-count" class="pr-2 text-sm font-semibold text-highlighted" aria-live="polite">
           {{ t('shell.library.selection.count', { n: selectedIds.size }) }}
@@ -205,6 +206,18 @@ function goToPage(page: number) {
           {{ t('shell.library.selection.delete') }}
         </UButton>
       </div>
+      <UButton
+        data-test="reread-tags"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-rotate-cw"
+        class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
+        :disabled="selectedIds.size === 0"
+        @click="emit('reread')"
+      >
+        {{ t('shell.library.reread.open') }}
+      </UButton>
       <div v-if="items.length > 0" class="ml-auto flex items-center gap-1">
         <UButton
           data-test="page-prev"

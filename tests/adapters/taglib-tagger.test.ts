@@ -437,3 +437,97 @@ function keysHolding(props: Record<string, string[]>, value: string): string[] {
 function valuesOf(props: Record<string, string[]>, key: string): string[] | undefined {
   return Object.entries(props).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1]
 }
+
+describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
+  const formats: [Format, () => Buffer][] = [
+    ['mp3', () => fixture('mp3')],
+    ['wav', minimalWav],
+    ['flac', () => fixture('flac')],
+    ['opus', () => fixture('opus')],
+  ]
+
+  /** What another tool leaves behind: frames written without going through our tagger. */
+  async function writtenOutside(audio: Buffer, props: Record<string, string[]>): Promise<Buffer> {
+    const file = await taglib.open(new Uint8Array(audio))
+    try {
+      file.setProperties(props)
+      file.save()
+      return Buffer.from(file.getFileBuffer())
+    } finally {
+      file.dispose()
+    }
+  }
+
+  it.each(formats)('returns every built-in Tag EchoRecall wrote to %s', async (format, audio) => {
+    const builtIn: Metadata = {
+      title: 'Árvíztűrő', artist: 'A', album: 'Al', genre: 'Speech', comment: 'C', recordedAt: '2026-06-17T10:00:00Z',
+      track: '2/5', languages: ['eng', 'hun'], notes: 'N', encodedBy: 'E', albumArtist: 'AA', composer: 'Co', bpm: 128,
+    }
+    const { bytes } = await tagger.tag(format, audio(), {
+      ...builtIn,
+      rating: 4,
+      customText: [{ description: 'Mood', value: 'calm' }],
+      customUrl: [{ description: 'Home', url: 'https://example.com' }],
+    })
+    expect(await tagger.readTags(bytes)).toEqual(builtIn)
+  })
+
+  it.each(formats)('returns the Tags another tool wrote to %s as found, and none for the rest', async (_format, audio) => {
+    const bytes = await writtenOutside(audio(), {
+      TITLE: ['Outside'], LANGUAGE: ['English'], DATE: ['2026-06'], TRACKNUMBER: ['07'], MOOD: ['calm'], CONTACT: ['me'],
+    })
+    expect(await tagger.readTags(bytes)).toEqual({
+      title: 'Outside', languages: ['English'], recordedAt: '2026-06', track: '07',
+    })
+  })
+
+  it.each(formats)('returns no Tags for an untagged %s', async (_format, audio) => {
+    expect(await tagger.readTags(audio())).toEqual({})
+  })
+
+  it.each([
+    ['2026-06-17 10:00:00', '2026-06-17T10:00:00Z'],
+    ['2026-06-17T10:00:00.250Z', '2026-06-17T10:00:00.250Z'],
+    ['2026-06-17T10:00:00+02:00', '2026-06-17T08:00:00Z'],
+    ['2026-06-17', '2026-06-17'],
+    ['2026', '2026'],
+    ['2026-13-45 10:00:00', '2026-13-45 10:00:00'],
+    ['last summer', 'last summer'],
+  ])('reads the recording date %s as %s', async (inFile, expected) => {
+    const bytes = await writtenOutside(fixture('flac'), { DATE: [inFile] })
+    expect(await tagger.readTags(bytes)).toEqual({ recordedAt: expected })
+  })
+
+  it.each([
+    ['120.5', { bpm: 121 }],
+    ['fast', {}],
+  ])('reads the BPM %s as %o', async (inFile, expected) => {
+    const bytes = await writtenOutside(fixture('mp3'), { BPM: [inFile] })
+    expect(await tagger.readTags(bytes)).toEqual(expected)
+  })
+
+  it('throws for a file that is not audio', async () => {
+    await expect(tagger.readTags(Buffer.from('not audio'))).rejects.toThrow()
+  })
+
+  // TagLib opens these without an error and finds no (or only some) Tags in them.
+  it.each(['mp3', 'opus'] as const)('throws for a %s cut off before its audio', async (format) => {
+    const { bytes } = await tagger.tag(format, fixture(format), { title: 'T', artist: 'A' })
+    await expect(tagger.readTags(bytes.subarray(0, 100))).rejects.toThrow()
+  })
+
+  // ffmpeg renames COMMENT to DESCRIPTION whenever it rewrites a FLAC or Opus file.
+  it.each(['flac', 'opus'] as const)('reads a %s comment stored as DESCRIPTION', async (format) => {
+    const renamed = await writtenOutside(fixture(format), { DESCRIPTION: ['From ffmpeg'] })
+    expect(await tagger.readTags(renamed)).toEqual({ comment: 'From ffmpeg' })
+    const both = await writtenOutside(fixture(format), { DESCRIPTION: ['Other'], COMMENT: ['Mine'] })
+    expect(await tagger.readTags(both)).toEqual({ comment: 'Mine' })
+  })
+
+  it('does not take a custom field called Description for the comment in MP3 and WAV', async () => {
+    for (const [format, audio] of formats.slice(0, 2)) {
+      const { bytes } = await tagger.tag(format, audio(), { customText: [{ description: 'Description', value: 'Mine' }] })
+      expect(await tagger.readTags(bytes)).toEqual({})
+    }
+  })
+})

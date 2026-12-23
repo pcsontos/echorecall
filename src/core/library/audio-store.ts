@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { FileStamp } from './repository'
 
 /**
  * Filesystem store for generated audio, addressed by a path **relative to the
@@ -21,6 +22,12 @@ export class FileAudioStore {
 
   async readAt(relPath: string): Promise<Buffer> {
     return readFile(this.abs(relPath))
+  }
+
+  /** The file's modification time and size; throws when it is missing. */
+  async stampAt(relPath: string): Promise<FileStamp> {
+    const { mtimeMs, size } = await stat(this.abs(relPath))
+    return { mtime: mtimeMs, size }
   }
 
   async existsAt(relPath: string): Promise<boolean> {

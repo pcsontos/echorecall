@@ -1,4 +1,4 @@
-import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata } from '#core/client'
+import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, RereadOutcome } from '#core/client'
 
 /**
  * A library entry as served by the REST API: the authoritative `path` stays
@@ -85,12 +85,12 @@ export function useLibrary() {
       total.value = res.total
       // If we asked for a page past the end (e.g. after deleting the last item
       // on the last page, where the server echoes the now-out-of-range page and
-      // returns no rows), clamp to the last valid page. Reassigning `query`
-      // triggers the page's watcher → one reload at the corrected page, so the
-      // user is never stranded on an empty page with the pager hidden.
+      // returns no rows), read the last valid page instead, so the user is never
+      // stranded on an empty page with the pager hidden.
       const lastPage = Math.max(1, Math.ceil(res.total / res.pageSize))
       if (res.page > lastPage) {
         query.value = { ...query.value, page: lastPage }
+        await load()
       }
     } catch {
       if (read === latestRead) error.value = t('library.loadError')
@@ -263,6 +263,20 @@ export function useLibrary() {
     return { succeeded, failed }
   }
 
+  /**
+   * Re-read one Recording's Tags from its file (pcsontos/issue-tracker#245). A failed
+   * request counts as unreadable, so a run over a selection goes on with the rest. The
+   * caller reloads once at the end.
+   */
+  async function reread(id: string): Promise<RereadOutcome> {
+    try {
+      const { outcome } = await $fetch<{ outcome: RereadOutcome }>(`/api/generations/${id}/reread`, { method: 'POST' })
+      return outcome
+    } catch {
+      return 'unreadable'
+    }
+  }
+
   // --- 006 · R-NAV — cross-page Previous/Next over the filtered result set. Within
   // the loaded page they move by index; at a page boundary they load the adjacent
   // page and select its first (Next) / last (Prev) row. Disabled only at the GLOBAL
@@ -324,6 +338,7 @@ export function useLibrary() {
     removeMany,
     bulkRetagFields,
     getOne,
+    reread,
     hasPrev,
     hasNext,
     gotoNext,

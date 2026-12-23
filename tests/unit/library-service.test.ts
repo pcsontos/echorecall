@@ -81,6 +81,7 @@ describe('LibraryService', () => {
       },
       list: () => ({ rows: [], total: 0 }),
       get: () => undefined,
+      fileStamp: () => undefined,
       update: () => false,
       delete: () => false,
       bulkDelete: () => [],

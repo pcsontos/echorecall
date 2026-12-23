@@ -521,6 +521,12 @@
         "failed": "{n} recording could not be deleted; it stays selected so you can try again. | {n} recordings could not be deleted; they stay selected so you can try again.",
         "oneFailed": "Could not delete the recording. Please try again."
       },
+      "reread": {
+        "open": "Re-read tags",
+        "title": "Re-read tags",
+        "outcome": "{updated} updated · {unchanged} unchanged · {unreadable} unreadable",
+        "done": "Done"
+      },
       "bulkTag": {
         "title": "Bulk tagging",
         "description": "{n} selected recording · other tags stay unchanged | {n} selected recordings · other tags stay unchanged",

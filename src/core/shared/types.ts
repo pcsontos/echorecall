@@ -131,6 +131,12 @@ export interface ListItem {
   metadata: Metadata
 }
 
+/**
+ * What a Re-read did with one Recording: its Tags changed, they did not, or its file is
+ * missing or cannot be read (the row is then left as it was).
+ */
+export type RereadOutcome = 'updated' | 'unchanged' | 'unreadable'
+
 /** Filter for a bulk-clean (FR-037); at least one key must be set (UI + service enforce it). */
 export interface BulkCleanFilter {
   /** Inclusive `createdAt` range bounds (ISO 8601). */

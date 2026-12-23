@@ -1,0 +1,203 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Database from 'better-sqlite3'
+import { LibraryService } from '../../src/core/library/library-service'
+import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
+import { FileAudioStore } from '../../src/core/library/audio-store'
+import { NotFoundError } from '../../src/core/shared/errors'
+import type { AudioTagger } from '../../src/core/tagging/tagger'
+import type { Format, Metadata } from '../../src/core/shared/types'
+
+// pcsontos/issue-tracker#245: Re-read at the service seam, over a real SQLite file and real
+// audio files. Only the tag library is faked: a "file" here is its Tags as JSON.
+const tagger: AudioTagger = {
+  tag: async (_format, _audio, metadata) => ({ bytes: Buffer.from(JSON.stringify(metadata)), skipped: [] }),
+}
+const readTags = vi.fn(async (bytes: Buffer): Promise<Metadata> => JSON.parse(bytes.toString()))
+const readProps = vi.fn(async (bytes: Buffer) => ({ duration: bytes.length }))
+
+let dir: string
+let service: LibraryService
+
+function open(): LibraryService {
+  const repo = new SqliteGenerationRepository(join(dir, 'echorecall.db'))
+  return new LibraryService(repo, new FileAudioStore(dir), undefined, undefined, tagger, readProps, readTags)
+}
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'echorecall-reread-'))
+  service = open()
+  readTags.mockClear()
+  readProps.mockClear()
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+const save = (metadata: Metadata, format: Format = 'mp3') =>
+  service.save({ text: 'Source', voiceId: 'nova', format, metadata }, Buffer.from('{}'))
+
+/** Another tool rewrites the file: new content and a later modification time. */
+async function editOutside(id: string, content: Metadata | string) {
+  const path = service.get(id).path
+  const text = typeof content === 'string' ? content : JSON.stringify(content)
+  await new FileAudioStore(dir).saveAt(path, Buffer.from(text))
+  const later = new Date(Date.now() + 60_000)
+  await utimes(join(dir, path), later, later)
+}
+
+describe('Re-read: a file changed outside EchoRecall', () => {
+  it('brings the new built-in Tags into the Library, which filters and sorts by them', async () => {
+    const other = await save({ title: 'M', genre: 'Speech' })
+    const { id } = await save({ title: 'Z', genre: 'Speech', languages: ['eng'] })
+    const edited = {
+      title: 'A', artist: 'New', album: 'Al', genre: 'Podcast', comment: 'C', recordedAt: '2027', track: '2/5',
+      languages: ['hun', 'ger'], notes: 'N', encodedBy: 'E', albumArtist: 'AA', composer: 'Co', bpm: 90,
+    }
+    await editOutside(id, edited)
+
+    expect(await service.reread(id)).toBe('updated')
+
+    expect(service.get(id).metadata).toEqual(edited)
+    expect(service.list({ genre: 'Podcast' }).rows.map((r) => r.id)).toEqual([id])
+    expect(service.list({ language: 'hun' }).rows.map((r) => r.id)).toEqual([id])
+    expect(service.list({ sort: 'title', order: 'asc' }).rows.map((r) => r.id)).toEqual([id, other.id])
+  })
+
+  it('clears a Tag missing from the file, but keeps Rating, Source text and custom fields', async () => {
+    const custom = {
+      customText: [{ description: 'Mood', value: 'calm' }],
+      customUrl: [{ description: 'Home', url: 'https://example.com' }],
+    }
+    const { id } = await save({ title: 'T', artist: 'A', languages: ['eng'], bpm: 90, rating: 4, ...custom })
+    await editOutside(id, { title: 'T' })
+
+    expect(await service.reread(id)).toBe('updated')
+
+    expect(service.get(id)).toMatchObject({ text: 'Source' })
+    expect(service.get(id).metadata).toEqual({ title: 'T', rating: 4, ...custom })
+  })
+
+  it('reads a changed file once: the next Re-read finds it unchanged', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'New' })
+    await service.reread(id)
+    expect(await service.reread(id)).toBe('unchanged')
+    expect(readTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a rewritten file with the same Tags as unchanged', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'T' })
+    expect(await service.reread(id)).toBe('unchanged')
+  })
+
+  it('sees a change of size alone, and of modification time alone', async () => {
+    const { id, path } = await save({ title: 'T' })
+    const file = join(dir, path)
+    const before = await stat(file)
+    await new FileAudioStore(dir).saveAt(path, Buffer.from(JSON.stringify({ title: 'Longer' })))
+    await utimes(file, before.atime, before.mtime)
+    expect(await service.reread(id)).toBe('updated')
+
+    await editOutside(id, { title: 'LONGER' })
+    expect(await service.reread(id)).toBe('updated')
+  })
+
+  it('never writes the file', async () => {
+    const { id, path } = await save({ title: 'T' })
+    await editOutside(id, { title: 'New' })
+    const before = { bytes: await readFile(join(dir, path)), mtime: (await stat(join(dir, path))).mtimeMs }
+    await service.reread(id)
+    expect(service.get(id).path).toBe(path)
+    expect({ bytes: await readFile(join(dir, path)), mtime: (await stat(join(dir, path))).mtimeMs }).toEqual(before)
+  })
+
+  it('drops the cached audio properties of a changed file', async () => {
+    const entry = await save({ title: 'T' })
+    const before = await service.audioPropertiesFor(entry)
+    await editOutside(entry.id, { title: 'A much longer title' })
+    await service.reread(entry.id)
+    expect(await service.audioPropertiesFor(entry)).not.toEqual(before)
+  })
+})
+
+describe('Re-read: EchoRecall’s own writes are not outside changes', () => {
+  it('finds a Recording unchanged right after generating, editing Tags and renaming it', async () => {
+    const { id } = await save({ title: 'T' })
+    expect(await service.reread(id)).toBe('unchanged')
+    await service.updateMetadata(id, { title: 'Edited' })
+    expect(await service.reread(id)).toBe('unchanged')
+    // The bytes stay the same, but the file is written again.
+    await new Promise((r) => setTimeout(r, 5))
+    await service.updateMetadata(id, { title: 'Edited' })
+    expect(await service.reread(id)).toBe('unchanged')
+    await service.rename(id, 'other name')
+    expect(await service.reread(id)).toBe('unchanged')
+    expect(readTags).not.toHaveBeenCalled()
+  })
+
+  it('still picks up an outside edit made before a rename', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'Outside' })
+    await service.rename(id, 'other name')
+    expect(await service.reread(id)).toBe('updated')
+    expect(service.get(id).metadata.title).toBe('Outside')
+  })
+})
+
+describe('Re-read: files that are not read', () => {
+  it.each(['aac', 'pcm'] as const)('skips a %s Recording, whose file cannot hold Tags', async (format) => {
+    const { id } = await save({ title: 'T' }, format)
+    await editOutside(id, { title: 'New' })
+    expect(await service.reread(id)).toBe('unchanged')
+    expect(readTags).not.toHaveBeenCalled()
+    expect(service.get(id).metadata).toEqual({ title: 'T' })
+  })
+
+  it('leaves the row alone when the file is missing or unreadable, and tries again next time', async () => {
+    const missing = await save({ title: 'Missing' })
+    await rm(join(dir, missing.path))
+    expect(await service.reread(missing.id)).toBe('unreadable')
+    expect(service.get(missing.id).metadata).toEqual({ title: 'Missing' })
+
+    const broken = await save({ title: 'Broken' })
+    await editOutside(broken.id, 'not a tagged file')
+    expect(await service.reread(broken.id)).toBe('unreadable')
+    expect(await service.reread(broken.id)).toBe('unreadable')
+    expect(service.get(broken.id).metadata).toEqual({ title: 'Broken' })
+  })
+
+  it('refuses an unknown id', async () => {
+    await expect(service.reread('nope')).rejects.toBeInstanceOf(NotFoundError)
+  })
+
+  it('does not undo a Tag edit saved while the file was being read', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'Outside' })
+    readTags.mockImplementationOnce(async (bytes) => {
+      await service.updateMetadata(id, { title: 'Mine', rating: 5 })
+      return JSON.parse(bytes.toString())
+    })
+    expect(await service.reread(id)).toBe('unchanged')
+    expect(service.get(id).metadata).toEqual({ title: 'Mine', rating: 5 })
+  })
+})
+
+describe('Re-read: a database from an earlier version', () => {
+  it('keeps every row, and reads each file on its first Re-read', async () => {
+    const { id } = await save({ title: 'T', artist: 'A', rating: 3 })
+    const before = service.get(id)
+    const db = new Database(join(dir, 'echorecall.db'))
+    db.exec('ALTER TABLE generations DROP COLUMN file_mtime; ALTER TABLE generations DROP COLUMN file_size')
+    db.close()
+
+    service = open()
+    expect(service.get(id)).toEqual(before)
+    expect(await service.reread(id)).toBe('unchanged')
+    expect(readTags).toHaveBeenCalledTimes(1)
+    await service.reread(id)
+    expect(readTags).toHaveBeenCalledTimes(1)
+  })
+})
