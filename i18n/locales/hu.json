@@ -528,7 +528,20 @@
         "open": "Tagek újrabeolvasása",
         "title": "Tagek újrabeolvasása",
         "outcome": "{updated} frissítve · {unchanged} változatlan · {unreadable} nem olvasható",
-        "done": "Kész"
+        "done": "Kész",
+        "notRead": "{count} nem beolvasott",
+        "stop": "Leállítás",
+        "retry": "Újrapróbálás",
+        "unsaved": "{n} kijelölt felvételnek mentetlen címkemódosítása van. Megmarad, de ha később mented, azonos mezőnél felülírja a fájlból beolvasott értéket.",
+        "current": "{n} / {total}: {name}",
+        "state": {
+          "waiting": "várakozik",
+          "current": "ellenőrzés…",
+          "updated": "frissítve",
+          "unchanged": "nincs változás",
+          "unreadable": "nem olvasható",
+          "notRead": "nem beolvasott"
+        }
       },
       "bulkTag": {
         "title": "Tömeges címkézés",
