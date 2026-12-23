@@ -236,7 +236,14 @@ export class LibraryService {
     if (this.tagger) {
       const current = await this.audio.readAt(generation.path)
       // Tag first: a failure throws here, before the write — original file intact.
-      const { bytes } = await tagAudio(this.tagger, generation.format, current, metadata)
+      // The previous tag set goes along so fields the user cleared are removed.
+      const { bytes } = await tagAudio(
+        this.tagger,
+        generation.format,
+        current,
+        metadata,
+        generation.metadata,
+      )
       await this.audio.saveAt(generation.path, bytes)
     }
 

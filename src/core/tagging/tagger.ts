@@ -17,11 +17,20 @@ export interface TagResult {
  * Implemented by {@link import('./taglib-tagger').TagLibAudioTagger} (taglib-wasm)
  * and faked at this boundary in tests so the core stays network-/binary-free.
  *
+ * A retag passes `previous`, the tag set the file was last saved with: fields it
+ * carried and `metadata` no longer does are removed from the file. Tags outside
+ * both sets (added by another tool) are kept. A new generation has no `previous`.
+ *
  * Untaggable formats (AAC/PCM) MUST return the input bytes unchanged with
  * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl).
  */
 export interface AudioTagger {
-  tag(format: Format, audio: Buffer, metadata: Metadata): Promise<TagResult>
+  tag(
+    format: Format,
+    audio: Buffer,
+    metadata: Metadata,
+    previous?: Metadata,
+  ): Promise<TagResult>
 }
 
 /**

@@ -27,9 +27,14 @@ class FakeProvider implements TtsProvider {
 // Stamps the bytes with a marker so we can prove tagging ran BEFORE the file was
 // written, and records the metadata it was asked to embed.
 class FakeTagger implements AudioTagger {
-  calls: { format: Format; metadata: Metadata }[] = []
-  async tag(format: Format, audio: Buffer, metadata: Metadata): Promise<TagResult> {
-    this.calls.push({ format, metadata })
+  calls: { format: Format; metadata: Metadata; previous?: Metadata }[] = []
+  async tag(
+    format: Format,
+    audio: Buffer,
+    metadata: Metadata,
+    previous?: Metadata,
+  ): Promise<TagResult> {
+    this.calls.push({ format, metadata, previous })
     return { bytes: Buffer.concat([Buffer.from('ID3:'), audio]), skipped: [] }
   }
 }
@@ -74,6 +79,24 @@ async function save(input: { format?: Format }, metadata: Metadata) {
 }
 
 describe('POST /api/generations metadata (US2 tagging)', () => {
+  it('retags with the previous tag set, even when the new set is empty', async () => {
+    // Saving replaces the whole tag set (pcsontos/issue-tracker#243): the tagger
+    // must learn what the file carried, and a cleared last field still needs a
+    // rewrite of the stored file.
+    const { generation } = await save({ format: 'mp3' }, { title: 'Only Title' })
+    tagger.calls = []
+
+    await service.updateMetadata(generation.id, {})
+
+    expect(tagger.calls).toHaveLength(1)
+    expect(tagger.calls[0]).toMatchObject({
+      metadata: {},
+      previous: { title: 'Only Title' },
+    })
+    const stored = await service.readAudio(generation.id)
+    expect(stored.toString()).toBe('ID3:ID3:audio-bytes')
+  })
+
   it('MP3: tags with the full set before writing, skips nothing, persists across a fresh repo', async () => {
     const { generation, dto } = await save({ format: 'mp3' }, fullMeta)
 
