@@ -62,9 +62,10 @@ export class LibraryService {
   /**
    * Memoized audio properties keyed by generation id. A recording's audio STREAM is
    * not changed by EchoRecall (retagging rewrites only metadata frames), so a decoded
-   * result stays valid until a {@link reread} finds the file changed outside — sparing a disk read + WASM decode for every
-   * row of every list request (R-AUDIOPROPS). Only successful reads are cached, so a
-   * temporarily missing/unreadable file is retried on a later request.
+   * result stays valid until a {@link reread} finds the file changed outside (AAC and PCM
+   * files are not checked, so theirs lasts for the life of the process) — sparing a disk
+   * read + WASM decode for every row of every list request (R-AUDIOPROPS). Only successful
+   * reads are cached, so a temporarily missing/unreadable file is retried on a later request.
    */
   private readonly audioPropsCache = new Map<string, AudioProperties>()
 

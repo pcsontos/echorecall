@@ -16,7 +16,7 @@ import { recordingTitle } from '../../utils/recordingTitle'
 // Each row also has a checkbox (#135) for the selection (v-model:selected-ids, kept across
 // pages); while any Recording is selected, the pager row shows "N kijelölve" and Törlés
 // (the #selection-actions slot takes the further actions, e.g. Tömeges címkézés). "Re-read
-// tags" stands beside them at all times, disabled without a selection.
+// tags" is in that row too, but also without a selection, when it is disabled.
 const props = defineProps<{
   items: LibraryItem[]
   total: number

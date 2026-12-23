@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, getQuery, setResponseStatus } from 'h3'
+import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import LibraryPage from '~/pages/library.vue'
@@ -31,6 +31,9 @@ let recordings: ReturnType<typeof makeRecording>[] = []
 let outcomes: Record<string, Outcome> = {}
 let rereads: string[] = []
 let listReads = 0
+// Recordings that no longer match the list's filter once they are Re-read.
+let leavesFilter = new Set<string>()
+let patches: unknown[] = []
 // When set, the Re-read of r2 waits for this promise.
 let gate: Promise<void> | null = null
 registerEndpoint(
@@ -57,10 +60,18 @@ for (const id of ['r1', 'r2', 'r3', 'r21']) {
       if (outcome === 'updated') {
         recordings = recordings.map((r) => (r.id === id ? { ...r, metadata: { title: `${r.metadata.title} (outside)` } } : r))
       }
+      recordings = recordings.filter((r) => r.id !== id || !leavesFilter.has(id))
       return { outcome }
     }),
   })
 }
+registerEndpoint('/api/generations/r1', {
+  method: 'PATCH',
+  handler: defineEventHandler(async (event) => {
+    patches.push(await readBody(event))
+    return recordings[0]
+  }),
+})
 
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
@@ -68,6 +79,8 @@ beforeEach(() => {
   outcomes = {}
   rereads = []
   listReads = 0
+  leavesFilter = new Set()
+  patches = []
   gate = null
 })
 afterEach(() => {
@@ -140,6 +153,43 @@ describe('Re-read tags on the Library page', () => {
 
     doneButton()!.click()
     await expect.poll(() => dialog()).toBeNull()
+  })
+
+  it('stays open and saves nothing on Escape or ⌘S while running', async () => {
+    let release = () => {}
+    gate = new Promise((resolve) => { release = resolve })
+    const w = await mountPage()
+    await click(w, 'library-row')
+    await w.find('[data-test="field-title"]').setValue('Unsaved')
+    await click(w, 'select-all')
+    await click(w, 'reread-tags')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true }))
+    await settle()
+    expect(status()).toBe('1 / 3')
+    expect(patches).toEqual([])
+
+    release()
+    await settle()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await expect.poll(() => dialog()).toBeNull()
+    // The unsaved edit was there all along: with the dialog closed, ⌘S saves it.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true }))
+    await settle()
+    expect(patches).toHaveLength(1)
+  })
+
+  it('shows the last page when the page it was on is gone after the run', async () => {
+    recordings = Array.from({ length: 21 }, (_, i) => makeRecording(i + 1))
+    outcomes = { r21: 'updated' }
+    leavesFilter = new Set(['r21'])
+    const w = await mountPage()
+    await click(w, 'page-next')
+    await click(w, 'row-select-r21')
+    await click(w, 'reread-tags')
+    expect(w.findAll('[data-test="library-row"]')).toHaveLength(20)
+    expect(w.find('[data-test="page-status"]').text()).toBe('1 / 1')
   })
 
   it('counts a failed request as unreadable and goes on with the rest', async () => {

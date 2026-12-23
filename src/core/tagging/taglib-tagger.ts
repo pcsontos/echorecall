@@ -80,7 +80,11 @@ export class TagLibAudioTagger implements AudioTagger {
   async readTags(audio: Buffer): Promise<Metadata> {
     const file = await this.taglib.open(new Uint8Array(audio))
     try {
-      return toMetadata(file.properties())
+      // TagLib also opens a file cut off before its audio, and finds few or no Tags in it.
+      const audioProps = file.audioProperties()
+      if (!audioProps?.durationMs) throw new Error('The file holds no audio.')
+      const isVorbis = audioProps.containerFormat === 'FLAC' || audioProps.containerFormat === 'OGG'
+      return toMetadata(file.properties(), isVorbis)
     } finally {
       file.dispose()
     }
@@ -121,7 +125,7 @@ const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
  * Of several values under a single-value key the first is taken: the tagger writes the
  * built-in Tag there, and custom fields of the same name after it.
  */
-function toMetadata(props: Record<string, string[] | undefined>): Metadata {
+function toMetadata(props: Record<string, string[] | undefined>, isVorbis: boolean): Metadata {
   const byKey = new Map(
     Object.entries(props).map(([key, values]) => [key.toUpperCase(), (values ?? []).filter((v) => v !== '')]),
   )
@@ -130,6 +134,10 @@ function toMetadata(props: Record<string, string[] | undefined>): Metadata {
     const value = byKey.get(TEXT_KEYS[field])?.[0]
     if (value) metadata[field] = field === 'recordedAt' ? normaliseTimestamp(value) : value
   }
+  // ffmpeg renames COMMENT to DESCRIPTION when it rewrites a FLAC or Opus file. In MP3 and
+  // WAV that name is a custom field.
+  const description = isVorbis ? byKey.get('DESCRIPTION')?.[0] : undefined
+  if (!metadata.comment && description) metadata.comment = description
   const languages = byKey.get('LANGUAGE')
   if (languages?.length) metadata.languages = languages
   const bpm = Math.round(Number(byKey.get('BPM')?.[0] ?? NaN))

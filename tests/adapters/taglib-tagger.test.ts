@@ -509,4 +509,25 @@ describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
   it('throws for a file that is not audio', async () => {
     await expect(tagger.readTags(Buffer.from('not audio'))).rejects.toThrow()
   })
+
+  // TagLib opens these without an error and finds no (or only some) Tags in them.
+  it.each(['mp3', 'opus'] as const)('throws for a %s cut off before its audio', async (format) => {
+    const { bytes } = await tagger.tag(format, fixture(format), { title: 'T', artist: 'A' })
+    await expect(tagger.readTags(bytes.subarray(0, 100))).rejects.toThrow()
+  })
+
+  // ffmpeg renames COMMENT to DESCRIPTION whenever it rewrites a FLAC or Opus file.
+  it.each(['flac', 'opus'] as const)('reads a %s comment stored as DESCRIPTION', async (format) => {
+    const renamed = await writtenOutside(fixture(format), { DESCRIPTION: ['From ffmpeg'] })
+    expect(await tagger.readTags(renamed)).toEqual({ comment: 'From ffmpeg' })
+    const both = await writtenOutside(fixture(format), { DESCRIPTION: ['Other'], COMMENT: ['Mine'] })
+    expect(await tagger.readTags(both)).toEqual({ comment: 'Mine' })
+  })
+
+  it('does not take a custom field called Description for the comment in MP3 and WAV', async () => {
+    for (const [format, audio] of formats.slice(0, 2)) {
+      const { bytes } = await tagger.tag(format, audio(), { customText: [{ description: 'Description', value: 'Mine' }] })
+      expect(await tagger.readTags(bytes)).toEqual({})
+    }
+  })
 })

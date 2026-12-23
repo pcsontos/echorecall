@@ -282,9 +282,6 @@ function afterDelete(deleted: string[]) {
   selectedIds.value = new Set([...selectedIds.value].filter((id) => !gone.has(id)))
   for (const id of deleted) drafts.discard(id)
   if (activeId.value && gone.has(activeId.value)) activeId.value = null
-  // Deleting the last page's Recordings leaves a page past the end: useLibrary then moves
-  // the query to the last page, but (with no watcher on `query` here) does not read it.
-  if (items.value.length === 0 && total.value > 0) load()
 }
 
 // --- Bulk tagging (#136) --------------------------------------------------------------
