@@ -17,10 +17,9 @@ export interface TagResult {
  * Implemented by {@link import('./taglib-tagger').TagLibAudioTagger} (taglib-wasm)
  * and faked at this boundary in tests so the core stays network-/binary-free.
  *
- * Saving replaces the whole tag set: a field absent from `metadata` is removed
- * from the file. A new generation passes its (freshly generated) bytes only; a
- * retag additionally passes `previous`, the tag set the file was last saved
- * with, because deleted custom fields can only be recognised against it.
+ * A retag passes `previous`, the tag set the file was last saved with: fields it
+ * carried and `metadata` no longer does are removed from the file. Tags outside
+ * both sets (added by another tool) are kept. A new generation has no `previous`.
  *
  * Untaggable formats (AAC/PCM) MUST return the input bytes unchanged with
  * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl).

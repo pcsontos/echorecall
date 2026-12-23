@@ -168,8 +168,8 @@ describe('TagLibAudioTagger (real taglib-wasm)', () => {
 })
 
 /**
- * Saving replaces the whole tag set, so a field missing from the second `tag()`
- * must lose its frame in the file (pcsontos/issue-tracker#243).
+ * A field the previous tag set carried and the new one no longer does must lose its
+ * frame in the file (pcsontos/issue-tracker#243); any other frame stays.
  */
 describe('TagLibAudioTagger removes cleared fields from the file', () => {
   const containers: [Format, Buffer][] = [
@@ -181,8 +181,9 @@ describe('TagLibAudioTagger removes cleared fields from the file', () => {
 
   it('removes the frame of a cleared single-value field in every taggable format', async () => {
     for (const [format, audio] of containers) {
-      const written = await tagger.tag(format, audio, { title: 'Kept Title', genre: 'Stale Genre' })
-      const cleared = await tagger.tag(format, written.bytes, { title: 'Kept Title' })
+      const previous: Metadata = { title: 'Kept Title', genre: 'Stale Genre' }
+      const written = await tagger.tag(format, audio, previous)
+      const cleared = await tagger.tag(format, written.bytes, { title: 'Kept Title' }, previous)
       const props = await readback(cleared.bytes)
 
       expect(valuesOf(props, 'genre') ?? [], format).toEqual([])
@@ -229,7 +230,7 @@ describe('TagLibAudioTagger removes cleared fields from the file', () => {
       const written = await tagger.tag(format, audio, staleSet)
       for (const [field, key] of fixedFields) {
         const { [field]: _cleared, ...kept } = staleSet
-        const cleared = await tagger.tag(format, written.bytes, kept)
+        const cleared = await tagger.tag(format, written.bytes, kept, staleSet)
         const props = await readback(cleared.bytes)
 
         expect(valuesOf(props, key) ?? [], `${format}.${field}`).toEqual([])
@@ -281,6 +282,36 @@ describe('TagLibAudioTagger removes cleared fields from the file', () => {
       const cleared = await tagger.tag(format, written.bytes, { title: 'T', genre: 'Rock' }, previous)
 
       expect(valuesOf(await readback(cleared.bytes), 'genre'), format).toEqual(['Rock'])
+    }
+  })
+
+  it('removes a custom field whose value was emptied', async () => {
+    for (const [format, audio] of containers) {
+      const previous: Metadata = { title: 'T', customText: [{ description: 'Guest', value: 'guest-name' }] }
+      const written = await tagger.tag(format, audio, previous)
+      const next: Metadata = { title: 'T', customText: [{ description: 'Guest', value: '' }] }
+      const cleared = await tagger.tag(format, written.bytes, next, previous)
+
+      expect(findValue(await readback(cleared.bytes), 'guest-name'), format).toBe(false)
+    }
+  })
+
+  it('keeps built-in tags another tool added that the previous tag set never had', async () => {
+    for (const [format, audio] of containers) {
+      // Stands in for an outside edit: the Library row only knows the title.
+      const outside = await tagger.tag(format, audio, {
+        title: 'Old',
+        composer: 'outside-composer',
+        recordedAt: '1999',
+        track: '7',
+      })
+      const retagged = await tagger.tag(format, outside.bytes, { title: 'New' }, { title: 'Old' })
+      const props = await readback(retagged.bytes)
+
+      expect(valuesOf(props, 'title'), format).toEqual(['New'])
+      expect(valuesOf(props, 'composer'), format).toEqual(['outside-composer'])
+      expect(valuesOf(props, 'date'), format).toEqual(['1999'])
+      expect(valuesOf(props, 'trackNumber'), format).toEqual(['7'])
     }
   })
 
