@@ -69,6 +69,16 @@ describe('tagAudio', () => {
     expect(res.skipped).toEqual([])
   })
 
+  it('flac/opus: reports only the custom text fields whose name has no ASCII form', async () => {
+    const customText = ['Vendég', 'Гость', 'a=b', 'mood'].map((description) => ({ description, value: 'x' }))
+    for (const format of ['flac', 'opus'] as Format[]) {
+      const res = await tagAudio(new FakeTagger(), format, Buffer.from('audio'), { customText })
+      expect(res.skipped).toEqual(['customText.Гость', 'customText.a=b'])
+    }
+    const mp3 = await tagAudio(new FakeTagger(), 'mp3', Buffer.from('audio'), { customText })
+    expect(mp3.skipped).toEqual([])
+  })
+
   it('aac/pcm (untaggable): returns input bytes unchanged, never opens the tagger, skipped=[*]', async () => {
     for (const format of ['aac', 'pcm'] as Format[]) {
       const tagger = new FakeTagger()

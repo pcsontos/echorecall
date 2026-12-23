@@ -4,7 +4,7 @@ import type { AudioProperties, Format, Metadata } from '../shared/types'
 import { formatInfo } from '../tts/provider'
 import { TaggingFailedError } from '../shared/errors'
 import type { AudioTagger, TagResult } from './tagger'
-import { skippedFields } from './tagger'
+import { customEntries, customFieldKey, skippedFields } from './tagger'
 import { readAudioProperties } from '../library/audio-properties'
 
 /**
@@ -26,9 +26,13 @@ import { readAudioProperties } from '../library/audio-properties'
 export class TagLibAudioTagger implements AudioTagger {
   private constructor(private readonly taglib: TagLib) {}
 
-  /** Load and initialise the WASM module once, returning a ready tagger. */
+  /**
+   * Load and initialise the WASM module once, returning a ready tagger. The Emscripten
+   * build is forced because the WASI one, the default in Node, reads property keys as
+   * Latin-1 and garbles every non-ASCII name on each save (still so in 2.7.2).
+   */
   static async create(): Promise<TagLibAudioTagger> {
-    return new TagLibAudioTagger(await TagLib.initialize())
+    return new TagLibAudioTagger(await TagLib.initialize({ forceWasmType: 'emscripten' }))
   }
 
   /**
@@ -59,13 +63,8 @@ export class TagLibAudioTagger implements AudioTagger {
         (key) => !(key in props),
       )
       for (const key of cleared) props[key] = []
+      for (const key of garbledKeys(Object.keys(file.properties()), Object.keys(props))) props[key] = []
       file.setProperties(props)
-      // taglib-wasm (1.3.1) keeps numeric mirrors of these two fields that an empty
-      // list cannot clear: `DATE: []` leaves the old year behind and `TRACKNUMBER: []`
-      // is dropped as unparseable, so the old frames survive. Clear them through the
-      // tag accessors, which remove date+year / the track number together.
-      if (cleared.includes('DATE')) file.tag().setDate('')
-      if (cleared.includes('TRACKNUMBER')) file.tag().setTrack(0)
       if (!file.save()) throw new TaggingFailedError()
       // Copy out of the WASM heap before dispose() frees it.
       return { bytes: Buffer.from(file.getFileBuffer()), skipped }
@@ -131,36 +130,36 @@ function buildPropertyMap(format: Format, metadata: Metadata): Record<string, st
     if (languages.length > 0) props.LANGUAGE = languages
   }
 
-  for (const entry of objectEntries(metadata.customText)) {
-    addCustom(props, String(entry.description ?? ''), String(entry.value ?? ''))
-  }
+  const taggable = formatInfo(format)?.taggable ?? 'none'
+  const custom = customEntries(metadata.customText, 'value')
   // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
-  if (formatInfo(format)?.taggable === 'id3') {
-    for (const entry of objectEntries(metadata.customUrl)) {
-      addCustom(props, String(entry.description ?? ''), String(entry.url ?? ''))
-    }
+  if (taggable === 'id3') custom.push(...customEntries(metadata.customUrl, 'url'))
+  for (const { name, value } of custom) {
+    const key = customFieldKey(taggable, name)
+    if (key === null) continue // reported by `skippedFields`
+    // Repeats of one name are merged under one key.
+    const existing = props[key]
+    if (existing) existing.push(value)
+    else props[key] = [value]
   }
 
   return props
 }
 
-/** Coerce a possibly-malformed field into an array of plain objects (empty otherwise). */
-function objectEntries(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return []
-  return value.filter((v): v is Record<string, unknown> => v != null && typeof v === 'object')
-}
-
 /**
- * Append a description-keyed custom value, merging repeats under one key. The key
- * is upper-cased because TagLib's PropertyMap silently drops unknown lower-case
- * keys and only persists upper-case ones as `TXXX` frames (verified against
- * taglib-wasm 1.3.1 / TagLib 2.3.0). The original-case description is retained in
- * the library row for re-editing.
+ * The keys in the file that are garbled forms of one of `keys`. Up to v2.1.0 every save
+ * re-read non-ASCII names as Latin-1, so a frame may be garbled several times over
+ * (pcsontos/issue-tracker#244). Undoes one round at a time until a known key appears.
  */
-function addCustom(props: Record<string, string[]>, description: string, value: string): void {
-  const key = description.trim().toUpperCase()
-  if (key === '' || value === '') return
-  const existing = props[key]
-  if (existing) existing.push(value)
-  else props[key] = [value]
+function garbledKeys(inFile: string[], keys: string[]): string[] {
+  return inFile.filter((key) => {
+    if (keys.includes(key)) return false // a real field that only looks garbled
+    let name = key
+    // Each round shortens the name, so this ends; U+FFFD means it was not garbled.
+    while (/[\u0080-\u00ff]/.test(name) && !/[^\0-\u00ff]/.test(name)) {
+      name = Buffer.from(name, 'latin1').toString('utf8')
+      if (keys.includes(name)) return true
+    }
+    return false
+  })
 }

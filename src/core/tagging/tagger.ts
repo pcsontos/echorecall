@@ -48,14 +48,47 @@ export const UNSUPPORTED_FIELDS: Record<FormatInfo['taggable'], readonly string[
 /**
  * Compute the fields/paths skipped for `format` given the metadata actually
  * present. Untaggable formats always report `['*']`; for Vorbis, `customUrl` is
- * reported only when the user supplied at least one custom URL entry. This is a
+ * reported only when the user supplied at least one custom URL entry, and a custom
+ * text entry whose name Vorbis cannot store as `customText.<name>`. This is a
  * pure function so the use-case (not the concrete tagger) is the single source of
  * the skipped set.
  */
 export function skippedFields(format: Format, metadata: Metadata): string[] {
   const taggable = formatInfo(format)?.taggable ?? 'none'
   if (taggable === 'none') return ['*']
-  return UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata))
+  const unnamed = customEntries(metadata.customText, 'value')
+    .filter(({ name }) => customFieldKey(taggable, name) === null)
+    .map(({ name }) => `customText.${name}`)
+  return [...UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata)), ...unnamed]
+}
+
+/**
+ * The key a custom field called `name` is stored under in the file, or `null` when
+ * the tagging path has no key for it. Upper-cased, because TagLib only persists
+ * upper-case unknown keys. ID3 keeps accents; a Vorbis comment name is limited to
+ * ASCII 0x20–0x7D without `=`, so there the accents are dropped (`Vendég` →
+ * `VENDEG`) and a name that still does not fit has no key.
+ */
+export function customFieldKey(taggable: FormatInfo['taggable'], name: string): string | null {
+  const key = name.toUpperCase()
+  if (taggable !== 'vorbis') return key
+  const ascii = key.normalize('NFD').replace(/\p{M}/gu, '')
+  return /^[\x20-\x7d]+$/.test(ascii) && !ascii.includes('=') ? ascii : null
+}
+
+/**
+ * The custom entries that have both a name and a value, trimmed names included.
+ * `entries` comes from an untrusted request body, so anything malformed is dropped.
+ */
+export function customEntries(
+  entries: unknown,
+  valueKey: 'value' | 'url',
+): { name: string; value: string }[] {
+  if (!Array.isArray(entries)) return []
+  return entries
+    .filter((e): e is Record<string, unknown> => e != null && typeof e === 'object')
+    .map((e) => ({ name: String(e.description ?? '').trim(), value: String(e[valueKey] ?? '') }))
+    .filter(({ name, value }) => name !== '' && value !== '')
 }
 
 /** Whether a named metadata field carries a value worth reporting as skipped. */
