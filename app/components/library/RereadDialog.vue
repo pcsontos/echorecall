@@ -18,7 +18,7 @@ const props = defineProps<{
   /** How many Recordings of the run have unsaved Tags edits in the inspector. */
   unsaved: number
 }>()
-const emit = defineEmits<{ stop: []; retry: []; close: [] }>()
+const emit = defineEmits<{ stop: []; retry: [files: RereadFile[]]; close: [] }>()
 const { t } = useI18n()
 
 // How each state looks: its mark (decorative, the state is also written out) and the colours
@@ -36,6 +36,7 @@ const countOf = (state: RereadState) => props.run.files.filter((f) => f.state ==
 const total = computed(() => props.run.files.length)
 const processed = computed(() => countOf('updated') + countOf('unchanged') + countOf('unreadable'))
 const current = computed(() => props.run.files.find((f) => f.state === 'current'))
+const retryable = computed(() => props.run.files.filter((f) => f.state === 'unreadable' || f.state === 'notRead'))
 const outcome = computed(() => {
   const read = t('shell.library.reread.outcome', {
     updated: countOf('updated'),
@@ -45,6 +46,12 @@ const outcome = computed(() => {
   const notRead = countOf('notRead')
   return notRead > 0 ? `${read} · ${t('shell.library.reread.notRead', { count: notRead })}` : read
 })
+
+// A long list scrolls along with the run.
+const list = ref<HTMLElement | null>(null)
+watch(current, (file) => {
+  if (file) list.value?.children[props.run.files.indexOf(file)]?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 
 function onOpenChange(value: boolean) {
   if (!value && !props.run.running) emit('close')
@@ -68,7 +75,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
       title: 'text-lg leading-5.5 font-bold tracking-[-0.015em]',
       description: 'mt-0',
       body: 'max-h-80 px-4 pt-0 pb-3 sm:px-4 sm:pt-0 sm:pb-3',
-      footer: 'items-center gap-2 border-t border-default px-7 pt-4 pb-6 sm:px-7',
+      footer: ['items-center gap-2 border-t border-default px-7 pt-4 pb-6 sm:px-7', run.running && 'bg-muted'],
     }"
     @update:open="onOpenChange"
   >
@@ -94,7 +101,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
         :title="t('shell.library.reread.unsaved', unsaved)"
         class="mx-3 mb-3 w-auto"
       />
-      <ol class="flex flex-col">
+      <ol ref="list" class="flex flex-col">
         <li
           v-for="file in run.files"
           :key="file.id"
@@ -129,12 +136,12 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
       <template v-else>
         <p data-test="reread-outcome" class="flex-1 text-[13px] text-muted">{{ outcome }}</p>
         <UButton
-          v-if="countOf('unreadable') + countOf('notRead') > 0"
+          v-if="retryable.length > 0"
           data-test="reread-retry"
           color="neutral"
           variant="outline"
           size="lg"
-          @click="emit('retry')"
+          @click="emit('retry', retryable)"
         >
           {{ t('shell.library.reread.retry') }}
         </UButton>

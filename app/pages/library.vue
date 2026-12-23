@@ -391,10 +391,8 @@ function rereadSelected() {
   rereadOpen.value = true
   runReread()
 }
-function retryReread() {
-  for (const file of rereadRun.value.files) {
-    if (file.state === 'unreadable' || file.state === 'notRead') file.state = 'waiting'
-  }
+function retryReread(files: RereadFile[]) {
+  for (const file of files) file.state = 'waiting'
   runReread()
 }
 /** Re-read the waiting files of the run. */

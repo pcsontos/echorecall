@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
@@ -174,6 +174,25 @@ describe('Re-read tags on the Library page', () => {
     await click(w, 'page-prev')
     await click(w, 'reread-tags')
     expect(files()).toEqual(['Lesson 21: nincs változás'])
+  })
+
+  it('keeps the file in progress in view', async () => {
+    let release = () => {}
+    gate = new Promise((resolve) => { release = resolve })
+    const scrolledTo: (string | undefined)[] = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      if (this.matches('[data-test="reread-item"]')) scrolledTo.push(text(this))
+    })
+    try {
+      const w = await mountPage()
+      await click(w, 'select-all')
+      await click(w, 'reread-tags')
+      expect(scrolledTo.at(-1)).toBe('Lesson 2: ellenőrzés…')
+      release()
+      await settle()
+    } finally {
+      scroll.mockRestore()
+    }
   })
 
   it('Stop finishes the file in progress and reports the rest as not read', async () => {
