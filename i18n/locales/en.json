@@ -528,7 +528,20 @@
         "open": "Re-read tags",
         "title": "Re-read tags",
         "outcome": "{updated} updated · {unchanged} unchanged · {unreadable} unreadable",
-        "done": "Done"
+        "done": "Done",
+        "notRead": "{count} not read",
+        "stop": "Stop",
+        "retry": "Retry",
+        "unsaved": "{n} selected recording has unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field. | {n} selected recordings have unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field.",
+        "current": "{n} / {total}: {name}",
+        "state": {
+          "waiting": "waiting",
+          "current": "checking…",
+          "updated": "updated",
+          "unchanged": "no change",
+          "unreadable": "unreadable",
+          "notRead": "not read"
+        }
       },
       "bulkTag": {
         "title": "Bulk tagging",

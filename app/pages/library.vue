@@ -10,7 +10,7 @@ import {
 } from '../composables/useViewPreferences'
 import { recordingTitle } from '../utils/recordingTitle'
 import type { BulkChange } from '../components/library/BulkTagDialog.vue'
-import type { RereadRun } from '../components/library/RereadDialog.vue'
+import type { RereadFile, RereadRun } from '../components/library/RereadDialog.vue'
 
 // The Library screen (#116, at /library since the cutover #152; #132 was the tracer
 // bullet): the Library as a table on the left and the read-only Tags inspector on the
@@ -200,20 +200,21 @@ function discard() {
   saveFailure.value = null
   seedDraft()
 }
+const dialogOpen = computed(() => [fieldsOpen, columnsOpen, deleteOpen, bulkOpen, cleanOpen, rereadOpen].some((o) => o.value))
 // ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page";
-// not while the Visible fields dialog covers the inspector or a delete is being confirmed.
+// not while a dialog is open.
 // (The filename field stages a name being typed before this runs, or stops the event when
 // the name is empty.)
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value && !cleanOpen.value && !rereadOpen.value) save()
+    if (!dialogOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
   // dialog, a chip menu or the Date calendar is open.
   if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event.target)) {
-    if (fieldsOpen.value || columnsOpen.value || inOverlay(event.target)) return
+    if (dialogOpen.value || inOverlay(event.target)) return
     event.preventDefault()
     searchInput.value?.inputRef?.focus()
   }
@@ -374,17 +375,44 @@ async function applyBulkTag(changes: BulkChange[]) {
 // Then the page is read again once and the selection is cleared; the dialog stays open with
 // the outcome.
 const rereadOpen = ref(false)
-const rereadRun = ref<RereadRun>({ running: false, total: 0, updated: 0, unchanged: 0, unreadable: 0 })
-async function rereadSelected() {
+const rereadRun = ref<RereadRun>({ running: false, stopping: false, files: [] })
+// What each Recording seen so far is called: a selected one may be on a page that is not loaded.
+const seenTitles = new Map<string, string>()
+watch(items, (list) => {
+  for (const i of list) seenTitles.set(i.id, recordingTitle(i))
+})
+// Unsaved inspector edits are kept, over the values read from the file: the dialog says how
+// many Recordings have some.
+const rereadUnsaved = computed(() => rereadRun.value.files.filter((f) => drafts.isDirty(f.id)).length)
+function rereadSelected() {
   if (rereadRun.value.running) return
-  const ids = [...selectedIds.value]
-  rereadRun.value = { running: true, total: ids.length, updated: 0, unchanged: 0, unreadable: 0 }
+  const files = [...selectedIds.value].map((id): RereadFile => ({ id, name: seenTitles.get(id) ?? id, state: 'waiting' }))
+  rereadRun.value = { running: false, stopping: false, files }
   rereadOpen.value = true
-  if (saveFailure.value && ids.includes(saveFailure.value.id)) saveFailure.value = null
-  for (const id of ids) rereadRun.value[await reread(id)]++
+  runReread()
+}
+function retryReread(files: RereadFile[]) {
+  for (const file of files) file.state = 'waiting'
+  runReread()
+}
+/** Re-read the waiting files of the run. */
+async function runReread() {
+  const run = rereadRun.value
+  run.running = true
+  run.stopping = false
+  const waiting = run.files.filter((f) => f.state === 'waiting')
+  if (waiting.some((f) => f.id === saveFailure.value?.id)) saveFailure.value = null
+  for (const file of waiting) {
+    if (run.stopping) {
+      file.state = 'notRead'
+      continue
+    }
+    file.state = 'current'
+    file.state = await reread(file.id)
+  }
   await load()
   selectedIds.value = new Set()
-  rereadRun.value.running = false
+  run.running = false
 }
 
 // --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
@@ -644,7 +672,14 @@ async function step(go: typeof gotoNext) {
       @apply="applyBulkTag"
       @close="bulkOpen = false"
     />
-    <RereadDialog :open="rereadOpen" :run="rereadRun" @close="rereadOpen = false" />
+    <RereadDialog
+      :open="rereadOpen"
+      :run="rereadRun"
+      :unsaved="rereadUnsaved"
+      @stop="rereadRun.stopping = true"
+      @retry="retryReread"
+      @close="rereadOpen = false"
+    />
     <BulkCleanDialog
       v-model:filter="cleanFilter"
       :open="cleanOpen"
