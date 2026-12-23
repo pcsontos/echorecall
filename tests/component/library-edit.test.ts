@@ -4,6 +4,7 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
+import { clearNuxtState } from '#imports'
 import LibraryPage from '~/pages/library.vue'
 
 // #133: editing a Recording's Tags in the inspector, and the inspector's Visible fields
@@ -120,6 +121,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  clearNuxtState('reread-run')
 })
 
 const Host = defineComponent({
@@ -532,6 +534,8 @@ describe('Library: a file changed outside EchoRecall (pcsontos/issue-tracker#247
     await press(w, 'row-select-r02')
     await press(w, 'reread-tags')
     expect(offer(w).exists()).toBe(true)
+    document.body.querySelector<HTMLButtonElement>('[data-test="reread-done"]')!.click()
+    await settle()
     outside = { r03: r03! }
     await press(w, 'row-select-r03')
     await press(w, 'reread-tags')

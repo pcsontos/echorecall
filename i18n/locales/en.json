@@ -527,12 +527,16 @@
       "reread": {
         "open": "Re-read tags",
         "title": "Re-read tags",
+        "progress": "Re-reading: {n} / {total}",
+        "result": "Re-read result",
+        "background": "After closing, the check goes on in the background.",
+        "close": "Close",
         "outcome": "{updated} updated · {unchanged} unchanged · {unreadable} unreadable",
         "done": "Done",
         "notRead": "{count} not read",
         "stop": "Stop",
         "retry": "Retry",
-        "unsaved": "{n} selected recording has unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field. | {n} selected recordings have unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field.",
+        "unsaved": "{n} recording in this run has unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field. | {n} recordings in this run have unsaved tag edits. They are kept; saving them later overwrites the value read from the file in the same field.",
         "current": "{n} / {total}: {name}",
         "state": {
           "waiting": "waiting",

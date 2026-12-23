@@ -16,7 +16,8 @@ import { recordingTitle } from '../../utils/recordingTitle'
 // Each row also has a checkbox (#135) for the selection (v-model:selected-ids, kept across
 // pages); while any Recording is selected, the pager row shows "N kijelölve" and Törlés
 // (the #selection-actions slot takes the further actions, e.g. Tömeges címkézés). "Re-read
-// tags" is in that row too, but also without a selection, when it is disabled.
+// tags" is in that row too, but also without a selection, when it is disabled. During a run it
+// shows the progress, then that there is an outcome, and opens the dialog either way.
 const props = defineProps<{
   items: LibraryItem[]
   total: number
@@ -31,6 +32,18 @@ const selectedIds = defineModel<Set<string>>('selectedIds', { default: () => new
 const emit = defineEmits<{ 'bulk-delete': []; reread: [] }>()
 
 const { t } = useI18n()
+const { run: rereadRun, processed: rereadProcessed } = useRereadRun()
+const rereadButton = computed(() => {
+  const { pending, running, files } = rereadRun.value
+  if (running) {
+    return {
+      label: t('shell.library.reread.progress', { n: rereadProcessed.value, total: files.length }),
+      icon: 'i-lucide-loader-circle',
+    }
+  }
+  if (pending) return { label: t('shell.library.reread.result'), icon: 'i-lucide-circle-check' }
+  return { label: t('shell.library.reread.open'), icon: 'i-lucide-rotate-cw' }
+})
 
 // Every column but Title: its width and what its cell shows. These are rendered from the
 // column definitions rather than #<id>-cell slots, as the set and order are the user's
@@ -188,7 +201,7 @@ function goToPage(page: number) {
       </template>
     </UTable>
 
-    <div v-if="items.length > 0 || selectedIds.size > 0" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 whitespace-nowrap">
+    <div v-if="items.length > 0 || selectedIds.size > 0 || rereadRun.pending" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 whitespace-nowrap">
       <div v-if="selectedIds.size > 0" data-test="selection-bar" class="flex items-center gap-1.5">
         <span data-test="selection-count" class="pr-2 text-sm font-semibold text-highlighted" aria-live="polite">
           {{ t('shell.library.selection.count', { n: selectedIds.size }) }}
@@ -211,12 +224,13 @@ function goToPage(page: number) {
         color="neutral"
         variant="outline"
         size="sm"
-        icon="i-lucide-rotate-cw"
-        class="h-8 rounded-sm px-2.5 font-medium text-highlighted ring-default"
-        :disabled="selectedIds.size === 0"
+        :icon="rereadButton.icon"
+        class="h-8 rounded-sm px-2.5 font-medium text-highlighted tabular-nums ring-default"
+        :ui="{ leadingIcon: rereadRun.running ? 'animate-spin' : '' }"
+        :disabled="selectedIds.size === 0 && !rereadRun.pending"
         @click="emit('reread')"
       >
-        {{ t('shell.library.reread.open') }}
+        {{ rereadButton.label }}
       </UButton>
       <div v-if="items.length > 0" class="ml-auto flex items-center gap-1">
         <UButton
