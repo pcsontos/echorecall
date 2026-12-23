@@ -1,4 +1,4 @@
-import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, RereadOutcome } from '#core/client'
+import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, MetadataPatch, RereadOutcome } from '#core/client'
 
 /**
  * A library entry as served by the REST API: the authoritative `path` stays
@@ -14,10 +14,14 @@ export interface LibraryItem extends Omit<Generation, 'path'> {
   audioProperties?: AudioProperties
 }
 
-/** The outcome of a bulk update: how many Recordings were updated, and the ids that failed. */
+/**
+ * The outcome of a bulk update: how many Recordings were updated, the ids that failed, and
+ * how many of those failed because their file changed outside EchoRecall.
+ */
 export interface BulkResult {
   succeeded: number
   failed: string[]
+  changedOutside: number
 }
 
 /** Pull the stable domain error code out of an `$fetch` failure, if any. */
@@ -50,7 +54,7 @@ function toParams(query: LibraryQuery): Record<string, string | number> {
  * Loads and manages the persisted library with a composable server-side query
  * (US6 / FR-034–037): search / filter / sort / pagination drive `load`, which
  * keeps `items`, `total`, and the effective `page`/`pageSize` in sync. Also:
- * rename a stored file, replace an item's metadata (retag), permanently delete
+ * rename a stored file, change some of an item's Tags (retag), permanently delete
  * an entry, and bulk-clean by date/voice. Rename/retag patch the local list in
  * place; delete and bulk-clean reload so `total` and pagination stay correct.
  * Replay is pure playback via each item's `audioUrl` (no provider call).
@@ -60,6 +64,9 @@ export function useLibrary() {
   const items = ref<LibraryItem[]>([])
   const total = ref(0)
   const error = ref<string | null>(null)
+  // Whether the last `update` was refused because the file changed outside EchoRecall: a
+  // Re-read then helps (pcsontos/issue-tracker#247).
+  const changedOutside = ref(false)
 
   // The single source of truth for search/filter/sort/page; the page binds it to
   // LibraryTable (v-model:query) and reloads whenever it changes. The default
@@ -103,8 +110,8 @@ export function useLibrary() {
   }
 
   /**
-   * Rename a stored file and/or replace its embedded metadata in a single PATCH
-   * (FR-030/031). Sending both in one request keeps the edit atomic — the editor
+   * Rename a stored file and/or change some of its Tags in a single PATCH (FR-030/031);
+   * a Tag left out keeps its value, `null` clears it. Sending both in one request keeps the edit atomic — the editor
    * never lands in a partial-success state where one half saved and the other
    * failed. The server re-slugs the name (keeping the extension), retags the
    * stored file, and reports the final filename; the local list is patched on
@@ -114,9 +121,10 @@ export function useLibrary() {
    */
   async function update(
     id: string,
-    patch: { filename?: string; metadata?: Metadata },
+    patch: { filename?: string; metadata?: MetadataPatch },
   ): Promise<LibraryItem | undefined> {
     error.value = null
+    changedOutside.value = false
     try {
       const updated = await $fetch<LibraryItem>(`/api/generations/${id}`, {
         method: 'PATCH',
@@ -126,7 +134,9 @@ export function useLibrary() {
       return updated
     } catch (err) {
       const code = errorCode(err)
-      if (code === 'INVALID_FILENAME') error.value = t('library.errors.invalidFilename')
+      changedOutside.value = code === 'FILE_CHANGED'
+      if (changedOutside.value) error.value = t('library.errors.changedOutside')
+      else if (code === 'INVALID_FILENAME') error.value = t('library.errors.invalidFilename')
       else if (code === 'TAGGING_FAILED') error.value = t('library.errors.retag')
       // A generic failure is reported against whichever change was attempted.
       else error.value = patch.filename !== undefined ? t('library.errors.rename') : t('library.errors.retag')
@@ -217,50 +227,44 @@ export function useLibrary() {
   }
 
   /**
+   * Read one Recording again and show it in place, without reading the page (so it stays
+   * where it is even if it no longer matches the filter). Returns whether it could be read.
+   */
+  async function refresh(id: string): Promise<boolean> {
+    try {
+      patchLocal(await getOne(id))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
    * Overwrite several tag fields across the selection (006 · R-BULK, extended to many
    * fields in #136), reusing the per-item retag (`update`): ONE update per Recording
-   * carrying every change. Runs SEQUENTIALLY (keeps the single-writer behaviour +
-   * deterministic reporting), merging the changes over each row's current metadata so
-   * other tags are preserved. An empty value clears its field. Returns succeeded count +
-   * the ids that failed (surface them, leave the rest applied).
-   *
-   * The retag is a WHOLESALE metadata replace, so it must carry the row's CURRENT
-   * tags. `selectedIds` persists across pages, so a selected row may not be on the
-   * loaded page — its current tags are then fetched by id. If they can't be read, the
-   * row is reported failed and skipped rather than overwritten with a partial set
-   * (which would silently wipe its other tags — a real data-loss bug).
+   * carrying every change. Only the changed Tags are sent, the server keeps the others, so
+   * a selected row may be on a page that is not loaded. Runs SEQUENTIALLY (keeps the
+   * single-writer behaviour + deterministic reporting). An empty value clears its field.
+   * Returns the succeeded count and the ids that failed (surface them, leave the rest
+   * applied).
    */
   async function bulkRetagFields(
     ids: string[],
     changes: { field: keyof Metadata; value: unknown }[],
   ): Promise<BulkResult> {
-    let succeeded = 0
-    const failed: string[] = []
+    const metadata: MetadataPatch = Object.fromEntries(
+      changes.map(({ field, value }) => [field, value === '' || value === undefined ? null : value]),
+    )
+    const result: BulkResult = { succeeded: 0, failed: [], changedOutside: 0 }
     for (const id of ids) {
-      const loaded = items.value.find((i) => i.id === id)
-      let current: Metadata
-      if (loaded) {
-        current = loaded.metadata ?? {}
+      if (await update(id, { metadata })) {
+        result.succeeded++
       } else {
-        try {
-          current = (await getOne(id)).metadata ?? {}
-        } catch {
-          failed.push(id)
-          continue
-        }
+        result.failed.push(id)
+        if (changedOutside.value) result.changedOutside++
       }
-      const metadata = changes.reduce<Metadata>((acc, { field, value }) => {
-        const clearing = value === '' || value === null || value === undefined
-        // Clearing omits the key; otherwise overwrite it (other tags preserved).
-        return clearing
-          ? (Object.fromEntries(Object.entries(acc).filter(([k]) => k !== field)) as Metadata)
-          : { ...acc, [field]: value }
-      }, current)
-      const result = await update(id, { metadata })
-      if (result) succeeded++
-      else failed.push(id)
     }
-    return { succeeded, failed }
+    return result
   }
 
   /**
@@ -329,6 +333,7 @@ export function useLibrary() {
     items,
     total,
     error,
+    changedOutside,
     query,
     load,
     update,
@@ -338,6 +343,7 @@ export function useLibrary() {
     removeMany,
     bulkRetagFields,
     getOne,
+    refresh,
     reread,
     hasPrev,
     hasNext,

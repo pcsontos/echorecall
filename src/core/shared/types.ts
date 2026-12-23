@@ -71,6 +71,9 @@ export interface Metadata {
   rating?: number
 }
 
+/** A change to some of a Recording's Tags: a value sets the Tag, `null` clears it, the rest stay. */
+export type MetadataPatch = { [K in keyof Metadata]?: Metadata[K] | null }
+
 /**
  * 006 · R-AUDIOPROPS — read-only audio properties computed on read from the stored
  * file (taglib `audioProperties`). Never persisted, never edited; missing/unreadable

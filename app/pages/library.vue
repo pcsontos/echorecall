@@ -26,6 +26,7 @@ const {
   items,
   total,
   error,
+  changedOutside,
   query,
   load,
   hasPrev,
@@ -37,6 +38,7 @@ const {
   removeMany,
   bulkRetagFields,
   getOne,
+  refresh,
   reread,
   bulkClean,
   countMatching,
@@ -138,15 +140,16 @@ const activeBase = computed(() => (activeDraft.value && activeItem.value ? draft
 const activeDirty = computed(() => (activeItem.value ? drafts.isDirty(activeItem.value.id) : false))
 
 const saving = ref(false)
-const saveError = ref<string | null>(null)
-watch(activeId, () => {
-  saveError.value = null
-})
+// Why the last Save failed, kept with its Recording: another one may be opened meanwhile.
+const saveFailure = ref<{ id: string; message: string; offerReread: boolean } | null>(null)
+const activeFailure = computed(() => (saveFailure.value?.id === activeItem.value?.id ? saveFailure.value : null))
+const activeSavedChanged = computed(() => (activeItem.value ? drafts.savedTagsChanged(activeItem.value.id) : false))
+const inspector = ref<{ focusSave: () => void } | null>(null)
 async function save() {
   const id = activeItem.value?.id
   if (!id || !activeDirty.value || saving.value) return
   saving.value = true
-  saveError.value = null
+  saveFailure.value = null
   try {
     const { ok } = await drafts.commit(id)
     if (ok) {
@@ -156,18 +159,37 @@ async function save() {
       // useLibrary reports the failed PATCH through its shared `error`, which this page
       // shows as "the Library cannot be read" in place of the table. A failed Save is the
       // inspector's to show; the table stays.
-      saveError.value = error.value
+      saveFailure.value = { id, message: error.value ?? t('library.errors.retag'), offerReread: changedOutside.value }
       error.value = null
     }
   } finally {
     saving.value = false
   }
 }
+// The Re-read offered after a Save was refused (pcsontos/issue-tracker#247). The Recording is
+// refreshed in place, so it stays open even if it no longer matches the filter; the drafts
+// keep the unsaved edits on top of the new values. Saving them stays the user's step.
+async function rereadActive() {
+  const id = activeFailure.value?.id
+  if (!id || saving.value) return
+  saving.value = true
+  try {
+    if ((await reread(id)) === 'unreadable') {
+      saveFailure.value = { id, message: t('shell.library.inspector.rereadFailed'), offerReread: false }
+    } else {
+      saveFailure.value = (await refresh(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
+    }
+  } finally {
+    saving.value = false
+  }
+  await nextTick()
+  if (activeId.value === id) inspector.value?.focusSave()
+}
 function discard() {
   const id = activeItem.value?.id
   if (!id) return
   drafts.discard(id)
-  saveError.value = null
+  saveFailure.value = null
   seedDraft()
 }
 // ⌘S (macOS) / Ctrl+S saves the active Recording instead of the browser's "Save page";
@@ -296,8 +318,8 @@ const bulkPreview = ref<LibraryItem | null>(null)
 const bulkPreviewLoading = ref(false)
 const bulkResult = ref<BulkResult | null>(null)
 const bulkApplying = ref(false)
-// Unsaved inspector edits of a selected Recording would, once saved, write back the Tags
-// they started from: the dialog says how many there are.
+// Unsaved inspector edits of a selected Recording would, once saved, overwrite the change in
+// a field both touch: the dialog says how many there are.
 const bulkUnsaved = computed(() => bulkIds.value.filter((id) => drafts.isDirty(id)).length)
 async function readBulkPreview() {
   const first = bulkIds.value[0]
@@ -350,6 +372,7 @@ async function rereadSelected() {
   const ids = [...selectedIds.value]
   rereadRun.value = { running: true, total: ids.length, updated: 0, unchanged: 0, unreadable: 0 }
   rereadOpen.value = true
+  if (saveFailure.value && ids.includes(saveFailure.value.id)) saveFailure.value = null
   for (const id of ids) rereadRun.value[await reread(id)]++
   await load()
   selectedIds.value = new Set()
@@ -544,6 +567,7 @@ async function step(go: typeof gotoNext) {
       </div>
 
       <TagInspector
+        ref="inspector"
         v-model:draft="activeDraft"
         :item="activeItem"
         :has-prev="canPrev"
@@ -553,11 +577,14 @@ async function step(go: typeof gotoNext) {
         :dirty="activeDirty"
         :dirty-count="drafts.dirtyCount.value"
         :saving="saving"
-        :save-error="saveError"
+        :save-error="activeFailure?.message ?? null"
+        :offer-reread="activeFailure?.offerReread ?? false"
+        :saved-tags-changed="activeSavedChanged"
         @prev="step(gotoPrev)"
         @next="step(gotoNext)"
         @save="save"
         @discard="discard"
+        @reread="rereadActive"
         @delete="askDeleteOne"
         @open-fields-dialog="fieldsOpen = true"
       />

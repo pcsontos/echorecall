@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { computed, ref, watch } from 'vue'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import { LibraryService } from '../../src/core/library/library-service'
 import { FileAudioStore } from '../../src/core/library/audio-store'
 import { toGenerationDto } from '../../server/utils/serialize'
 import { useLibrary } from '../../app/composables/useLibrary'
 import { useTagDrafts } from '../../app/composables/useTagDrafts'
-import type { Metadata } from '../../src/core/shared/types'
+import type { MetadataPatch } from '../../src/core/shared/types'
 
 // 006 · US5 / R-DRAFTS + R-TAGS (FR-019/SC-010) — the inspector's staged-edit buffer.
 // Integration: drive useTagDrafts against the REAL LibraryService (SQLite, no tagger →
@@ -38,12 +41,12 @@ beforeEach(() => {
       metadata: { title: id.toUpperCase() },
     }),
   )
-  // No tagger → updateMetadata persists straight to the repo (the file is never touched),
+  // No tagger → update persists straight to the repo (the file is never touched),
   // so the extra fields round-trip through the tags_extra JSON column (no migration).
   service = new LibraryService(repo, new FileAudioStore('/tmp'))
   g.$fetch = async (
     url: string,
-    opts?: { method?: string; query?: Record<string, unknown>; body?: { filename?: string; metadata?: Metadata } },
+    opts?: { method?: string; query?: Record<string, unknown>; body?: { filename?: string; metadata?: MetadataPatch } },
   ) => {
     const method = opts?.method ?? 'GET'
     if (url === '/api/generations') {
@@ -52,11 +55,17 @@ beforeEach(() => {
       const { rows, total } = service.list({ page, pageSize, sort: 'createdAt', order: 'asc' })
       return { generations: rows.map((r) => toGenerationDto(r)), total, page, pageSize }
     }
-    const id = url.split('/').pop()!
+    const [, , , id = '', action] = url.split('/')
+    if (action === 'reread') return { outcome: await service.reread(id) }
     if (method === 'PATCH') {
-      return toGenerationDto(await service.updateMetadata(id, opts?.body?.metadata ?? {}))
+      try {
+        return toGenerationDto(await service.update(id, opts?.body ?? {}))
+      } catch (err) {
+        // As $fetch reports the server's error envelope.
+        throw { data: { error: { code: (err as { code?: string }).code } } }
+      }
     }
-    return {}
+    return toGenerationDto(service.get(id))
   }
 })
 afterEach(() => {
@@ -107,6 +116,41 @@ describe('inspector drafts (R-DRAFTS / R-TAGS)', () => {
     const draftAagain = drafts.draftFor('a', itemA)
     expect(draftAagain.metadata.title).toBe('Edited A')
     expect(drafts.isDirty('a')).toBe(true)
+  })
+
+  // pcsontos/issue-tracker#247
+  it('after an outside edit, a Re-read and a Save keep both the outside and the unsaved edit', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'echorecall-drafts-'))
+    try {
+      // A "file" here is its Tags as JSON.
+      const files = new FileAudioStore(dir)
+      service = new LibraryService(
+        new SqliteGenerationRepository(':memory:'), files, undefined, undefined,
+        { tag: async (_format, _audio, metadata) => ({ bytes: Buffer.from(JSON.stringify(metadata)), skipped: [] }) },
+        undefined,
+        async (_format, bytes) => JSON.parse(bytes.toString()),
+      )
+      const { id, path } = await service.save({ text: 'x', voiceId: 'nova', metadata: { title: 'T', artist: 'A' } }, Buffer.from('{}'))
+      const lib = await loadLibrary()
+      const drafts = useTagDrafts({ update: lib.update })
+      const item = () => lib.items.value.find((i) => i.id === id)!
+      const draft = drafts.draftFor(id, item())
+      draft.metadata = { ...draft.metadata, title: 'Mine' }
+      await files.saveAt(path, Buffer.from(JSON.stringify({ title: 'T', artist: 'Outside' })))
+
+      expect(await drafts.commit(id)).toEqual({ ok: false })
+      expect(lib.changedOutside.value).toBe(true)
+      expect(await lib.reread(id)).toBe('updated')
+      expect(await lib.refresh(id)).toBe(true)
+      drafts.draftFor(id, item())
+      expect(await drafts.commit(id)).toEqual({ ok: true })
+
+      const both = { title: 'Mine', artist: 'Outside' }
+      expect(JSON.parse((await service.readAudio(id)).toString())).toEqual(both)
+      expect(item().metadata).toEqual(both)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('committing a clean draft is a no-op success', async () => {

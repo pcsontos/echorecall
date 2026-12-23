@@ -14,6 +14,7 @@ export type ErrorCode =
   | 'KEY_STORAGE_DISABLED'
   | 'PROVIDER_UNAVAILABLE'
   | 'TAGGING_FAILED'
+  | 'FILE_CHANGED'
   | 'NOT_FOUND'
 
 /** Base class for all domain errors. Carries a stable `code`. */
@@ -120,6 +121,13 @@ export class ProviderUnavailableError extends DomainError {
 export class TaggingFailedError extends DomainError {
   constructor(message = 'Failed to write audio metadata.') {
     super('TAGGING_FAILED', message)
+  }
+}
+
+/** The file was changed outside EchoRecall since it was last written or Re-read. */
+export class FileChangedError extends DomainError {
+  constructor(public readonly id: string) {
+    super('FILE_CHANGED', `The file changed outside EchoRecall; Re-read its Tags first: "${id}".`)
   }
 }
 

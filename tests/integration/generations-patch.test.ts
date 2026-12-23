@@ -207,6 +207,21 @@ describe('PATCH /api/generations/:id — retag (FR-030)', () => {
     expect(updated.metadata).toMatchObject({ title: 'New', artist: 'A' })
   })
 
+  it('changes only the Tags sent; null clears one', async () => {
+    const entry = await save({ title: 'T', artist: 'A', album: 'Al' }, 'x')
+    const updated = await service.update(entry.id, { metadata: { artist: 'B', album: null } })
+    expect(updated.metadata).toEqual({ title: 'T', artist: 'B' })
+    // The file gets the whole resulting set.
+    expect(tagger.calls.at(-1)!.metadata).toEqual({ title: 'T', artist: 'B' })
+  })
+
+  it('a file changed outside EchoRecall -> 409 FILE_CHANGED', async () => {
+    const entry = await save({ title: 'T' }, 'x')
+    await audio.saveAt(entry.path, Buffer.from('edited outside'))
+    const err = await service.update(entry.id, { metadata: { title: 'Mine' } }).catch((e) => e)
+    expect(mapError(err)).toEqual({ status: 409, code: 'FILE_CHANGED' })
+  })
+
   it('a combined rename+retag with an invalid name rejects up front (nothing retagged)', async () => {
     const entry = await save({ title: 'Keep' }, 'kkk')
     const err = await service.update(entry.id, { filename: '   ', metadata: { title: 'Nope' } }).catch((e) => e)

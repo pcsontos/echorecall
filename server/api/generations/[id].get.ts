@@ -2,10 +2,9 @@ import { getLibraryService } from '../../utils/container'
 import { respondError } from '../../utils/errors'
 import { toGenerationDto } from '../../utils/serialize'
 
-// 006 · bulk-edit data-loss guard — return a single recording's REST shape (incl. its
-// full embedded metadata) so a cross-page bulk tag edit can read, and preserve, the
-// OTHER tags of rows that aren't on the loaded page. Without this a wholesale retag
-// carrying only the edited field would wipe those rows' remaining tags. Read-only; the
+// Return a single recording's REST shape (incl. its full embedded metadata): the bulk
+// tagging preview reads a selected Recording that is not on the loaded page, and the
+// inspector shows a Recording again after its Re-read. Read-only; the
 // authoritative `path` stays server-side (surfaced as `filename` + `audioUrl`), and the
 // audio bytes are still served by GET /api/generations/[id]/audio.
 export default defineEventHandler(async (event) => {

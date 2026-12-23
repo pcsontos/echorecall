@@ -1,10 +1,5 @@
-import type { Format, Metadata, Model } from '../shared/types'
+import type { Format, Metadata, MetadataPatch, Model } from '../shared/types'
 import type { TextRejection } from '../tts/speech-plan'
-
-/** A metadata override may replace or explicitly clear any supported field. */
-export type MetadataPatch = {
-  [Field in keyof Metadata]?: Metadata[Field] | null
-}
 
 /** Shared structured-file values applied before an item's own overrides. */
 export interface BatchDefaults {
@@ -13,6 +8,7 @@ export interface BatchDefaults {
   format?: Format
   speed?: number
   instructions?: string | null
+  /** May replace or explicitly clear any supported field. */
   metadata?: MetadataPatch
 }
 

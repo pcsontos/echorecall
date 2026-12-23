@@ -40,10 +40,12 @@ function makeRecording(n: number): RecordingFixture {
 }
 
 // The fake Library, newest first, paged like the real API. GET reads one Recording; PATCH
-// replaces its Tags like the real API, unless its id is in `failPatches`.
+// merges the Tags sent like the real API (null clears one), unless its id is in `failPatches`
+// or, as after an outside edit, in `changedOutside`.
 let recordings: RecordingFixture[] = []
 let patches: { id: string; body: { metadata?: Record<string, unknown> } }[] = []
 let failPatches = new Set<string>()
+let changedOutside = new Set<string>()
 // When set, the PATCH of `heldId` waits for this promise (the test decides when it finishes).
 let heldId: string | null = null
 // When set, list reads wait for this promise.
@@ -72,7 +74,13 @@ for (let n = 1; n <= 25; n++) {
         setResponseStatus(event, 502)
         return { error: { code: 'TAGGING_FAILED', message: 'tagging failed' } }
       }
-      recordings = recordings.map((r) => (r.id === id ? { ...r, metadata: body.metadata ?? r.metadata } : r))
+      if (changedOutside.has(id)) {
+        setResponseStatus(event, 409)
+        return { error: { code: 'FILE_CHANGED', message: 'changed outside' } }
+      }
+      const merged = (r: RecordingFixture) =>
+        Object.fromEntries(Object.entries({ ...r.metadata, ...body.metadata }).filter(([, v]) => v !== null))
+      recordings = recordings.map((r) => (r.id === id ? { ...r, metadata: merged(r) } : r))
       return recordings.find((r) => r.id === id)
     }),
   )
@@ -83,6 +91,7 @@ beforeEach(() => {
   recordings = [makeRecording(3), makeRecording(2), makeRecording(1)]
   patches = []
   failPatches = new Set()
+  changedOutside = new Set()
   heldId = null
   readGate = null
   patchGate = null
@@ -179,7 +188,8 @@ describe('Library bulk tag edit (#136)', () => {
     expect(patches.map((p) => p.id).sort()).toEqual(['r02', 'r03'])
     for (const p of patches) {
       const n = Number(p.id.slice(1))
-      expect(p.body.metadata).toEqual({ title: `Lesson ${n}`, artist: 'EchoRecall', album: 'Magyar B1', genre: 'Lesson' })
+      expect(p.body.metadata).toEqual({ album: 'Magyar B1', genre: 'Lesson' })
+      expect(recordings.find((r) => r.id === p.id)!.metadata).toEqual({ title: `Lesson ${n}`, artist: 'EchoRecall', album: 'Magyar B1', genre: 'Lesson' })
     }
     expect(document.body.querySelector('[data-test="bulk-result"]')?.textContent).toContain('2 frissítve, 0 sikertelen')
     // The table shows the saved values; the Recording not selected is unchanged.
@@ -203,7 +213,7 @@ describe('Library bulk tag edit (#136)', () => {
     await click(w, 'bulk-apply')
 
     expect(patches).toHaveLength(1)
-    expect(patches[0]!.body.metadata).toEqual({ title: 'Lesson 3', artist: 'EchoRecall', genre: 'Speech' })
+    expect(patches[0]!.body.metadata).toEqual({ album: null })
   })
 
   it('offers each field once across the rows', async () => {
@@ -246,6 +256,26 @@ describe('Library bulk tag edit (#136)', () => {
     expect(tableRow(w, 'r01')).toContain('Magyar B1')
     // The table stays (a failed update is the dialog's to report).
     expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+  })
+
+  it('says how many failed because their file changed outside EchoRecall, and keeps the selection', async () => {
+    failPatches = new Set(['r02'])
+    changedOutside = new Set(['r01'])
+    const w = await mountPage()
+    for (const id of ['r03', 'r02', 'r01']) await check(w, id)
+    await openDialog(w)
+    await setValue(w, 0, 'Magyar B1')
+    // Already there before the result, or a screen reader may miss the text.
+    const region = dialog()?.querySelector('[role="status"]')
+    expect(region).toBeTruthy()
+    await click(w, 'bulk-apply')
+    const result = document.body.querySelector('[data-test="bulk-result"]')
+    expect(region!.contains(result)).toBe(true)
+    expect(result?.textContent).toContain('1 frissítve, 2 sikertelen')
+    expect(result?.textContent).toContain('1 felvétel fájlja az EchoRecallon kívül változott')
+    expect(tableRow(w, 'r03')).toContain('Magyar B1')
+    expect(tableRow(w, 'r01')).toContain('Hungarian lessons')
+    expect(w.find('[data-test="reread-tags"]').attributes('disabled')).toBeUndefined()
   })
 
   it('previews a first selected Recording that is on another page, read by its id', async () => {
