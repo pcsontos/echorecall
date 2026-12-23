@@ -35,11 +35,12 @@ export interface AudioTagger {
 }
 
 /**
- * Port: reads the built-in Tags a file carries, for a Re-read. A field the file does not
- * have is absent from the result; custom fields are not included. Throws when the file
- * cannot be read as audio.
+ * Port: reads the Tags a file carries, for a Re-read. `current` is the tag set the row holds:
+ * custom fields are matched to it, and those the format cannot store or give back are returned
+ * from it unchanged. Any other field the file does not have is absent from the result, and so
+ * is `rating`, which is never in a file. Throws when the file cannot be read as audio.
  */
-export type TagReader = (audio: Buffer) => Promise<Metadata>
+export type TagReader = (format: Format, audio: Buffer, current: Metadata) => Promise<Metadata>
 
 /**
  * Per tagging-path applicability map: which {@link Metadata} fields can never be

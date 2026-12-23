@@ -276,13 +276,13 @@ export class LibraryService {
   }
 
   /**
-   * Re-read: update a Recording's built-in Tags from its file, if the file changed outside
+   * Re-read: update a Recording's Tags from its file, if the file changed outside
    * EchoRecall since it was last written or Re-read (or was never recorded). The file wins,
-   * so a Tag it does not carry is cleared; Rating and custom fields stay as they are. The
-   * file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
+   * so a Tag it does not carry is cleared, unless the format cannot store it; Rating stays as
+   * it is. The file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
    */
   async reread(id: string): Promise<RereadOutcome> {
-    const { path, format } = this.get(id)
+    const { path, format, metadata: current } = this.get(id)
     if ((formatInfo(format)?.taggable ?? 'none') === 'none') return 'unchanged'
     if (!this.readTags) return 'unreadable'
 
@@ -294,17 +294,15 @@ export class LibraryService {
       file = await this.audio.stampAt(path)
       if (isDeepStrictEqual(file, recorded)) return 'unchanged'
       this.audioPropsCache.delete(id)
-      tags = await this.readTags(await this.audio.readAt(path))
+      tags = await this.readTags(format, await this.audio.readAt(path), current)
     } catch {
       return 'unreadable'
     }
 
     // EchoRecall wrote the file while it was being read: the row already holds newer Tags.
     if (!isDeepStrictEqual(this.repo.fileStamp(id), recorded)) return 'unchanged'
-    const current = this.get(id).metadata
-    const { rating, customText, customUrl } = current
-    const kept = Object.entries({ rating, customText, customUrl }).filter(([, v]) => v !== undefined)
-    const metadata: Metadata = { ...tags, ...Object.fromEntries(kept) }
+    const { rating } = current
+    const metadata: Metadata = rating === undefined ? tags : { ...tags, rating }
     this.repo.update(id, { metadata, file })
     return isDeepStrictEqual(metadata, current) ? 'unchanged' : 'updated'
   }
