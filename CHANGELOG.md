@@ -2,6 +2,32 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.1.1 — December 23, 2026
+
+The Tags in the audio file now follow what you enter in EchoRecall: cleared Tags
+are removed, and custom fields with accented names are kept.
+
+### 🐛 Fixes
+
+- **Cleared Tags leave the file too**: Clearing a Tag in the Library removes it
+  from the MP3, WAV, FLAC or Opus file. Until now it disappeared only from the
+  Library, and other players still showed it. Tags added with another tool are
+  kept. A Tag you cleared before this version stays in the file.
+- **Custom fields with accented names**: A field such as `Vendég` is written to
+  MP3 and WAV files under its own name. Until now the name was garbled there, and
+  the field was missing from FLAC and Opus files. A Recording saved earlier is
+  corrected the next time you edit its Tags.
+- **Track totals are kept**: A track such as `2/5` is written to the file in full,
+  not only as `2`.
+
+### ⚠️ Changes
+
+- **Field names without accents in FLAC and Opus**: These formats only allow plain
+  English letters, digits and common signs in field names, so `Vendég` is stored
+  there as `VENDEG`. A custom text field whose name cannot be written this way,
+  such as `Гость`, is left out of the file, and EchoRecall does not show a message
+  about it. The Library keeps the original name and value.
+
 ## v2.1.0 — December 21, 2026
 
 EchoRecall now says why there is no Model to choose in Settings, and no longer
