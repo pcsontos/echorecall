@@ -358,4 +358,19 @@ describe('Re-read of the whole Library', () => {
     await editOutside(id, { title: 'Outside again' })
     expect(await service.rereadAll()).toMatchObject({ updated: 1 })
   })
+
+  it('leaves the Library usable during the run: listing, Tag edits and renames', async () => {
+    const other = await save({ title: 'Other' })
+    const changed = await save({ title: 'T' })
+    await editOutside(changed.id, { title: 'Outside' })
+    readTags.mockImplementationOnce(async (_format, bytes) => {
+      expect(service.list().total).toBe(2)
+      await service.update(other.id, { filename: 'renamed', metadata: { title: 'Mine' } })
+      return JSON.parse(bytes.toString())
+    })
+
+    expect(await service.rereadAll()).toEqual({ updated: 1, unchanged: 1, unreadable: 0 })
+    expect(service.get(changed.id).metadata.title).toBe('Outside')
+    expect(service.get(other.id)).toMatchObject({ metadata: { title: 'Mine' }, path: expect.stringContaining('renamed') })
+  })
 })

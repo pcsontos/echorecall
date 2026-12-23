@@ -3,32 +3,36 @@
 // "Re-read tags at startup" switch. It saves at once and is stored on the server, which
 // checks it at every full page load.
 const { t } = useI18n()
-const { trackSave } = useSettingsSaveStatus()
+const { track } = useSettingsSaveStatus()
 
 const enabled = ref(true)
+let saved = true
 // The switch is usable once its saved state is known.
 const ready = ref(false)
 const loadFailed = ref(false)
 onMounted(async () => {
   try {
-    enabled.value = (await $fetch<{ enabled: boolean }>('/api/settings/startup-reread')).enabled
+    saved = (await $fetch<{ enabled: boolean }>('/api/settings/startup-reread')).enabled
+    enabled.value = saved
     ready.value = true
   } catch {
     loadFailed.value = true
   }
 })
 
-let saving = false
-async function save(next: boolean) {
-  if (saving) return
-  saving = true
+// One save at a time, in the order of the changes. A change that fails to save is put back,
+// unless a newer one is waiting; the indicator shows the failure.
+let last = Promise.resolve()
+function save(next: boolean) {
   enabled.value = next
-  const ok = await trackSave(async () => {
-    await $fetch('/api/settings/startup-reread', { method: 'PUT', body: { enabled: next } })
-    return true
+  last = last.then(async () => {
+    try {
+      await track(() => $fetch('/api/settings/startup-reread', { method: 'PUT', body: { enabled: next } }))
+      saved = next
+    } catch {
+      if (enabled.value === next) enabled.value = saved
+    }
   })
-  if (!ok) enabled.value = !next
-  saving = false
 }
 </script>
 
