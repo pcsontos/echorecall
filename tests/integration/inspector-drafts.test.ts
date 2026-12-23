@@ -8,6 +8,7 @@ import { LibraryService } from '../../src/core/library/library-service'
 import { FileAudioStore } from '../../src/core/library/audio-store'
 import { toGenerationDto } from '../../server/utils/serialize'
 import { useLibrary } from '../../app/composables/useLibrary'
+import { rereadRecording } from '../../app/composables/useRereadRun'
 import { useTagDrafts } from '../../app/composables/useTagDrafts'
 import type { MetadataPatch } from '../../src/core/shared/types'
 
@@ -140,7 +141,7 @@ describe('inspector drafts (R-DRAFTS / R-TAGS)', () => {
 
       expect(await drafts.commit(id)).toEqual({ ok: false })
       expect(lib.changedOutside.value).toBe(true)
-      expect(await lib.reread(id)).toBe('updated')
+      expect(await rereadRecording(id)).toBe('updated')
       expect(await lib.refresh(id)).toBe(true)
       drafts.draftFor(id, item())
       expect(await drafts.commit(id)).toEqual({ ok: true })

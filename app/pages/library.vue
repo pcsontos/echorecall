@@ -10,7 +10,6 @@ import {
 } from '../composables/useViewPreferences'
 import { recordingTitle } from '../utils/recordingTitle'
 import type { BulkChange } from '../components/library/BulkTagDialog.vue'
-import type { RereadFile, RereadRun } from '../components/library/RereadDialog.vue'
 
 // The Library screen (#116, at /library since the cutover #152; #132 was the tracer
 // bullet): the Library as a table on the left and the read-only Tags inspector on the
@@ -40,7 +39,6 @@ const {
   bulkRetagFields,
   getOne,
   refresh,
-  reread,
   bulkClean,
   countMatching,
 } = useLibrary()
@@ -108,18 +106,19 @@ const filtered = computed(() => {
 })
 
 // A reload can drop the active Recording from the loaded page: the inspector then empties
-// (not after the reload at startup, which the user did not ask for, see reloadAfterStartup).
+// (not after the reload that follows a Re-read, see reloadKeepingOpen).
 // Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
 // and the inspector should go straight to it instead of flashing its empty state.
 const navigating = ref(false)
-let reloadingQuietly = false
+// How many reloads after a Re-read are going on.
+let keepingOpen = 0
 watch(items, (list) => {
-  if (navigating.value || reloadingQuietly) return
+  if (navigating.value || keepingOpen > 0) return
   if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
 })
 
 // The Recording last shown: it stays in the inspector when the page no longer holds it, while
-// ↑/↓ reads the adjacent page and after the reload at startup.
+// ↑/↓ reads the adjacent page and after the reload that follows a Re-read.
 const heldItem = ref<LibraryItem | null>(null)
 const activeItem = computed<LibraryItem | null>(
   () => items.value.find((i) => i.id === activeId.value)
@@ -182,7 +181,7 @@ async function rereadActive() {
   if (!id || saving.value) return
   saving.value = true
   try {
-    if ((await reread(id)) === 'unreadable') {
+    if ((await rereadRecording(id)) === 'unreadable') {
       saveFailure.value = { id, message: t('shell.library.inspector.rereadFailed'), offerReread: false }
     } else {
       saveFailure.value = (await refresh(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
@@ -371,11 +370,11 @@ async function applyBulkTag(changes: BulkChange[]) {
 }
 
 // --- Re-read tags (pcsontos/issue-tracker#245) -------------------------------------------
-// Brings the Tags of the selected Recordings in line with their files, one request each.
-// Then the page is read again once and the selection is cleared; the dialog stays open with
-// the outcome.
+// Brings the Tags of the selected Recordings in line with their files. The run belongs to the
+// app (useRereadRun) and goes on when the dialog is closed or the page is left; the page only
+// opens the dialog and follows the end of the run.
 const rereadOpen = ref(false)
-const rereadRun = ref<RereadRun>({ running: false, stopping: false, files: [] })
+const { run: rereadRun, outcome: rereadOutcome, start: startReread } = useRereadRun()
 // What each Recording seen so far is called: a selected one may be on a page that is not loaded.
 const seenTitles = new Map<string, string>()
 watch(items, (list) => {
@@ -384,62 +383,59 @@ watch(items, (list) => {
 // Unsaved inspector edits are kept, over the values read from the file: the dialog says how
 // many Recordings have some.
 const rereadUnsaved = computed(() => rereadRun.value.files.filter((f) => drafts.isDirty(f.id)).length)
-function rereadSelected() {
-  if (rereadRun.value.running) return
-  const files = [...selectedIds.value].map((id): RereadFile => ({ id, name: seenTitles.get(id) ?? id, state: 'waiting' }))
-  rereadRun.value = { running: false, stopping: false, files }
+/** Start a run over the selection, or show the one there is. */
+function openReread() {
+  if (!rereadRun.value.pending) startReread([...selectedIds.value].map((id) => ({ id, name: seenTitles.get(id) ?? id })))
   rereadOpen.value = true
-  runReread()
 }
-function retryReread(files: RereadFile[]) {
-  for (const file of files) file.state = 'waiting'
-  runReread()
-}
-/** Re-read the waiting files of the run. */
-async function runReread() {
-  const run = rereadRun.value
-  run.running = true
-  run.stopping = false
-  const waiting = run.files.filter((f) => f.state === 'waiting')
-  if (waiting.some((f) => f.id === saveFailure.value?.id)) saveFailure.value = null
-  for (const file of waiting) {
-    if (run.stopping) {
-      file.state = 'notRead'
-      continue
-    }
-    file.state = 'current'
-    file.state = await reread(file.id)
+// At the end the page is read again once, and the Recordings of the run leave the selection:
+// others may have been selected behind a run in the background.
+watch(() => rereadRun.value.running, (running) => {
+  const { files } = rereadRun.value
+  if (running) {
+    const waiting = files.filter((f) => f.state === 'waiting' || f.state === 'current')
+    if (waiting.some((f) => f.id === saveFailure.value?.id)) saveFailure.value = null
+    return
   }
-  await load()
-  selectedIds.value = new Set()
-  run.running = false
-}
-
-// --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
-// It runs behind the page. When it changed something, the page is read again once, but not
-// over the first read or ↑/↓ crossing a page boundary: those would lose their own answer.
-const { changed: changedAtStartup } = useStartupReread()
-const reloadDue = ref(false)
-watch(changedAtStartup, (changed) => {
-  if (changed) reloadDue.value = true
+  dueReload.value = load
+  const done = new Set(files.map((f) => f.id))
+  selectedIds.value = new Set([...selectedIds.value].filter((id) => !done.has(id)))
 })
-watch([reloadDue, loaded, navigating], () => {
-  if (!reloadDue.value || !loaded.value || navigating.value) return
-  reloadDue.value = false
-  reloadAfterStartup()
+// With the dialog closed, a screen reader hears the end of the run from the page.
+const rereadStatus = computed(() => {
+  const { pending, running } = rereadRun.value
+  return pending && !running && !rereadOpen.value ? `${t('shell.library.reread.result')}: ${rereadOutcome.value}` : ''
+})
+
+// --- Reading the page again after a Re-read ----------------------------------------------
+// A Re-read runs behind the page: when it ends, the page is read again once, but not over the
+// first read or ↑/↓ crossing a page boundary: those would lose their own answer.
+const dueReload = shallowRef<(() => Promise<void>) | null>(null)
+watch([dueReload, loaded, navigating], () => {
+  const read = dueReload.value
+  if (!read || !loaded.value || navigating.value) return
+  dueReload.value = null
+  reloadKeepingOpen(read)
 })
 // The open Recording stays open, with its new Tags, even if they take it off the page: it may
 // be playing or being edited.
-async function reloadAfterStartup() {
-  reloadingQuietly = true
-  await reloadQuietly()
+async function reloadKeepingOpen(read: () => Promise<void>) {
+  keepingOpen++
+  await read()
   await nextTick() // the watcher on `items` has run
-  reloadingQuietly = false
+  keepingOpen--
   const id = activeId.value
   if (!id || items.value.some((i) => i.id === id)) return
   const fresh = await getOne(id).catch(() => null)
   if (fresh && heldItem.value?.id === id) heldItem.value = fresh
 }
+
+// --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
+// When it changed something, the page is read again without a word, also if that fails.
+const { changed: changedAtStartup } = useStartupReread()
+watch(changedAtStartup, (changed) => {
+  if (changed) dueReload.value ??= reloadQuietly
+})
 
 // --- Library cleanup (#138) ------------------------------------------------------------
 // "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
@@ -608,7 +604,7 @@ async function step(go: typeof gotoNext) {
           :columns="columns"
           @update:query="onQuery"
           @bulk-delete="askBulkDelete"
-          @reread="rereadSelected"
+          @reread="openReread"
         >
           <template #selection-actions>
             <UButton
@@ -672,12 +668,10 @@ async function step(go: typeof gotoNext) {
       @apply="applyBulkTag"
       @close="bulkOpen = false"
     />
+    <p data-test="reread-status" role="status" class="sr-only">{{ rereadStatus }}</p>
     <RereadDialog
       :open="rereadOpen"
-      :run="rereadRun"
       :unsaved="rereadUnsaved"
-      @stop="rereadRun.stopping = true"
-      @retry="retryReread"
       @close="rereadOpen = false"
     />
     <BulkCleanDialog

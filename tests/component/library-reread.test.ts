@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, getQuery, readBody, setResponseStatus } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
+import { clearNuxtState, useRouter } from '#imports'
+import App from '~/app.vue'
 import LibraryPage from '~/pages/library.vue'
 
 // pcsontos/issue-tracker#245: "Re-read tags" for the selected Recordings, tested at the page
 // seam: mount /library and fake only the HTTP API.
+
+const { useColorModeMock } = vi.hoisted(() => ({ useColorModeMock: vi.fn() }))
+mockNuxtImport('useColorMode', () => useColorModeMock)
 
 type Outcome = 'updated' | 'unchanged' | 'unreadable' | 'error'
 
@@ -31,6 +36,8 @@ let recordings: ReturnType<typeof makeRecording>[] = []
 let outcomes: Record<string, Outcome> = {}
 let rereads: string[] = []
 let listReads = 0
+// When set, the Library's list waits for this promise.
+let listGate: Promise<void> | null = null
 // Recordings that no longer match the list's filter once they are Re-read.
 let leavesFilter = new Set<string>()
 let patches: unknown[] = []
@@ -38,11 +45,17 @@ let patches: unknown[] = []
 let gate: Promise<void> | null = null
 registerEndpoint(
   '/api/generations',
-  defineEventHandler((event) => {
-    listReads++
+  defineEventHandler(async (event) => {
     const q = getQuery(event)
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
+    // The sidebar reads its count from the same endpoint, one row at a time.
+    if (pageSize > 1) {
+      listReads++
+      if (listGate) await listGate
+    }
+    // No search matches anything.
+    if (q.q) return { generations: [], total: 0, page, pageSize }
     return { generations: recordings.slice((page - 1) * pageSize, page * pageSize), total: recordings.length, page, pageSize }
   }),
 )
@@ -73,8 +86,11 @@ registerEndpoint('/api/generations/r1', {
   }),
 })
 
+registerEndpoint('/api/library/reread', { method: 'POST', handler: () => ({ updated: 0, unchanged: 0, unreadable: 0 }) })
+
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
+  useColorModeMock.mockReturnValue({ preference: 'system', value: 'light' })
   recordings = [1, 2, 3].map(makeRecording)
   outcomes = {}
   rereads = []
@@ -82,10 +98,13 @@ beforeEach(() => {
   leavesFilter = new Set()
   patches = []
   gate = null
+  listGate = null
 })
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  // The run outlives the page.
+  clearNuxtState('reread-run')
 })
 
 const Host = defineComponent({
@@ -139,6 +158,10 @@ describe('Re-read tags on the Library page', () => {
     expect(listReads).toBe(1)
     expect(w.text()).toContain('Lesson 1 (outside)')
     expect(w.find('[data-test="selection-count"]').exists()).toBe(false)
+    // Until it is dismissed, the button leads to the outcome.
+    expect(rereadButton(w).attributes('disabled')).toBeUndefined()
+    inDialog('reread-done')!.click()
+    await settle()
     expect(rereadButton(w).attributes('disabled')).toBeDefined()
   })
 
@@ -251,7 +274,7 @@ describe('Re-read tags on the Library page', () => {
     expect(inDialog('reread-retry')).toBeNull()
   })
 
-  it('stays open and saves nothing on Escape or ⌘S while running', async () => {
+  it('saves nothing on ⌘S while the dialog is open', async () => {
     let release = () => {}
     gate = new Promise((resolve) => { release = resolve })
     const w = await mountPage()
@@ -260,7 +283,6 @@ describe('Re-read tags on the Library page', () => {
     await click(w, 'select-all')
     await click(w, 'reread-tags')
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true }))
     await settle()
     expect(count()).toBe('1 / 3')
@@ -332,5 +354,185 @@ describe('Re-read tags on the Library page', () => {
     expect(rereads).toEqual(['r1', 'r2', 'r3'])
     expect(outcome()).toBe('2 frissítve · 0 változatlan · 1 nem olvasható')
     expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+  })
+})
+
+// pcsontos/issue-tracker#249
+describe('a Re-read in the background', () => {
+  let release = () => {}
+  /** Start a run over all three Recordings that waits at the second one. */
+  async function startRun() {
+    gate = new Promise((resolve) => { release = resolve })
+    const w = await mountPage()
+    await click(w, 'select-all')
+    await click(w, 'reread-tags')
+    return w
+  }
+  async function closeDialog() {
+    inDialog('reread-close')!.click()
+    await expect.poll(() => dialog()).toBeNull()
+  }
+
+  it('goes on after Close; the button shows the progress and reopens the dialog, where Stop works', async () => {
+    const w = await startRun()
+    expect(text(dialog())).toContain('Bezárás után az ellenőrzés a háttérben fut tovább.')
+    await closeDialog()
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+
+    await click(w, 'reread-tags')
+    expect(rereads).toEqual(['r1', 'r2'])
+    expect(count()).toBe('1 / 3')
+    inDialog('reread-stop')!.click()
+    release()
+    await settle()
+    expect(files()).toEqual(['Lesson 1: nincs változás', 'Lesson 2: nincs változás', 'Lesson 3: nem beolvasott'])
+  })
+
+  it('is sent there by Escape too', async () => {
+    const w = await startRun()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await expect.poll(() => dialog()).toBeNull()
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+    release()
+    await settle()
+    expect(rereads).toEqual(['r1', 'r2', 'r3'])
+  })
+
+  /** The same on the whole app, so the Library can be left. */
+  async function startRunInApp() {
+    gate = new Promise((resolve) => { release = resolve })
+    wrapper = await mountSuspended(App, { route: '/library', attachTo: document.body })
+    await settle()
+    await click(wrapper, 'select-all')
+    await click(wrapper, 'reread-tags')
+    await closeDialog()
+    return wrapper
+  }
+  async function goTo(route: string) {
+    await useRouter().push(route)
+    await settle()
+  }
+
+  it('goes on after leaving the Library, and can be followed and stopped back there', async () => {
+    const w = await startRunInApp()
+    await goTo('/')
+    expect(w.find('[data-test="library"]').exists()).toBe(false)
+    await goTo('/library')
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+
+    await click(w, 'reread-tags')
+    expect(count()).toBe('1 / 3')
+    inDialog('reread-stop')!.click()
+    listReads = 0
+    release()
+    await settle()
+    expect(rereads).toEqual(['r1', 'r2'])
+    expect(files().at(-1)).toBe('Lesson 3: nem beolvasott')
+    expect(listReads).toBe(1)
+  })
+
+  it('shows the new values and the outcome when it ended elsewhere', async () => {
+    outcomes = { r3: 'updated' }
+    const w = await startRunInApp()
+    await goTo('/')
+    release()
+    await settle()
+    expect(rereads).toEqual(['r1', 'r2', 'r3'])
+
+    listReads = 0
+    await goTo('/library')
+    expect(listReads).toBe(1)
+    expect(w.text()).toContain('Lesson 3 (outside)')
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás eredménye')
+    await click(w, 'reread-tags')
+    expect(outcome()).toBe('1 frissítve · 2 változatlan · 0 nem olvasható')
+  })
+
+  it('starts no second run; the selection made meanwhile is kept for later', async () => {
+    gate = new Promise((resolve) => { release = resolve })
+    const w = await mountPage()
+    await click(w, 'row-select-r2')
+    await click(w, 'reread-tags')
+    await closeDialog()
+    await click(w, 'row-select-r3')
+    await click(w, 'reread-tags')
+    expect(files()).toEqual(['Lesson 2: ellenőrzés…'])
+    await closeDialog()
+
+    listReads = 0
+    release()
+    await settle()
+    expect(rereads).toEqual(['r2'])
+    expect(listReads).toBe(1)
+    expect(w.find('[data-test="selection-count"]').text()).toBe('1 kijelölve')
+
+    // The outcome comes first, then the button starts the next run.
+    await click(w, 'reread-tags')
+    expect(files()).toEqual(['Lesson 2: nincs változás'])
+    inDialog('reread-done')!.click()
+    await expect.poll(() => dialog()).toBeNull()
+    expect(rereadButton(w).text()).toBe('Tagek újrabeolvasása')
+    await click(w, 'reread-tags')
+    expect(rereads).toEqual(['r2', 'r3'])
+  })
+
+  it('tells a screen reader the outcome, and offers Retry from the button', async () => {
+    outcomes = { r2: 'unreadable' }
+    const w = await startRun()
+    await closeDialog()
+    const status = () => w.find('[data-test="reread-status"]')
+    expect(status().attributes('role')).toBe('status')
+    expect(status().text()).toBe('')
+    release()
+    await settle()
+    expect(status().text()).toBe('Újrabeolvasás eredménye: 0 frissítve · 2 változatlan · 1 nem olvasható')
+
+    await click(w, 'reread-tags')
+    // The dialog says it from here.
+    expect(status().text()).toBe('')
+    outcomes = { r2: 'updated' }
+    inDialog('reread-retry')!.click()
+    await settle()
+    expect(rereads).toEqual(['r1', 'r2', 'r3', 'r2'])
+    expect(outcome()).toBe('1 frissítve · 2 változatlan · 0 nem olvasható')
+  })
+
+  it('keeps the open Recording open when it leaves the page', async () => {
+    outcomes = { r1: 'updated' }
+    leavesFilter = new Set(['r1'])
+    const w = await startRun()
+    await closeDialog()
+    await click(w, 'library-row')
+    await w.find('[data-test="field-title"]').setValue('Mine')
+    release()
+    await settle()
+    expect(w.findAll('[data-test="library-row"]')).toHaveLength(2)
+    expect(w.find<HTMLInputElement>('[data-test="field-title"]').element.value).toBe('Mine')
+  })
+
+  it('can be reached when no Recording matches the search', async () => {
+    const w = await startRun()
+    await closeDialog()
+    await click(w, 'select-all')
+    await w.find('[data-test="library-search"]').setValue('nothing')
+    await expect.poll(() => w.find('[data-test="library-empty"]').exists()).toBe(true)
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+  })
+
+  it('reads the Library again when the run ends during its first read', async () => {
+    outcomes = { r3: 'updated' }
+    const w = await startRunInApp()
+    await goTo('/')
+    let answer = () => {}
+    listGate = new Promise((resolve) => { answer = resolve })
+    listReads = 0
+    await goTo('/library')
+    release()
+    await settle()
+    expect(listReads).toBe(1)
+    answer()
+    await settle()
+    expect(listReads).toBe(2)
+    expect(w.text()).toContain('Lesson 3 (outside)')
   })
 })

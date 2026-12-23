@@ -527,6 +527,10 @@
       "reread": {
         "open": "Tagek újrabeolvasása",
         "title": "Tagek újrabeolvasása",
+        "progress": "Újrabeolvasás: {n} / {total}",
+        "result": "Újrabeolvasás eredménye",
+        "background": "Bezárás után az ellenőrzés a háttérben fut tovább.",
+        "close": "Bezárás",
         "outcome": "{updated} frissítve · {unchanged} változatlan · {unreadable} nem olvasható",
         "done": "Kész",
         "notRead": "{count} nem beolvasott",

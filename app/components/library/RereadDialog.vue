@@ -1,25 +1,20 @@
 <script setup lang="ts">
-import type { RereadOutcome } from '#core/client'
+import type { RereadState } from '../../composables/useRereadRun'
 
 // Re-read dialog (pcsontos/issue-tracker#248, Paper "Tagek újraolvasása"): every selected
-// Recording with its state while the page Re-reads them, then the outcome, Retry
+// Recording with its state while the run goes on, then the outcome, Retry
 // (for the files that could not be read or were not reached) and Done. Stop
-// lets the file in progress finish and asks nothing: the rest can still be read later. The
-// dialog cannot be closed while the run goes on. Sending the run to the background is
-// pcsontos/issue-tracker#249.
-export type RereadState = 'waiting' | 'current' | RereadOutcome | 'notRead'
-export interface RereadFile { id: string; name: string; state: RereadState }
-/** `stopping`: Stop was asked for, and the file in progress is still being read. */
-export interface RereadRun { running: boolean; stopping: boolean; files: RereadFile[] }
-
-const props = defineProps<{
+// lets the file in progress finish and asks nothing: the rest can still be read later.
+// Closing it during the run sends the run to the background (pcsontos/issue-tracker#249);
+// closing it after the run dismisses the outcome.
+defineProps<{
   open: boolean
-  run: RereadRun
   /** How many Recordings of the run have unsaved Tags edits in the inspector. */
   unsaved: number
 }>()
-const emit = defineEmits<{ stop: []; retry: [files: RereadFile[]]; close: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
+const { run, processed, outcome, retry, stop, dismiss } = useRereadRun()
 
 // How each state looks: its mark (decorative, the state is also written out) and the colours
 // of the file's name and of the state text.
@@ -32,29 +27,20 @@ const LOOK: Record<RereadState, { icon: string; mark: string; name: string; labe
   notRead: { icon: 'i-lucide-circle', mark: 'text-dimmed', name: 'text-muted', label: 'text-muted' },
 }
 
-const countOf = (state: RereadState) => props.run.files.filter((f) => f.state === state).length
-const total = computed(() => props.run.files.length)
-const processed = computed(() => countOf('updated') + countOf('unchanged') + countOf('unreadable'))
-const current = computed(() => props.run.files.find((f) => f.state === 'current'))
-const retryable = computed(() => props.run.files.filter((f) => f.state === 'unreadable' || f.state === 'notRead'))
-const outcome = computed(() => {
-  const read = t('shell.library.reread.outcome', {
-    updated: countOf('updated'),
-    unchanged: countOf('unchanged'),
-    unreadable: countOf('unreadable'),
-  })
-  const notRead = countOf('notRead')
-  return notRead > 0 ? `${read} · ${t('shell.library.reread.notRead', { count: notRead })}` : read
-})
+const total = computed(() => run.value.files.length)
+const current = computed(() => run.value.files.find((f) => f.state === 'current'))
+const hasWaiting = computed(() => run.value.files.some((f) => f.state === 'waiting'))
+const retryable = computed(() => run.value.files.some((f) => f.state === 'unreadable' || f.state === 'notRead'))
 
 // A long list scrolls along with the run.
 const list = ref<HTMLElement | null>(null)
 watch(current, (file) => {
-  if (file) list.value?.children[props.run.files.indexOf(file)]?.scrollIntoView({ block: 'nearest' })
+  if (file) list.value?.children[run.value.files.indexOf(file)]?.scrollIntoView({ block: 'nearest' })
 }, { flush: 'post' })
 
-function onOpenChange(value: boolean) {
-  if (!value && !props.run.running) emit('close')
+function close() {
+  dismiss()
+  emit('close')
 }
 
 // Marks the dialog element for tests and tooling. The content prop is forwarded to the
@@ -77,7 +63,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
       body: 'max-h-80 px-4 pt-0 pb-3 sm:px-4 sm:pt-0 sm:pb-3',
       footer: ['items-center gap-2 border-t border-default px-7 pt-4 pb-6 sm:px-7', run.running && 'bg-muted'],
     }"
-    @update:open="onOpenChange"
+    @update:open="(value) => { if (!value) close() }"
   >
     <!-- Title left, count right (Paper); the count is the dialog's description. -->
     <template #description>
@@ -121,31 +107,35 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
     </template>
 
     <template #footer>
-      <UButton
-        v-if="run.running"
-        data-test="reread-stop"
-        color="neutral"
-        variant="outline"
-        size="lg"
-        class="ml-auto"
-        :disabled="run.stopping || countOf('waiting') === 0"
-        @click="emit('stop')"
-      >
-        {{ t('shell.library.reread.stop') }}
-      </UButton>
+      <template v-if="run.running">
+        <p class="flex-1 text-[13px] text-muted">{{ t('shell.library.reread.background') }}</p>
+        <UButton
+          data-test="reread-stop"
+          color="neutral"
+          variant="outline"
+          size="lg"
+          :disabled="run.stopping || !hasWaiting"
+          @click="stop"
+        >
+          {{ t('shell.library.reread.stop') }}
+        </UButton>
+        <UButton data-test="reread-close" color="neutral" variant="outline" size="lg" @click="close">
+          {{ t('shell.library.reread.close') }}
+        </UButton>
+      </template>
       <template v-else>
         <p data-test="reread-outcome" class="flex-1 text-[13px] text-muted">{{ outcome }}</p>
         <UButton
-          v-if="retryable.length > 0"
+          v-if="retryable"
           data-test="reread-retry"
           color="neutral"
           variant="outline"
           size="lg"
-          @click="emit('retry', retryable)"
+          @click="retry"
         >
           {{ t('shell.library.reread.retry') }}
         </UButton>
-        <UButton data-test="reread-done" color="neutral" size="lg" @click="emit('close')">
+        <UButton data-test="reread-done" color="neutral" size="lg" @click="close">
           {{ t('shell.library.reread.done') }}
         </UButton>
       </template>

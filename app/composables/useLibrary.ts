@@ -1,4 +1,4 @@
-import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, MetadataPatch, RereadOutcome } from '#core/client'
+import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, MetadataPatch } from '#core/client'
 
 /**
  * A library entry as served by the REST API: the authoritative `path` stays
@@ -281,20 +281,6 @@ export function useLibrary() {
     return result
   }
 
-  /**
-   * Re-read one Recording's Tags from its file (pcsontos/issue-tracker#245). A failed
-   * request counts as unreadable, so a run over a selection goes on with the rest. The
-   * caller reloads once at the end.
-   */
-  async function reread(id: string): Promise<RereadOutcome> {
-    try {
-      const { outcome } = await $fetch<{ outcome: RereadOutcome }>(`/api/generations/${id}/reread`, { method: 'POST' })
-      return outcome
-    } catch {
-      return 'unreadable'
-    }
-  }
-
   // --- 006 · R-NAV — cross-page Previous/Next over the filtered result set. Within
   // the loaded page they move by index; at a page boundary they load the adjacent
   // page and select its first (Next) / last (Prev) row. Disabled only at the GLOBAL
@@ -359,7 +345,6 @@ export function useLibrary() {
     bulkRetagFields,
     getOne,
     refresh,
-    reread,
     hasPrev,
     hasNext,
     gotoNext,
