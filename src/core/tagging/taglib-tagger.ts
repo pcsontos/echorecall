@@ -11,6 +11,15 @@ import { toMetadata, wireKey } from './read-metadata'
 import { readAudioProperties } from '../library/audio-properties'
 
 /**
+ * A minimal file per tagging path for {@link readBackProbe}: a WAV with one silent sample and a
+ * FLAC header. One is not enough, because TagLib renames some keys in ID3 only (`MUSICIP PUID`).
+ */
+const EMPTY_FILE = {
+  id3: Buffer.from('UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==', 'base64'),
+  vorbis: Buffer.from('ZkxhQ4AAACIQABAAAAAAAAAAAfQA8AAAAAEAAAAAAAAAAAAAAAAAAAAA', 'base64'),
+}
+
+/**
  * {@link AudioTagger} backed by **taglib-wasm** (TagLib compiled to WebAssembly —
  * pure WASM, zero native deps, no system binary; research §1). The WASM module is
  * loaded once via {@link TagLibAudioTagger.create} and reused for every call.
@@ -53,20 +62,25 @@ export class TagLibAudioTagger implements AudioTagger {
     const skipped = skippedFields(format, metadata)
     // Untaggable containers are never opened — return the bytes verbatim so the
     // generation still completes (US2 scenario 4).
-    if (formatInfo(format)?.taggable === 'none') {
+    const taggable = formatInfo(format)?.taggable ?? 'none'
+    if (taggable === 'none') {
       return { bytes: audio, skipped }
     }
 
     let file: AudioFile | undefined
+    let scratch: AudioFile | undefined
     try {
+      scratch = await this.taglib.open(new Uint8Array(EMPTY_FILE[taggable]))
+      const probe = readBackProbe(scratch)
+      const storedKey = (key: string) => probe(key) ?? key
       file = await this.taglib.open(new Uint8Array(audio))
       const inFile = Object.keys(file.properties())
-      const props = buildPropertyMap(format, metadata, inFile)
+      const props = buildPropertyMap(format, metadata, storedKey, inFile)
       // taglib-wasm leaves a frame whose key is missing from the map untouched, so a
       // cleared field needs an explicit empty list (`GENRE: []`).
       const cleared = [
-        ...Object.keys(buildPropertyMap(format, previous ?? {}, inFile)),
-        ...Object.keys(buildPropertyMap(format, previous ?? {})),
+        ...Object.keys(buildPropertyMap(format, previous ?? {}, storedKey, inFile)),
+        ...Object.keys(buildPropertyMap(format, previous ?? {}, storedKey)),
       ].filter((key) => !(key in props))
       for (const key of cleared) props[key] = []
       for (const key of staleKeys(inFile, Object.keys(props))) props[key] = []
@@ -78,6 +92,7 @@ export class TagLibAudioTagger implements AudioTagger {
       if (err instanceof TaggingFailedError) throw err
       throw new TaggingFailedError(err instanceof Error ? err.message : undefined)
     } finally {
+      scratch?.dispose()
       file?.dispose()
     }
   }
@@ -109,14 +124,17 @@ export class TagLibAudioTagger implements AudioTagger {
  * Map our {@link Metadata} to a TagLib PropertyMap. Standard fields use TagLib's
  * canonical uppercase keys (it normalises them per format on save); `languages`
  * is multi-value (`TLAN`); custom text entries become `TXXX` frames (ID3) or
- * comments (Vorbis) keyed by {@link customFieldKey}; custom URLs are emitted only for
- * ID3 formats (Vorbis omits them — already reflected in `skipped`), as text unless `inFile`,
+ * comments (Vorbis) keyed by {@link customFieldKey}. `storedKey` gives the key taglib-wasm
+ * stores such a name under (`UPC` → `BARCODE`): fields that share one are all written there,
+ * the built-in one first, because some tools show only the first value. Custom URLs are
+ * emitted only for ID3 formats (Vorbis omits them — already reflected in `skipped`), as text unless `inFile`,
  * the keys already in the file, holds a URL frame of that name. Empty values get no key; that alone does not
  * remove a frame already in the file, see {@link TagLibAudioTagger.tag} (FR-023).
  */
 function buildPropertyMap(
   format: Format,
   metadata: Metadata,
+  storedKey: (key: string) => string,
   inFile: string[] = [],
 ): Record<string, string[]> {
   const props: Record<string, string[]> = {}
@@ -142,18 +160,17 @@ function buildPropertyMap(
   }
 
   const taggable = formatInfo(format)?.taggable ?? 'none'
-  // Repeats of one name are merged under one key.
   const add = (key: string, value: string) => (props[key] ??= []).push(value)
   for (const { name, value } of customEntries(metadata.customText, 'value')) {
     const key = customFieldKey(taggable, name)
-    if (key !== null) add(key, value) // otherwise reported by `skippedFields`
+    if (key !== null) add(storedKey(key), value) // otherwise reported by `skippedFields`
   }
   // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
   if (!UNSUPPORTED_FIELDS[taggable].includes('customUrl')) {
     const frames = new Set(inFile.map((key) => key.toUpperCase()))
     for (const { name, value } of customEntries(metadata.customUrl, 'url')) {
       const key = customFieldKey(taggable, name)
-      if (key !== null) add(frames.has(`URL:${key}`) ? `URL:${key}` : key, value)
+      if (key !== null) add(frames.has(`URL:${key}`) ? `URL:${key}` : storedKey(key), value)
     }
   }
 

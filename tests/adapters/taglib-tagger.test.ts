@@ -329,6 +329,50 @@ describe('TagLibAudioTagger removes cleared fields from the file', () => {
   })
 })
 
+/** taglib-wasm stores some names under one key, `ALBUM ARTIST` as ALBUMARTIST (pcsontos/issue-tracker#251). */
+describe('TagLibAudioTagger fields that share a key in the file', () => {
+  const containers: [Format, Buffer][] = [
+    ['mp3', fixture('mp3')],
+    ['wav', minimalWav()],
+    ['flac', fixture('flac')],
+    ['opus', fixture('opus')],
+  ]
+  const text = (...entries: [string, string][]) => entries.map(([description, value]) => ({ description, value }))
+
+  it.each(containers)('keeps the built-in album artist in %s when the custom Album Artist is deleted', async (format, audio) => {
+    const previous: Metadata = { albumArtist: 'X', customText: text(['Album Artist', 'Y']) }
+    const written = await tagger.tag(format, audio, previous)
+    const { bytes } = await tagger.tag(format, written.bytes, { albumArtist: 'X' }, previous)
+    expect(valuesOf(await readback(bytes), 'albumArtist')).toEqual(['X'])
+  })
+
+  it.each(containers)('keeps the value in %s when a field is renamed to another name of its key', async (format, audio) => {
+    const previous: Metadata = { customText: text(['UPC', '1']) }
+    const written = await tagger.tag(format, audio, previous)
+    const { bytes } = await tagger.tag(format, written.bytes, { customText: text(['Barcode', '1']) }, previous)
+    expect(valuesOf(await readback(bytes), 'barcode')).toEqual(['1'])
+  })
+
+  it.each(containers)('writes every value to %s, the built-in one first', async (format, audio) => {
+    const metadata: Metadata = {
+      albumArtist: 'X',
+      customText: text(['Album Artist', 'Y'], ['UPC', '1'], ['EAN', '2'], ['Barcode', '3'], ['Lyrics', 'la la']),
+    }
+    const { bytes, skipped } = await tagger.tag(format, audio, metadata)
+    const props = await readback(bytes)
+    expect(valuesOf(props, 'albumArtist')).toEqual(['X', 'Y'])
+    expect(valuesOf(props, 'barcode')).toEqual(['1', '2', '3'])
+    expect(skipped).toEqual([])
+  })
+
+  it.each(containers)('removes the key from %s once no field uses it', async (format, audio) => {
+    const previous: Metadata = { title: 'T', customText: text(['UPC', '1'], ['EAN', '2']) }
+    const written = await tagger.tag(format, audio, previous)
+    const { bytes } = await tagger.tag(format, written.bytes, { title: 'T' }, previous)
+    expect(valuesOf(await readback(bytes), 'barcode') ?? []).toEqual([])
+  })
+})
+
 /**
  * Custom field names with non-ASCII letters (pcsontos/issue-tracker#244). ID3 stores
  * the name as it is; Vorbis comment names are ASCII only.

@@ -193,11 +193,14 @@ function pair(slots: Slot[], custom: CustomField[], key: string, values: string[
 }
 
 /**
- * taglib-wasm stores some names under one standard key (`UPC` and `EAN` as BARCODE), so only the
- * one written last is in the file. The slots of the others keep their value; returns the rest.
+ * taglib-wasm stores some names under one standard key (`UPC` and `EAN` as BARCODE), and up to
+ * v2.1.1 only the one written last got into the file (pcsontos/issue-tracker#251). When there are
+ * too few values for the slots, those of the other names keep their value; returns the rest. A
+ * value another tool removed looks the same, so it stays in the row too.
  */
 function keepUnwritten(slots: Slot[], values: string[]): Slot[] {
   if (values.length === 0) return slots // the key was cleared, and with it all of them
+  if (values.length >= slots.filter((s) => s.found === undefined).length) return slots
   // Which one the file holds is known by its value; a changed one is taken for the last written.
   const names = [...new Set(slots.map((s) => s.written))].reverse()
   const inFile = names.find((n) => slots.some((s) => s.written === n && values.includes(s.value))) ?? names[0]

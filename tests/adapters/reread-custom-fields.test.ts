@@ -187,7 +187,7 @@ describe('Re-read: several fields under one name in the file', () => {
   })
 })
 
-// taglib-wasm writes both under one key, so the file holds only the last one.
+// taglib-wasm stores both under one key. Up to v2.1.1 only the one written last got into the file.
 describe('Re-read: two names taglib-wasm stores as one', () => {
   const pairs: { key: string; row: Metadata; changed: Metadata }[] = [
     {
@@ -207,12 +207,30 @@ describe('Re-read: two names taglib-wasm stores as one', () => {
     },
   ]
   describe.each(pairs)('$row', ({ key, row, changed }) => {
-    it.each(all)('keeps the one that is not in the %s file and follows the other', async (format) => {
+    // [the value of the first field, the value of the second]
+    const values = [row.albumArtist, ...row.customText!.map((f) => f.value)].filter((v) => v !== undefined)
+
+    it.each(all)('follows an outside edit of either value in %s', async (format) => {
       const bytes = await written(format, row)
+      expect(await tagger.readTags(format, bytes, row)).toEqual(row)
+      expect(await tagger.readTags(format, await outside(bytes, { [key]: [values[0]!, 'new'] }), row)).toEqual(changed)
+      expect(await tagger.readTags(format, await outside(bytes, { [key]: [...values, 'third'] }), row)).toMatchObject({
+        customText: [...row.customText!, { value: 'third' }],
+      })
+      expect(await tagger.readTags(format, await outside(bytes, { [key]: [] }), row)).toEqual({})
+    })
+
+    it.each(all)('keeps the one an earlier version left out of the %s file and follows the other', async (format) => {
+      const bytes = await outside(audio(format), { [key]: [values[1]!] })
       expect(await tagger.readTags(format, bytes, row)).toEqual(row)
       expect(await tagger.readTags(format, await outside(bytes, { [key]: ['new'] }), row)).toEqual(changed)
       expect(await tagger.readTags(format, await outside(bytes, { [key]: [] }), row)).toEqual({})
     })
+  })
+
+  it.each(id3)('reads back from %s a custom URL and a custom text stored as one', async (format) => {
+    const row: Metadata = { customText: text(['UPC', '1']), customUrl: url(['EAN', 'https://a.example']) }
+    expect(await tagger.readTags(format, await written(format, row), row)).toEqual(row)
   })
 })
 
