@@ -140,6 +140,9 @@ export interface ListItem {
  */
 export type RereadOutcome = 'updated' | 'unchanged' | 'unreadable'
 
+/** How many Recordings a Re-read of the whole Library left with each outcome. */
+export type RereadCounts = Record<RereadOutcome, number>
+
 /** Filter for a bulk-clean (FR-037); at least one key must be set (UI + service enforce it). */
 export interface BulkCleanFilter {
   /** Inclusive `createdAt` range bounds (ISO 8601). */

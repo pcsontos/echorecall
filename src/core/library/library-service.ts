@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RereadOutcome } from '../shared/types'
+import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RereadCounts, RereadOutcome } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
 import { DomainError, FileChangedError, InvalidFilenameError, NotFoundError } from '../shared/errors'
@@ -325,6 +325,34 @@ export class LibraryService {
     const metadata: Metadata = rating === undefined ? tags : { ...tags, rating }
     this.repo.update(id, { metadata, file })
     return isDeepStrictEqual(metadata, current) ? 'unchanged' : 'updated'
+  }
+
+  private rereadAllRun?: Promise<RereadCounts>
+
+  /**
+   * Re-read every Recording, newest first; a file that cannot be read does not stop the rest.
+   * A call during a run joins it, so two tabs loading at once read each file once and both
+   * learn what changed.
+   */
+  rereadAll(): Promise<RereadCounts> {
+    this.rereadAllRun ??= this.runRereadAll().finally(() => {
+      this.rereadAllRun = undefined
+    })
+    return this.rereadAllRun
+  }
+
+  private async runRereadAll(): Promise<RereadCounts> {
+    const counts: RereadCounts = { updated: 0, unchanged: 0, unreadable: 0 }
+    for (const id of this.repo.ids()) {
+      try {
+        counts[await this.reread(id)]++
+      } catch (err) {
+        if (err instanceof NotFoundError) continue // deleted during the run
+        console.error(`[library-service] Re-read failed for ${id}`, err)
+        counts.unreadable++
+      }
+    }
+    return counts
   }
 
   /** The file as it is now, and whether that differs from what EchoRecall last recorded. Throws when it is missing. */

@@ -625,6 +625,13 @@
           "cancel": "Cancel"
         }
       },
+      "library": {
+        "nav": "Library",
+        "title": "Library",
+        "startupReread": "Re-read tags at startup",
+        "startupRereadHint": "Checks the Library’s files at startup and updates tags edited outside EchoRecall.",
+        "loadError": "Could not load the setting."
+      },
       "appearance": {
         "nav": "Appearance",
         "title": "Appearance",

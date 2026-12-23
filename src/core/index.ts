@@ -99,3 +99,6 @@ export type {
   GenerationDefaultsDeps,
   GenerationDefaultsInput,
 } from './settings/generation-defaults'
+// Re-read of the whole Library at a page load, and its switch in Settings.
+export { getStartupReread, rereadAtStartup, setStartupReread } from './settings/startup-reread'
+export type { StartupReread, StartupRereadDeps } from './settings/startup-reread'

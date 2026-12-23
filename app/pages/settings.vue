@@ -4,7 +4,7 @@ import type { SettingsSaveState } from '../composables/useSettingsSaveStatus'
 // Settings as a full page (#117, at /settings since the cutover #152; #146 was the
 // tracer bullet, Paper "Beállítások — Desktop"): header and section nav on the left
 // with the "Saved automatically" indicator, the sections on the right: Connection
-// (#147), Defaults (#148) and Appearance.
+// (#147), Defaults (#148), Library and Appearance.
 const { t } = useI18n()
 const { state: saveState, reset: resetSaveState } = useSettingsSaveStatus()
 resetSaveState()
@@ -12,6 +12,7 @@ resetSaveState()
 const sections = computed(() => [
   { id: 'connection', label: t('shell.settings.connection.nav') },
   { id: 'defaults', label: t('shell.settings.defaults.nav') },
+  { id: 'library', label: t('shell.settings.library.nav') },
   { id: 'appearance', label: t('shell.settings.appearance.nav') },
 ])
 
@@ -107,6 +108,9 @@ function select(id: string) {
         :description="t('shell.settings.defaults.description')"
       >
         <SettingsDefaults ref="defaults" />
+      </SettingsSection>
+      <SettingsSection id="library" :title="t('shell.settings.library.title')">
+        <SettingsLibrary />
       </SettingsSection>
       <SettingsSection id="appearance" :title="t('shell.settings.appearance.title')">
         <SettingsAppearance />

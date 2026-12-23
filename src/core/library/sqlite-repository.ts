@@ -310,6 +310,10 @@ export class SqliteGenerationRepository implements GenerationRepository {
     return { rows: rows.map(rowToGeneration), total }
   }
 
+  ids(): string[] {
+    return this.db.prepare('SELECT id FROM generations ORDER BY created_at DESC').pluck().all() as string[]
+  }
+
   get(id: string): Generation | undefined {
     const row = this.db.prepare(`${SELECT} WHERE id = ?`).get(id) as GenerationRow | undefined
     return row ? rowToGeneration(row) : undefined

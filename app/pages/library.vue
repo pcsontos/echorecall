@@ -29,6 +29,7 @@ const {
   changedOutside,
   query,
   load,
+  reloadQuietly,
   hasPrev,
   hasNext,
   gotoPrev,
@@ -378,6 +379,20 @@ async function rereadSelected() {
   selectedIds.value = new Set()
   rereadRun.value.running = false
 }
+
+// --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
+// It runs behind the page. When it changed something, the page is read again once, but not
+// over the first read or ↑/↓ crossing a page boundary: those would lose their own answer.
+const { changed: changedAtStartup } = useStartupReread()
+const reloadDue = ref(false)
+watch(changedAtStartup, (changed) => {
+  if (changed) reloadDue.value = true
+})
+watch([reloadDue, loaded, navigating], () => {
+  if (!reloadDue.value || !loaded.value || navigating.value) return
+  reloadDue.value = false
+  reloadQuietly()
+})
 
 // --- Library cleanup (#138) ------------------------------------------------------------
 // "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
