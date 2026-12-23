@@ -265,9 +265,12 @@ describe('Library bulk tag edit (#136)', () => {
     for (const id of ['r03', 'r02', 'r01']) await check(w, id)
     await openDialog(w)
     await setValue(w, 0, 'Magyar B1')
+    // Already there before the result, or a screen reader may miss the text.
+    const region = dialog()?.querySelector('[role="status"]')
+    expect(region).toBeTruthy()
     await click(w, 'bulk-apply')
     const result = document.body.querySelector('[data-test="bulk-result"]')
-    expect(result?.getAttribute('role')).toBe('status')
+    expect(region!.contains(result)).toBe(true)
     expect(result?.textContent).toContain('1 frissítve, 2 sikertelen')
     expect(result?.textContent).toContain('1 felvétel fájlja az EchoRecallon kívül változott')
     expect(tableRow(w, 'r03')).toContain('Magyar B1')

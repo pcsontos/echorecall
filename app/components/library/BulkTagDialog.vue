@@ -228,10 +228,13 @@ function apply() {
           <p v-if="count > 1" class="text-sm text-muted">{{ t('shell.library.bulkTag.more', { n: count - 1 }) }}</p>
         </div>
 
-        <p v-if="result" data-test="bulk-result" role="status" class="px-7 pt-4 text-sm text-highlighted">
-          {{ t('shell.library.bulkTag.result', { succeeded: result.succeeded, failed: result.failed.length }) }}
-          <template v-if="result.changedOutside">{{ t('shell.library.bulkTag.changedOutside', result.changedOutside) }}</template>
-        </p>
+        <!-- The live region is always there, so the result appearing in it is announced. -->
+        <div role="status">
+          <p v-if="result" data-test="bulk-result" class="px-7 pt-4 text-sm text-highlighted">
+            {{ t('shell.library.bulkTag.result', { succeeded: result.succeeded, failed: result.failed.length }) }}
+            <template v-if="result.changedOutside">{{ t('shell.library.bulkTag.changedOutside', result.changedOutside) }}</template>
+          </p>
+        </div>
         </div>
 
         <div class="flex shrink-0 justify-end gap-2 px-7 pt-4 pb-6">

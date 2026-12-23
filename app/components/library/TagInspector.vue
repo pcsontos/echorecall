@@ -19,7 +19,7 @@ const props = defineProps<{
   hasNext: boolean
   /** Field order + visibility (useViewPreferences.inspectorFields). */
   fields: InspectorFieldPref[]
-  /** The saved values the active draft started from (drives the edited-field markers). */
+  /** The saved values under the active draft (drives the edited-field markers). */
   base: TagDraft | null
   /** Whether the active Recording has unsaved edits. */
   dirty: boolean
@@ -41,9 +41,11 @@ const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; reread: []
 const { t } = useI18n()
 const toast = useToast()
 
-// After a Re-read its button is gone: the page moves the focus on to Save, the next step.
+// After a Re-read its button is gone: the page moves the focus on to Save, the next step, or
+// to the inspector itself when nothing is left to save.
 const saveButton = ref<{ $el?: HTMLElement } | null>(null)
-defineExpose({ focusSave: () => saveButton.value?.$el?.focus() })
+const root = ref<HTMLElement | null>(null)
+defineExpose({ focusSave: () => (props.dirty ? saveButton.value?.$el : root.value)?.focus() })
 
 // The header shows the Title being edited, and the filename split into base + extension.
 const title = computed(() =>
@@ -198,9 +200,11 @@ function onInput(f: Field, raw: unknown) {
 
 <template>
   <aside
+    ref="root"
+    tabindex="-1"
     data-test="tag-inspector"
     :aria-label="t('shell.library.inspector.title')"
-    class="flex w-[400px] shrink-0 flex-col border-l border-default bg-default"
+    class="flex w-[400px] shrink-0 flex-col border-l border-default bg-default outline-none"
   >
     <header class="flex flex-col gap-3.5 border-b border-default px-6 pt-7 pb-5">
       <div class="flex items-center justify-between">

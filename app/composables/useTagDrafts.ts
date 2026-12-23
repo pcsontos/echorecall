@@ -17,7 +17,7 @@ export interface TagDraft {
 }
 
 interface DraftEntry {
-  /** The saved baseline captured when the draft was first seeded. */
+  /** The saved values under the draft, refreshed whenever the saved item changes. */
   base: TagDraft
   /** The live, staged values the inspector mutates. */
   draft: TagDraft
@@ -71,6 +71,17 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     return entry.draft.filenameBase !== entry.base.filenameBase || Object.keys(tagEdits(entry)).length > 0
   }
 
+  // Undoing the edits by hand settles the notice: it must not come back with a later edit.
+  watch(
+    entries,
+    (all) => {
+      for (const entry of Object.values(all)) {
+        if (entry.savedTagsChanged && !entryIsDirty(entry)) entry.savedTagsChanged = false
+      }
+    },
+    { deep: true },
+  )
+
   function forget(id: string): void {
     const { [id]: _removed, ...rest } = entries.value
     entries.value = rest
@@ -96,7 +107,7 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     return entries.value[id]!.draft
   }
 
-  /** The saved values a recording's draft started from (null when it has no draft). */
+  /** The saved values under a recording's draft (null when it has no draft). */
   function baseFor(id: string): TagDraft | null {
     return entries.value[id]?.base ?? null
   }

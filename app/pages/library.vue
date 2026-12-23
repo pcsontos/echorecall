@@ -176,9 +176,9 @@ async function rereadActive() {
   try {
     if ((await reread(id)) === 'unreadable') {
       saveFailure.value = { id, message: t('shell.library.inspector.rereadFailed'), offerReread: false }
-      return
+    } else {
+      saveFailure.value = (await refresh(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
     }
-    saveFailure.value = (await refresh(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
   } finally {
     saving.value = false
   }
@@ -372,7 +372,7 @@ async function rereadSelected() {
   const ids = [...selectedIds.value]
   rereadRun.value = { running: true, total: ids.length, updated: 0, unchanged: 0, unreadable: 0 }
   rereadOpen.value = true
-  saveFailure.value = null
+  if (saveFailure.value && ids.includes(saveFailure.value.id)) saveFailure.value = null
   for (const id of ids) rereadRun.value[await reread(id)]++
   await load()
   selectedIds.value = new Set()

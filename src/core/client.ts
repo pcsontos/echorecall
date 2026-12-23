@@ -74,7 +74,6 @@ export type {
   CandidateDisplay,
   ImportCandidate,
   InvalidImportCandidate,
-  MetadataPatch,
   ParseBatchRequest,
   ResolvedQueueInput,
   ValidImportCandidate,

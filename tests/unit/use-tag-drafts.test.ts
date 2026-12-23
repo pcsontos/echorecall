@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useTagDrafts } from '../../app/composables/useTagDrafts'
 import type { LibraryItem } from '../../app/composables/useLibrary'
 
@@ -14,6 +14,7 @@ const g = globalThis as unknown as Record<string, unknown>
 g.ref = ref
 g.computed = computed
 g.reactive = reactive
+g.watch = watch
 
 function item(over: Partial<LibraryItem> & { id: string }): LibraryItem {
   return {
@@ -168,6 +169,18 @@ describe('useTagDrafts', () => {
     expect(savedTagsChanged('1')).toBe(true)
     await commit('1')
     expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'Mine', genre: null } })
+    expect(savedTagsChanged('1')).toBe(false)
+  })
+
+  it('forgets that the saved values changed once the edit is undone', async () => {
+    const { draftFor, savedTagsChanged } = useTagDrafts({ update: vi.fn() })
+    draftFor('1', item({ id: '1', metadata: { title: 'A' } })).metadata.title = 'Mine'
+    const draft = draftFor('1', item({ id: '1', metadata: { title: 'A', artist: 'Outside' } }))
+    expect(savedTagsChanged('1')).toBe(true)
+    draft.metadata.title = 'A'
+    await nextTick()
+    draft.metadata.title = 'Another edit'
+    await nextTick()
     expect(savedTagsChanged('1')).toBe(false)
   })
 

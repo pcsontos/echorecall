@@ -54,7 +54,7 @@ function toParams(query: LibraryQuery): Record<string, string | number> {
  * Loads and manages the persisted library with a composable server-side query
  * (US6 / FR-034–037): search / filter / sort / pagination drive `load`, which
  * keeps `items`, `total`, and the effective `page`/`pageSize` in sync. Also:
- * rename a stored file, replace an item's metadata (retag), permanently delete
+ * rename a stored file, change some of an item's Tags (retag), permanently delete
  * an entry, and bulk-clean by date/voice. Rename/retag patch the local list in
  * place; delete and bulk-clean reload so `total` and pagination stay correct.
  * Replay is pure playback via each item's `audioUrl` (no provider call).

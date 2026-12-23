@@ -80,7 +80,7 @@
       "invalidFilename": "A fájlnév üres vagy nem használható. Próbálj másikat.",
       "retag": "Nem sikerült frissíteni a metaadatokat.",
       "delete": "Nem sikerült törölni a tételt. Próbáld újra.",
-      "changedOutside": "A fájl az EchoRecallon kívül megváltozott, ezért semmi nem lett mentve. Előbb olvasd be újra a tageket; a módosításaid megmaradnak.",
+      "changedOutside": "A fájl az EchoRecallon kívül megváltozott, ezért semmi nem lett mentve. Előbb olvasd be újra a címkéket; a módosításaid megmaradnak.",
       "bulkClean": "Nem sikerült a könyvtár takarítása. Próbáld újra."
     },
     "tags": {
@@ -540,7 +540,7 @@
         "preview": "Előnézet",
         "more": "+ még {n} felvétel",
         "result": "{succeeded} frissítve, {failed} sikertelen.",
-        "changedOutside": "{n} felvétel fájlja az EchoRecallon kívül változott meg. Olvasd be újra a tagjeit, majd próbáld újra.",
+        "changedOutside": "{n} felvétel fájlja az EchoRecallon kívül változott meg. Olvasd be újra a címkéit, majd próbáld újra.",
         "cancel": "Mégse",
         "close": "Bezárás",
         "apply": "Alkalmazás {n} felvételre",

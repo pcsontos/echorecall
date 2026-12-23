@@ -515,6 +515,29 @@ describe('Library: a file changed outside EchoRecall (pcsontos/issue-tracker#247
     expect(saveError(w).text()).toContain('nem olvasható')
     expect(offer(w).exists()).toBe(false)
     expect(value(w, 'title')).toBe('Mine')
+    expect(document.activeElement?.getAttribute('data-test')).toBe('inspector-save')
+  })
+
+  it('keeps the focus in the inspector when the file already holds the same edit', async () => {
+    const w = await refusedSave()
+    outside = { r03: { title: 'Mine', artist: 'Outside' } }
+    await press(w, 'inspector-reread')
+    expect(w.find('[data-test="inspector-save"]').attributes('disabled')).toBeDefined()
+    expect(document.activeElement?.getAttribute('data-test')).toBe('tag-inspector')
+  })
+
+  it('keeps the refused Save while other Recordings are Re-read, and drops it with its own', async () => {
+    const w = await refusedSave()
+    const { r03 } = outside
+    await press(w, 'row-select-r02')
+    await press(w, 'reread-tags')
+    expect(offer(w).exists()).toBe(true)
+    outside = { r03: r03! }
+    await press(w, 'row-select-r03')
+    await press(w, 'reread-tags')
+    expect(saveError(w).exists()).toBe(false)
+    expect(value(w, 'title')).toBe('Mine')
+    expect(value(w, 'artist')).toBe('Outside')
   })
 
   it('offers no Re-read when a Save fails for another reason', async () => {
