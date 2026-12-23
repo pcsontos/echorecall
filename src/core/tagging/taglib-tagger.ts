@@ -4,8 +4,10 @@ import type { AudioProperties, Format, Metadata } from '../shared/types'
 import { formatInfo } from '../tts/provider'
 import { TaggingFailedError } from '../shared/errors'
 import type { AudioTagger, TagResult } from './tagger'
-import { customEntries, customFieldKey, skippedFields } from './tagger'
-import { TEXT_FIELDS, TEXT_KEYS, toMetadata, ungarble } from './read-metadata'
+import {
+  TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customEntries, customFieldKey, skippedFields, ungarble,
+} from './tagger'
+import { toMetadata, wireKey } from './read-metadata'
 import { readAudioProperties } from '../library/audio-properties'
 
 /**
@@ -22,7 +24,8 @@ import { readAudioProperties } from '../library/audio-properties'
  * description (research §1's accepted "TXXX fallback"). TagLib owns the
  * key→frame mapping, so a description that collides with one of its reserved
  * property keys may be normalised or dropped at the file-tag level; the library
- * row keeps the full, re-editable value regardless (FR-030/033).
+ * row keeps the full, re-editable value (FR-030/033), also through a Re-read when the
+ * file cannot give it back.
  */
 export class TagLibAudioTagger implements AudioTagger {
   private constructor(private readonly taglib: TagLib) {}
@@ -85,7 +88,8 @@ export class TagLibAudioTagger implements AudioTagger {
     try {
       // TagLib also opens a file cut off before its audio, and finds few or no Tags in it.
       if (!file.audioProperties()?.durationMs) throw new Error('The file holds no audio.')
-      return toMetadata(file.properties(), formatInfo(format)?.taggable ?? 'none', current)
+      const props = file.properties()
+      return toMetadata(props, formatInfo(format)?.taggable ?? 'none', current, readBackProbe(file))
     } finally {
       file.dispose()
     }
@@ -145,15 +149,30 @@ function buildPropertyMap(
     if (key !== null) add(key, value) // otherwise reported by `skippedFields`
   }
   // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
-  if (taggable === 'id3') {
+  if (!UNSUPPORTED_FIELDS[taggable].includes('customUrl')) {
     const frames = new Set(inFile.map((key) => key.toUpperCase()))
     for (const { name, value } of customEntries(metadata.customUrl, 'url')) {
-      const key = name.toUpperCase()
-      add(frames.has(`URL:${key}`) ? `URL:${key}` : key, value)
+      const key = customFieldKey(taggable, name)
+      if (key !== null) add(frames.has(`URL:${key}`) ? `URL:${key}` : key, value)
     }
   }
 
   return props
+}
+
+/**
+ * Finds the key taglib-wasm returns a stored key under (`ORGANIZATION` → `LABEL`), or `null`
+ * when its value does not come back (`LYRICS`). It does not export its alias table, so this
+ * writes a marker into the open `file`, which must never be saved after it.
+ */
+function readBackProbe(file: AudioFile): (written: string) => string | null {
+  let count = 0
+  return (written) => {
+    const marker = `echorecall-probe-${count++}`
+    file.setProperties({ [written]: [marker] })
+    const found = Object.entries(file.properties()).find(([, values]) => values?.includes(marker))
+    return found ? wireKey(found[0]) : null
+  }
 }
 
 /**

@@ -1,53 +1,6 @@
 import { PROPERTIES } from 'taglib-wasm'
 import type { FormatInfo, Metadata } from '../shared/types'
-import { customEntries, customFieldKey } from './tagger'
-
-/** The single-value text Tags and the property key each is stored under. */
-export const TEXT_KEYS = {
-  title: 'TITLE',
-  artist: 'ARTIST',
-  album: 'ALBUM',
-  genre: 'GENRE',
-  comment: 'COMMENT',
-  recordedAt: 'DATE',
-  track: 'TRACKNUMBER',
-  // 006 · R-TAGS — extra editable fields → their native ID3 frames (TagLib maps the
-  // canonical property keys to TENC/TPE2/TCOM); `notes` becomes a TXXX entry.
-  encodedBy: 'ENCODEDBY',
-  albumArtist: 'ALBUMARTIST',
-  composer: 'COMPOSER',
-  notes: 'NOTES',
-} as const satisfies Partial<Record<keyof Metadata, string>>
-export const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
-
-/**
- * Names taglib-wasm reads back under the key of a standard property (its internal
- * `READ_ALIASES`, not exported).
- * ponytail: a file holding both spellings shows only the standard one, so a row with both
- * `Organization` and `Label` in FLAC loses the first; needs an upstream fix.
- */
-const READ_ALIASES: Record<string, string> = {
-  'ALBUM ARTIST': 'ALBUMARTIST',
-  ALBUM_ARTIST: 'ALBUMARTIST',
-  ORGANIZATION: 'LABEL',
-  UPC: 'BARCODE',
-  EAN: 'BARCODE',
-  GTIN: 'BARCODE',
-  TOTALTRACKS: 'TRACKTOTAL',
-  TOTALDISCS: 'DISCTOTAL',
-  MUSICBRAINZ_ALBUMTYPE: 'RELEASETYPE',
-  MUSICBRAINZ_ALBUMSTATUS: 'RELEASESTATUS',
-  CONTENTADVISORY: 'ITUNESADVISORY',
-  EXPLICIT: 'ITUNESADVISORY',
-  'ACOUSTID ID': 'ACOUSTID_ID',
-}
-
-/** Keys that do not come back as a field of their own: ID3 merges the totals into `n/total`. */
-const NOT_READ_BACK: Record<FormatInfo['taggable'], readonly string[]> = {
-  id3: ['LYRICS', 'PODCAST', 'TRACKTOTAL', 'DISCTOTAL'],
-  vorbis: ['LYRICS'],
-  none: [],
-}
+import { TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customEntries, customFieldKey, ungarble } from './tagger'
 
 /** Standard fields and native ID3 frames that taglib-wasm's `PROPERTIES` does not list. */
 const OTHER_STANDARD_KEYS = new Set([
@@ -56,8 +9,15 @@ const OTHER_STANDARD_KEYS = new Set([
   'OWNER', 'PRODUCEDNOTICE', 'RADIOSTATION', 'DISCSUBTITLE', 'MOVEMENTNAME', 'MOVEMENTNUMBER', 'PODCASTCATEGORY',
   'PODCASTDESC', 'PODCASTKEYWORDS', 'COPYRIGHTURL', 'FILEWEBPAGE', 'ARTISTWEBPAGE', 'AUDIOSOURCEWEBPAGE',
   'RADIOSTATIONWEBPAGE', 'PAYMENTWEBPAGE', 'PUBLISHERWEBPAGE',
+  // The people credits (TIPL); PRODUCER is in `PROPERTIES`.
+  'ARRANGER', 'ENGINEER', 'MIXER', 'DJMIXER',
 ])
 const STANDARD_KEYS = new Set<string>(Object.values(PROPERTIES).map(({ key }) => key))
+
+/** The upper-case name of a key as `properties()` returns it: standard ones come in camelCase. */
+export function wireKey(key: string): string {
+  return (PROPERTIES as Record<string, { key: string } | undefined>)[key]?.key ?? key.toUpperCase()
+}
 
 /** Whether a key no field of the row uses is a standard one, so not a custom field. */
 function isStandard(key: string, taggable: FormatInfo['taggable']): boolean {
@@ -70,15 +30,20 @@ function isStandard(key: string, taggable: FormatInfo['taggable']): boolean {
   )
 }
 
-/** One field of the row that competes for the values under a key. `found` is its value in the file. */
-interface Name {
+/** A field of the row that takes one of the values under a key; `found` is the one it got. */
+interface Slot {
   value: string
+  /** The key the tagger stores it under. */
+  written: string | null
   found?: string
 }
-interface CustomField extends Name {
+interface CustomField extends Slot {
   kind: 'customText' | 'customUrl'
   description: string
-  /** The key it is read back under; `null` when the file cannot tell, and the row keeps it. */
+  /**
+   * The key it is read back under. `null` when the file cannot tell what became of it, so the
+   * row's value stays, and for a field that is new in the file.
+   */
   key: string | null
 }
 
@@ -86,8 +51,9 @@ interface CustomField extends Name {
  * The Tags of a file as {@link Metadata}, given the properties taglib-wasm read from it and
  * the Tags `current` the row holds. taglib-wasm returns its standard keys in camelCase and
  * others upper-cased, so names cannot come from the file alone: a custom field is matched to
- * the row by the key the tagger stores it under, and keeps the row's spelling. Values are
- * kept as found, except a full recording timestamp.
+ * the row by the key it is read back under, and keeps the row's spelling. `readBackKey` gives
+ * that key for a stored one, or `null` when its value does not come back. Values are kept as
+ * found, except that a full recording timestamp is normalised and BPM is rounded.
  *
  * Fields that share a key are paired with its values by value first, then in order
  * (pcsontos/issue-tracker#202); see {@link claim} and {@link fill}.
@@ -96,8 +62,9 @@ export function toMetadata(
   props: Record<string, string[] | undefined>,
   taggable: FormatInfo['taggable'],
   current: Metadata,
+  readBackKey: (written: string) => string | null,
 ): Metadata {
-  const fields = customFields(current, taggable)
+  const fields = customFields(current, taggable, readBackKey)
   const { texts, urls, garbled } = groupByKey(props, taggable, fields)
   for (const field of fields) {
     // Only a garbled copy is left: the file does not say what became of the field.
@@ -106,60 +73,53 @@ export function toMetadata(
 
   const metadata: Metadata = {}
   const added: CustomField[] = []
-  const add = (kind: CustomField['kind'], description: string, value: string) =>
-    added.push({ kind, description, key: null, value })
+  const add = (kind: CustomField['kind'], description: string, values: string[]) => {
+    for (const value of values) added.push({ kind, description, written: null, key: null, value })
+  }
 
-  /** Share out the values under `key`; returns the one that falls to the built-in Tag there. */
-  const readKey = (key: string, builtIn?: { value: string | undefined }): string | undefined => {
+  /** Share out the values under `key` between the custom fields there; what is left is new. */
+  const readCustom = (key: string) => {
+    const custom = fields.filter((f) => f.key === key)
+    const { newTexts, newUrls } = pair(custom, custom, key, texts.get(key) ?? [], urls.get(key) ?? [])
+    const [first] = custom
+    const isUrl = first ? first.kind === 'customUrl' : taggable === 'id3' && key === 'URL'
+    if (first || !isStandard(key, taggable)) add(isUrl ? 'customUrl' : 'customText', first?.description ?? key, newTexts)
+    add('customUrl', custom.find((f) => f.kind === 'customUrl')?.description ?? key, newUrls)
+  }
+
+  /** The same for the key of a built-in Tag; returns the value that falls to that Tag. */
+  const readBuiltIn = (key: string, value: string | undefined): string | undefined => {
+    const custom = fields.filter((f) => f.key === key)
     const values = texts.get(key) ?? []
     const urlValues = urls.get(key) ?? []
     texts.delete(key)
     urls.delete(key)
-    const custom = fields.filter((f) => f.key === key)
-    if (builtIn && custom.length === 0) {
-      for (const v of urlValues) add('customUrl', key, v)
+    if (custom.length === 0) {
+      add('customUrl', key, urlValues)
       return values[0]
     }
-
-    const same = key === 'DATE' ? (a: string, b: string) => normaliseTimestamp(a) === normaliseTimestamp(b) : undefined
-    const own: Name[] = builtIn?.value === undefined ? [] : [{ value: builtIn.value }]
-    const names: Name[] = [...own, ...custom]
-    const urlNames = custom.filter((f) => f.kind === 'customUrl')
-    const urlRest = claim(urlNames, urlValues)
-    const rest = claim(names, values, same)
-    const newUrls = fill(urlNames, urlRest)
-    let newTexts = fill(names, rest)
-
-    // The built-in Tag is the first name of its group, even when the row has no value for it.
-    const forBuiltIn = own[0] ? own[0].found : builtIn && newTexts[0]
-    if (builtIn && !own[0]) newTexts = newTexts.slice(1)
-
-    // What no name is left for is new, unless it repeats a value already placed: TagLib writes
-    // an ID3 comment twice, and a URL can be in the file both as text and as a URL frame.
-    const isNew = (v: string) => v !== forBuiltIn && !custom.some((f) => f.found === v)
-    const first = builtIn ? undefined : custom[0]
-    const isUrl = first ? first.kind === 'customUrl' : taggable === 'id3' && key === 'URL'
-    if (first || builtIn || !isStandard(key, taggable)) {
-      for (const v of newTexts.filter(isNew)) add(isUrl ? 'customUrl' : 'customText', first?.description ?? key, v)
-    }
-    for (const v of newUrls.filter(isNew)) add('customUrl', urlNames[0]?.description ?? key, v)
-    return forBuiltIn
+    const tag: Slot | undefined = value === undefined ? undefined : { value, written: key }
+    const { newTexts, newUrls } = pair(tag ? [tag, ...custom] : custom, custom, key, values, urlValues)
+    // A Tag the row has no value for comes first among what is new.
+    const found = tag ? tag.found : newTexts[0]
+    add('customText', key, newTexts.filter((v) => v !== found))
+    add('customUrl', custom.find((f) => f.kind === 'customUrl')?.description ?? key, newUrls)
+    return found
   }
 
   for (const field of TEXT_FIELDS) {
     // ffmpeg renames COMMENT to DESCRIPTION when it rewrites a FLAC or Opus file. In MP3 and
     // WAV that name is a custom field.
     const renamed = field === 'comment' && taggable === 'vorbis' && !texts.has('COMMENT') && texts.has('DESCRIPTION')
-    const key = renamed ? 'DESCRIPTION' : TEXT_KEYS[field]
-    const value = readKey(key, { value: current[field] })
+    const value = readBuiltIn(renamed ? 'DESCRIPTION' : TEXT_KEYS[field], current[field])
     if (value) metadata[field] = field === 'recordedAt' ? normaliseTimestamp(value) : value
   }
-  const bpm = Math.round(Number(readKey('BPM', { value: current.bpm?.toString() }) ?? NaN))
+  const bpm = Math.round(Number(readBuiltIn('BPM', current.bpm?.toString()) ?? NaN))
   if (Number.isFinite(bpm)) metadata.bpm = bpm
   const languages = readLanguages(texts.get('LANGUAGE') ?? [], current.languages ?? [], fields)
   if (languages.length) metadata.languages = languages
   texts.delete('LANGUAGE')
-  for (const key of new Set([...texts.keys(), ...urls.keys()])) readKey(key)
+  for (const key of new Set([...texts.keys(), ...urls.keys()])) readCustom(key)
 
   const result = [
     ...fields.filter((f) => f.key === null || f.found !== undefined).map((f) => ({ ...f, value: f.found ?? f.value })),
@@ -173,21 +133,18 @@ export function toMetadata(
 }
 
 /** The row's custom fields, in the order the tagger writes them. */
-function customFields(current: Metadata, taggable: FormatInfo['taggable']): CustomField[] {
-  const readKey = (name: string): string | null => {
-    const written = customFieldKey(taggable, name)
-    if (written === null) return null
-    const key = READ_ALIASES[written] ?? written
-    return NOT_READ_BACK[taggable].includes(key) ? null : key
+function customFields(
+  current: Metadata,
+  taggable: FormatInfo['taggable'],
+  readBackKey: (written: string) => string | null,
+): CustomField[] {
+  const field = (kind: CustomField['kind'], { name, value }: { name: string; value: string }): CustomField => {
+    const written = UNSUPPORTED_FIELDS[taggable].includes(kind) ? null : customFieldKey(taggable, name)
+    return { kind, description: name, value, written, key: written === null ? null : readBackKey(written) }
   }
   return [
-    ...customEntries(current.customText, 'value').map(({ name, value }) => ({
-      kind: 'customText' as const, description: name, value, key: readKey(name),
-    })),
-    ...customEntries(current.customUrl, 'url').map(({ name, value }) => ({
-      // Custom URLs are never written to a Vorbis file.
-      kind: 'customUrl' as const, description: name, value, key: taggable === 'vorbis' ? null : readKey(name),
-    })),
+    ...customEntries(current.customText, 'value').map((entry) => field('customText', entry)),
+    ...customEntries(current.customUrl, 'url').map((entry) => field('customUrl', entry)),
   ]
 }
 
@@ -209,32 +166,62 @@ function groupByKey(
     const original = ungarble(raw, known)
     if (original !== undefined) garbled.add(original)
     if (original !== undefined || values.length === 0) continue
-    const wireKey = (PROPERTIES as Record<string, { key: string } | undefined>)[raw]?.key ?? raw.toUpperCase()
-    const isUrl = taggable === 'id3' && /^URL:./.test(wireKey)
+    const name = wireKey(raw)
+    const isUrl = taggable === 'id3' && /^URL:./.test(name)
     const group = isUrl ? urls : texts
-    const key = isUrl ? wireKey.slice('URL:'.length) : wireKey
+    const key = isUrl ? name.slice('URL:'.length) : name
     group.set(key, [...(group.get(key) ?? []), ...values])
   }
   return { texts, urls, garbled }
 }
 
-/** Give every name whose value is still among `values` that value; returns the rest. */
-function claim(names: Name[], values: string[], same = (a: string, b: string) => a === b): string[] {
+/**
+ * Give the values under `key` to `slots`, those of URL frames only to the custom URLs in
+ * `custom`. Returns what no slot is left for, unless it repeats a value already placed: TagLib
+ * writes an ID3 comment twice, and a URL can be in the file both as text and as a URL frame.
+ */
+function pair(slots: Slot[], custom: CustomField[], key: string, values: string[], urlValues: string[]) {
+  const same = key === 'DATE' ? (a: string, b: string) => normaliseTimestamp(a) === normaliseTimestamp(b) : undefined
+  const urlSlots = custom.filter((f) => f.kind === 'customUrl')
+  const urlRest = claim(urlSlots, urlValues)
+  const written = keepUnwritten(slots, values)
+  const rest = claim(written, values, same)
+  const newUrls = fill(urlSlots, urlRest)
+  const newTexts = fill(written, rest)
+  const isNew = (v: string) => !slots.some((s) => s.found === v)
+  return { newTexts: newTexts.filter(isNew), newUrls: newUrls.filter(isNew) }
+}
+
+/**
+ * taglib-wasm stores some names under one standard key (`UPC` and `EAN` as BARCODE), so only the
+ * one written last is in the file. The slots of the others keep their value; returns the rest.
+ */
+function keepUnwritten(slots: Slot[], values: string[]): Slot[] {
+  if (values.length === 0) return slots // the key was cleared, and with it all of them
+  // Which one the file holds is known by its value; a changed one is taken for the last written.
+  const names = [...new Set(slots.map((s) => s.written))].reverse()
+  const inFile = names.find((n) => slots.some((s) => s.written === n && values.includes(s.value))) ?? names[0]
+  for (const s of slots) if (s.written !== inFile) s.found ??= s.value
+  return slots.filter((s) => s.written === inFile)
+}
+
+/** Give every slot whose value is still among `values` that value; returns the rest. */
+function claim(slots: Slot[], values: string[], same = (a: string, b: string) => a === b): string[] {
   const rest = [...values]
-  for (const name of names) {
-    if (name.found !== undefined) continue
-    const i = rest.findIndex((v) => same(v, name.value))
+  for (const slot of slots) {
+    if (slot.found !== undefined) continue
+    const i = rest.findIndex((v) => same(v, slot.value))
     if (i < 0) continue
-    name.found = name.value
+    slot.found = slot.value
     rest.splice(i, 1)
   }
   return rest
 }
 
-/** Give the names still without a value the remaining `values`, in order; returns the rest. */
-function fill(names: Name[], values: string[]): string[] {
+/** Give the slots still without a value the remaining `values`, in order; returns the rest. */
+function fill(slots: Slot[], values: string[]): string[] {
   const rest = [...values]
-  for (const name of names) if (name.found === undefined) name.found = rest.shift()
+  for (const slot of slots) if (slot.found === undefined) slot.found = rest.shift()
   return rest
 }
 
@@ -244,7 +231,7 @@ function fill(names: Name[], values: string[]): string[] {
  */
 function readLanguages(values: string[], current: string[], fields: CustomField[]): string[] {
   const custom = fields.filter((f) => f.key === 'LANGUAGE')
-  const rest = claim(custom, claim(current.map((value) => ({ value })), values))
+  const rest = claim(custom, claim(current.map((value) => ({ value, written: 'LANGUAGE' })), values))
   if (current.length === 0) fill(custom, rest)
   const languages = [...values]
   for (const { found } of custom) {
@@ -252,22 +239,6 @@ function readLanguages(values: string[], current: string[], fields: CustomField[
     if (found !== undefined) languages.splice(languages.lastIndexOf(found), 1)
   }
   return languages
-}
-
-/**
- * The one of `keys` that `key`, as found in the file, is a garbled form of. Up to v2.1.0 every
- * save re-read non-ASCII names as Latin-1, so a frame may be garbled several times over
- * (pcsontos/issue-tracker#244). Undoes one round at a time until a known key appears.
- */
-export function ungarble(key: string, keys: string[]): string | undefined {
-  if (keys.includes(key)) return undefined // a real field that only looks garbled
-  let name = key
-  // Each round shortens the name, so this ends; U+FFFD means it was not garbled.
-  while (/[\u0080-\u00ff]/.test(name) && !/[^\0-\u00ff]/.test(name)) {
-    name = Buffer.from(name, 'latin1').toString('utf8')
-    if (keys.includes(name)) return name
-  }
-  return undefined
 }
 
 /**

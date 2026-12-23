@@ -99,6 +99,22 @@ describe('Re-read: custom text fields', () => {
     expect(await tagger.readTags(format, edited, row)).toEqual({ customText: text(['Organization', 'Other']) })
   })
 
+  it.each(all)('finds in %s the spaced names other tools use for standard fields', async (format) => {
+    const row: Metadata = {
+      customText: text(
+        ['MusicBrainz Album Id', 'a'], ['MusicBrainz Artist Id', 'b'], ['Acoustid Fingerprint', 'c'], ['MusicIP PUID', 'd'],
+      ),
+    }
+    const bytes = await written(format, row)
+    expect(await tagger.readTags(format, bytes, row)).toEqual(row)
+    const edited = await outside(bytes, { 'MUSICBRAINZ ALBUM ID': ['new'] })
+    expect(await tagger.readTags(format, edited, row)).toEqual({
+      customText: text(
+        ['MusicBrainz Album Id', 'new'], ['MusicBrainz Artist Id', 'b'], ['Acoustid Fingerprint', 'c'], ['MusicIP PUID', 'd'],
+      ),
+    })
+  })
+
   it.each(all)('keeps in %s a field whose value cannot be read back', async (format) => {
     const row: Metadata = { title: 'T', track: '2', customText: text(['Lyrics', 'la la'], ['TrackTotal', '5']) }
     expect(await tagger.readTags(format, await written(format, row), row)).toMatchObject({ customText: row.customText })
@@ -171,6 +187,35 @@ describe('Re-read: several fields under one name in the file', () => {
   })
 })
 
+// taglib-wasm writes both under one key, so the file holds only the last one.
+describe('Re-read: two names taglib-wasm stores as one', () => {
+  const pairs: { key: string; row: Metadata; changed: Metadata }[] = [
+    {
+      key: 'ALBUMARTIST',
+      row: { albumArtist: 'X', customText: text(['Album Artist', 'Y']) },
+      changed: { albumArtist: 'X', customText: text(['Album Artist', 'new']) },
+    },
+    ...[['UPC', 'EAN'], ['UPC', 'Barcode'], ['Barcode', 'UPC']].map(([a, b]) => ({
+      key: 'BARCODE',
+      row: { customText: text([a!, 'X'], [b!, 'Y']) },
+      changed: { customText: text([a!, 'X'], [b!, 'new']) },
+    })),
+    {
+      key: 'LABEL',
+      row: { customText: text(['Organization', 'X'], ['Label', 'Y']) },
+      changed: { customText: text(['Organization', 'X'], ['Label', 'new']) },
+    },
+  ]
+  describe.each(pairs)('$row', ({ key, row, changed }) => {
+    it.each(all)('keeps the one that is not in the %s file and follows the other', async (format) => {
+      const bytes = await written(format, row)
+      expect(await tagger.readTags(format, bytes, row)).toEqual(row)
+      expect(await tagger.readTags(format, await outside(bytes, { [key]: ['new'] }), row)).toEqual(changed)
+      expect(await tagger.readTags(format, await outside(bytes, { [key]: [] }), row)).toEqual({})
+    })
+  })
+})
+
 describe('Re-read: custom URLs', () => {
   it.each(id3)('reads a URL EchoRecall wrote to %s as that URL, also when it changed', async (format) => {
     const row: Metadata = { customText: text(['Home', 'a house']), customUrl: url(['Home', 'https://a.example']) }
@@ -224,6 +269,16 @@ describe('Re-read: what is not a custom field', () => {
     // taglib-wasm writes no cover into a WAV, and Opus holds it as base64.
     if (format === 'mp3' || format === 'flac') expect(bytes.includes('image/png')).toBe(true)
     expect(await tagger.readTags(format, bytes, {})).toEqual({ title: 'T' })
+  })
+
+  it.each(all)('ignores the people credits (TIPL) in %s, unless the row has the field', async (format) => {
+    const bytes = await outside(audio(format), {
+      ARRANGER: ['a'], ENGINEER: ['b'], PRODUCER: ['c'], MIXER: ['d'], DJMIXER: ['e'], 'PERFORMER:VIOLIN': ['f'],
+    })
+    if (format === 'mp3' || format === 'wav') expect(bytes.includes('TIPL')).toBe(true)
+    expect(await tagger.readTags(format, bytes, {})).toEqual({})
+    const row: Metadata = { customText: text(['Engineer', 'old']) }
+    expect(await tagger.readTags(format, bytes, row)).toEqual({ customText: text(['Engineer', 'b']) })
   })
 
   // "Vendég" as v2.1.0 wrote it: garbled by the first save, and again by every later one.

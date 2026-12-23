@@ -71,6 +71,24 @@ export function skippedFields(format: Format, metadata: Metadata): string[] {
   return [...UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata)), ...unnamed]
 }
 
+/** The single-value text Tags and the property key each is stored under. */
+export const TEXT_KEYS = {
+  title: 'TITLE',
+  artist: 'ARTIST',
+  album: 'ALBUM',
+  genre: 'GENRE',
+  comment: 'COMMENT',
+  recordedAt: 'DATE',
+  track: 'TRACKNUMBER',
+  // 006 · R-TAGS — extra editable fields → their native ID3 frames (TagLib maps the
+  // canonical property keys to TENC/TPE2/TCOM); `notes` becomes a TXXX entry.
+  encodedBy: 'ENCODEDBY',
+  albumArtist: 'ALBUMARTIST',
+  composer: 'COMPOSER',
+  notes: 'NOTES',
+} as const satisfies Partial<Record<keyof Metadata, string>>
+export const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
+
 /**
  * The key a custom field called `name` is stored under in the file, or `null` when
  * the tagging path has no key for it. Upper-cased, because TagLib stores it that way
@@ -83,6 +101,22 @@ export function customFieldKey(taggable: FormatInfo['taggable'], name: string): 
   if (taggable !== 'vorbis') return key
   const ascii = key.normalize('NFD').replace(/\p{M}/gu, '')
   return /^[\x20-\x7d]+$/.test(ascii) && !ascii.includes('=') ? ascii : null
+}
+
+/**
+ * The one of `keys` that `key`, as found in the file, is a garbled form of. Up to v2.1.0 every
+ * save re-read non-ASCII names as Latin-1, so a frame may be garbled several times over
+ * (pcsontos/issue-tracker#244). Undoes one round at a time until a known key appears.
+ */
+export function ungarble(key: string, keys: string[]): string | undefined {
+  if (keys.includes(key)) return undefined // a real field that only looks garbled
+  let name = key
+  // Each round shortens the name, so this ends; U+FFFD means it was not garbled.
+  while (/[\u0080-\u00ff]/.test(name) && !/[^\0-\u00ff]/.test(name)) {
+    name = Buffer.from(name, 'latin1').toString('utf8')
+    if (keys.includes(name)) return name
+  }
+  return undefined
 }
 
 /**

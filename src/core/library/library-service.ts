@@ -278,8 +278,9 @@ export class LibraryService {
   /**
    * Re-read: update a Recording's Tags from its file, if the file changed outside
    * EchoRecall since it was last written or Re-read (or was never recorded). The file wins,
-   * so a Tag it does not carry is cleared, unless the format cannot store it; Rating stays as
-   * it is. The file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
+   * so a Tag it does not carry is cleared. What the file cannot tell stays as it is: Rating, and
+   * custom fields the format cannot store, taglib-wasm does not give back, or an old version left
+   * only garbled. The file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
    */
   async reread(id: string): Promise<RereadOutcome> {
     const { path, format, metadata: current } = this.get(id)
