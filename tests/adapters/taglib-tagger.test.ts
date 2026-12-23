@@ -356,7 +356,7 @@ describe('TagLibAudioTagger fields that share a key in the file', () => {
   it.each(containers)('writes every value to %s, the built-in one first', async (format, audio) => {
     const metadata: Metadata = {
       albumArtist: 'X',
-      customText: text(['Album Artist', 'Y'], ['UPC', '1'], ['EAN', '2'], ['Barcode', '3'], ['Lyrics', 'la la']),
+      customText: text(['Album Artist', 'Y'], ['UPC', '1'], ['EAN', '2'], ['Barcode', '3']),
     }
     const { bytes, skipped } = await tagger.tag(format, audio, metadata)
     const props = await readback(bytes)

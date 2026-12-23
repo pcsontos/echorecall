@@ -33,7 +33,7 @@ function isStandard(key: string, taggable: FormatInfo['taggable']): boolean {
 /** A field of the row that takes one of the values under a key; `found` is the one it got. */
 interface Slot {
   value: string
-  /** The key the tagger stores it under. */
+  /** The key made from its name, before taglib-wasm maps it to a standard one (`UPC`, not BARCODE). */
   written: string | null
   found?: string
 }
@@ -184,7 +184,7 @@ function pair(slots: Slot[], custom: CustomField[], key: string, values: string[
   const same = key === 'DATE' ? (a: string, b: string) => normaliseTimestamp(a) === normaliseTimestamp(b) : undefined
   const urlSlots = custom.filter((f) => f.kind === 'customUrl')
   const urlRest = claim(urlSlots, urlValues)
-  const written = keepUnwritten(slots, values)
+  const written = keepUnwritten(slots, values, urlRest.length)
   const rest = claim(written, values, same)
   const newUrls = fill(urlSlots, urlRest)
   const newTexts = fill(written, rest)
@@ -195,14 +195,15 @@ function pair(slots: Slot[], custom: CustomField[], key: string, values: string[
 /**
  * taglib-wasm stores some names under one standard key (`UPC` and `EAN` as BARCODE), and up to
  * v2.1.1 only the one written last got into the file (pcsontos/issue-tracker#251). When there are
- * too few values for the slots, those of the other names keep their value; returns the rest. A
- * value another tool removed looks the same, so it stays in the row too.
+ * too few values for the slots, those of the other names keep their value; returns the rest.
+ * `urlCount` is the number of URL frames still to be given to a slot. A value another tool removed
+ * looks the same, so it stays in the row too: an exception to "the file wins" (ADR 0003).
  */
-function keepUnwritten(slots: Slot[], values: string[]): Slot[] {
+function keepUnwritten(slots: Slot[], values: string[], urlCount: number): Slot[] {
   if (values.length === 0) return slots // the key was cleared, and with it all of them
-  if (values.length >= slots.filter((s) => s.found === undefined).length) return slots
-  // Which one the file holds is known by its value; a changed one is taken for the last written.
-  const names = [...new Set(slots.map((s) => s.written))].reverse()
+  if (values.length + urlCount >= slots.filter((s) => s.found === undefined).length) return slots
+  // Which one the file holds is known by its value; a changed one goes to the first.
+  const names = [...new Set(slots.map((s) => s.written))]
   const inFile = names.find((n) => slots.some((s) => s.written === n && values.includes(s.value))) ?? names[0]
   for (const s of slots) if (s.written !== inFile) s.found ??= s.value
   return slots.filter((s) => s.written === inFile)

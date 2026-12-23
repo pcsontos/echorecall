@@ -90,9 +90,9 @@ export const TEXT_KEYS = {
 export const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
 
 /**
- * The key a custom field called `name` is stored under in the file, or `null` when
- * the tagging path has no key for it. Upper-cased, because TagLib stores it that way
- * and the tagger compares these keys with the ones in the file. ID3 keeps accents; a
+ * The key a custom field called `name` is written with, or `null` when the tagging path has
+ * no key for it. taglib-wasm may store it under a standard one instead (`UPC` as BARCODE).
+ * Upper-cased, because TagLib stores it that way. ID3 keeps accents; a
  * Vorbis comment name is limited to ASCII 0x20–0x7D without `=`, so there the accents
  * are dropped (`Vendég` → `VENDEG`) and a name that still does not fit has no key.
  */

@@ -220,17 +220,44 @@ describe('Re-read: two names taglib-wasm stores as one', () => {
       expect(await tagger.readTags(format, await outside(bytes, { [key]: [] }), row)).toEqual({})
     })
 
-    it.each(all)('keeps the one an earlier version left out of the %s file and follows the other', async (format) => {
+    it.each(all)('keeps the one an earlier version left out of the %s file', async (format) => {
       const bytes = await outside(audio(format), { [key]: [values[1]!] })
       expect(await tagger.readTags(format, bytes, row)).toEqual(row)
-      expect(await tagger.readTags(format, await outside(bytes, { [key]: ['new'] }), row)).toEqual(changed)
       expect(await tagger.readTags(format, await outside(bytes, { [key]: [] }), row)).toEqual({})
+    })
+
+    it.each(all)('gives a single new value in %s to the first field', async (format) => {
+      const edited = await outside(await written(format, row), { [key]: ['new'] })
+      const [first, ...rest] = row.customText!
+      expect(await tagger.readTags(format, edited, row)).toEqual(
+        row.albumArtist ? { ...row, albumArtist: 'new' } : { customText: [{ ...first!, value: 'new' }, ...rest] },
+      )
+    })
+
+    // The file cannot tell this from one an earlier version wrote.
+    it.each(all)('keeps both when another tool removed one of them from %s', async (format) => {
+      const bytes = await written(format, row)
+      for (const value of values) {
+        expect(await tagger.readTags(format, await outside(bytes, { [key]: [value!] }), row)).toEqual(row)
+      }
     })
   })
 
   it.each(id3)('reads back from %s a custom URL and a custom text stored as one', async (format) => {
     const row: Metadata = { customText: text(['UPC', '1']), customUrl: url(['EAN', 'https://a.example']) }
     expect(await tagger.readTags(format, await written(format, row), row)).toEqual(row)
+  })
+
+  it.each(id3)('follows a changed URL frame in %s beside a custom text stored under its key', async (format) => {
+    const imported = await outside(audio(format), { 'URL:BARCODE': ['https://old.example'] })
+    const row: Metadata = { customText: text(['UPC', '1']), customUrl: url(['BARCODE', 'https://old.example']) }
+    const bytes = await written(format, row, { customUrl: row.customUrl }, imported)
+    expect(await tagger.readTags(format, bytes, row)).toEqual(row)
+    const edited = await outside(bytes, { 'URL:BARCODE': ['https://new.example'] })
+    expect(await tagger.readTags(format, edited, row)).toEqual({
+      ...row,
+      customUrl: url(['BARCODE', 'https://new.example']),
+    })
   })
 })
 
