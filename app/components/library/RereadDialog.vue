@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { RereadState } from '../../composables/useRereadRun'
 
-// Re-read dialog (pcsontos/issue-tracker#248, Paper "Tagek újraolvasása"): every selected
-// Recording with its state while the run goes on, then the outcome, Retry
+// Re-read dialog (pcsontos/issue-tracker#248, Paper "Tagek újraolvasása"): every
+// Recording of the run with its state while it goes on, then the outcome, Retry
 // (for the files that could not be read or were not reached) and Done. Stop
 // lets the file in progress finish and asks nothing: the rest can still be read later.
 // Closing it during the run sends the run to the background (pcsontos/issue-tracker#249);
@@ -14,7 +14,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
-const { run, processed, outcome, retry, stop, dismiss } = useRereadRun()
+const { run, processed, outcome, retryable, retry, stop, dismiss } = useRereadRun()
 
 // How each state looks: its mark (decorative, the state is also written out) and the colours
 // of the file's name and of the state text.
@@ -30,11 +30,10 @@ const LOOK: Record<RereadState, { icon: string; mark: string; name: string; labe
 const total = computed(() => run.value.files.length)
 const current = computed(() => run.value.files.find((f) => f.state === 'current'))
 const hasWaiting = computed(() => run.value.files.some((f) => f.state === 'waiting'))
-const retryable = computed(() => run.value.files.some((f) => f.state === 'unreadable' || f.state === 'notRead'))
 
-// A long list scrolls along with the run.
+// A long list scrolls along with the run, and starts at the file in progress when reopened.
 const list = ref<HTMLElement | null>(null)
-watch(current, (file) => {
+watch([current, list], ([file]) => {
   if (file) list.value?.children[run.value.files.indexOf(file)]?.scrollIntoView({ block: 'nearest' })
 }, { flush: 'post' })
 
@@ -126,7 +125,7 @@ const contentAttrs: Record<string, string> = { 'data-test': 'reread-dialog' }
       <template v-else>
         <p data-test="reread-outcome" class="flex-1 text-[13px] text-muted">{{ outcome }}</p>
         <UButton
-          v-if="retryable"
+          v-if="retryable.length > 0"
           data-test="reread-retry"
           color="neutral"
           variant="outline"

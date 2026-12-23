@@ -47,6 +47,9 @@ export function useRereadRun() {
     return notRead > 0 ? `${read} · ${t('shell.library.reread.notRead', { count: notRead })}` : read
   })
 
+  /** The files Retry runs again: the unreadable and the not-read ones. */
+  const retryable = computed(() => run.value.files.filter((f) => f.state === 'unreadable' || f.state === 'notRead'))
+
   /** Re-read the waiting files of the run. */
   async function readWaiting() {
     const current = run.value
@@ -70,12 +73,9 @@ export function useRereadRun() {
     run.value = { pending: true, running: false, stopping: false, files }
     readWaiting()
   }
-  /** Run the unreadable and the not-read files again. */
   function retry() {
     if (run.value.running) return
-    for (const file of run.value.files) {
-      if (file.state === 'unreadable' || file.state === 'notRead') file.state = 'waiting'
-    }
+    for (const file of retryable.value) file.state = 'waiting'
     readWaiting()
   }
   /** The file in progress still finishes. */
@@ -87,5 +87,5 @@ export function useRereadRun() {
     if (!run.value.running) run.value.pending = false
   }
 
-  return { run, processed, outcome, start, retry, stop, dismiss }
+  return { run, processed, outcome, retryable, start, retry, stop, dismiss }
 }

@@ -536,7 +536,7 @@
         "notRead": "{count} nem beolvasott",
         "stop": "Leállítás",
         "retry": "Újrapróbálás",
-        "unsaved": "{n} kijelölt felvételnek mentetlen címkemódosítása van. Megmarad, de ha később mented, azonos mezőnél felülírja a fájlból beolvasott értéket.",
+        "unsaved": "A futásban {n} felvételnek mentetlen címkemódosítása van. Megmarad, de ha később mented, azonos mezőnél felülírja a fájlból beolvasott értéket.",
         "current": "{n} / {total}: {name}",
         "state": {
           "waiting": "várakozik",

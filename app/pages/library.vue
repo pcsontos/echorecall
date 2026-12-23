@@ -111,9 +111,9 @@ const filtered = computed(() => {
 // and the inspector should go straight to it instead of flashing its empty state.
 const navigating = ref(false)
 // How many reloads after a Re-read are going on.
-let keepingOpen = 0
+let keepOpenReloads = 0
 watch(items, (list) => {
-  if (navigating.value || keepingOpen > 0) return
+  if (navigating.value || keepOpenReloads > 0) return
   if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
 })
 
@@ -391,15 +391,22 @@ function openReread() {
 // At the end the page is read again once, and the Recordings of the run leave the selection:
 // others may have been selected behind a run in the background.
 watch(() => rereadRun.value.running, (running) => {
-  const { files } = rereadRun.value
-  if (running) {
-    const waiting = files.filter((f) => f.state === 'waiting' || f.state === 'current')
-    if (waiting.some((f) => f.id === saveFailure.value?.id)) saveFailure.value = null
-    return
-  }
+  if (running) return
   dueReload.value = load
-  const done = new Set(files.map((f) => f.id))
+  const done = new Set(rereadRun.value.files.map((f) => f.id))
   selectedIds.value = new Set([...selectedIds.value].filter((id) => !done.has(id)))
+})
+// Until then the page follows each file that has been read: saving over the old values would
+// overwrite the outside edit, as the server no longer sees one. A Save refused because of that
+// edit can be tried again.
+watch(() => rereadRun.value.files.map((f) => f.state), (states, before) => {
+  const { files, running } = rereadRun.value
+  files.forEach(({ id, state }, i) => {
+    if (state === before[i] || (state !== 'updated' && state !== 'unchanged')) return
+    if (saveFailure.value?.id === id) saveFailure.value = null
+    // The last file is covered by the reload.
+    if (state === 'updated' && running) refreshShown(id)
+  })
 })
 // With the dialog closed, a screen reader hears the end of the run from the page.
 const rereadStatus = computed(() => {
@@ -420,14 +427,21 @@ watch([dueReload, loaded, navigating], () => {
 // The open Recording stays open, with its new Tags, even if they take it off the page: it may
 // be playing or being edited.
 async function reloadKeepingOpen(read: () => Promise<void>) {
-  keepingOpen++
+  keepOpenReloads++
   await read()
   await nextTick() // the watcher on `items` has run
-  keepingOpen--
+  keepOpenReloads--
   const id = activeId.value
-  if (!id || items.value.some((i) => i.id === id)) return
-  const fresh = await getOne(id).catch(() => null)
-  if (fresh && heldItem.value?.id === id) heldItem.value = fresh
+  if (id && !items.value.some((i) => i.id === id)) await refreshShown(id)
+}
+/** Read one Recording again if the page shows it: in the table, or open while off the page. */
+async function refreshShown(id: string) {
+  if (items.value.some((i) => i.id === id)) {
+    await refresh(id)
+  } else if (heldItem.value?.id === id) {
+    const fresh = await getOne(id).catch(() => null)
+    if (fresh && heldItem.value?.id === id) heldItem.value = fresh
+  }
 }
 
 // --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------

@@ -9,7 +9,7 @@ import App from '~/app.vue'
 import LibraryPage from '~/pages/library.vue'
 
 // pcsontos/issue-tracker#245: "Re-read tags" for the selected Recordings, tested at the page
-// seam: mount /library and fake only the HTTP API.
+// seam: mount /library, or the whole app where the page is left, and fake only the HTTP API.
 
 const { useColorModeMock } = vi.hoisted(() => ({ useColorModeMock: vi.fn() }))
 mockNuxtImport('useColorMode', () => useColorModeMock)
@@ -85,6 +85,14 @@ registerEndpoint('/api/generations/r1', {
     return recordings[0]
   }),
 })
+registerEndpoint('/api/generations/r3', {
+  method: 'PATCH',
+  handler: defineEventHandler((event) => {
+    setResponseStatus(event, 409)
+    return { error: { code: 'FILE_CHANGED', message: 'changed' } }
+  }),
+})
+registerEndpoint('/api/generations/r1', { method: 'GET', handler: () => recordings.find((x) => x.id === 'r1') })
 
 registerEndpoint('/api/library/reread', { method: 'POST', handler: () => ({ updated: 0, unchanged: 0, unreadable: 0 }) })
 
@@ -298,13 +306,13 @@ describe('Re-read tags on the Library page', () => {
     expect(patches).toHaveLength(1)
   })
 
-  it('warns how many selected Recordings have unsaved Tags edits', async () => {
+  it('warns how many Recordings of the run have unsaved Tags edits', async () => {
     const w = await mountPage()
     await click(w, 'library-row')
     await w.find('[data-test="field-title"]').setValue('Unsaved')
     await click(w, 'select-all')
     await click(w, 'reread-tags')
-    expect(text(inDialog('reread-unsaved'))).toContain('1 kijelölt felvételnek')
+    expect(text(inDialog('reread-unsaved'))).toContain('A futásban 1 felvételnek mentetlen')
   })
 
   it('does not warn when only a Recording outside the selection has unsaved edits', async () => {
@@ -534,5 +542,97 @@ describe('a Re-read in the background', () => {
     await settle()
     expect(listReads).toBe(2)
     expect(w.text()).toContain('Lesson 3 (outside)')
+  })
+
+  const field = (w: VueWrapper, name: string) => w.find<HTMLInputElement>(`[data-test="field-${name}"]`)
+
+  it('shows the new Tags of a file already read, before the run ends', async () => {
+    outcomes = { r1: 'updated' }
+    const w = await mountPage()
+    await click(w, 'library-row')
+    await field(w, 'artist').setValue('Mine')
+    gate = new Promise((resolve) => { release = resolve })
+    await click(w, 'select-all')
+    listReads = 0
+    await click(w, 'reread-tags')
+    await closeDialog()
+
+    // r2 is still being read: the inspector must not offer the old title for editing.
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+    expect(field(w, 'title').element.value).toBe('Lesson 1 (outside)')
+    expect(field(w, 'artist').element.value).toBe('Mine')
+    expect(w.find('[data-test="library-table"]').text()).toContain('Lesson 1 (outside)')
+    expect(listReads).toBe(0)
+
+    release()
+    await settle()
+    expect(listReads).toBe(1)
+  })
+
+  it('drops a refused Save once the run has read its file, but not when it could not', async () => {
+    for (const [result, refusalStays] of [['unreadable', true], ['updated', false]] as const) {
+      outcomes = { r3: result }
+      const w = await startRun()
+      await closeDialog()
+      await w.findAll('[data-test="library-row"]')[2]!.trigger('click')
+      await settle()
+      await field(w, 'artist').setValue('Mine')
+      await click(w, 'inspector-save')
+      expect(w.find('[data-test="inspector-save-error"]').exists()).toBe(true)
+
+      release()
+      await settle()
+      expect(w.find('[data-test="inspector-save-error"]').exists()).toBe(refusalStays)
+      expect(field(w, 'artist').element.value).toBe('Mine')
+      w.unmount()
+      clearNuxtState('reread-run')
+    }
+    wrapper = undefined
+  })
+
+  it('has the file in progress in view when the dialog is reopened', async () => {
+    const w = await startRun()
+    await closeDialog()
+    const scrolledTo: (string | undefined)[] = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      if (this.matches('[data-test="reread-item"]')) scrolledTo.push(text(this))
+    })
+    try {
+      await click(w, 'reread-tags')
+      expect(scrolledTo).toEqual(['Lesson 2: ellenőrzés…'])
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
+  it('is sent there by a click outside the dialog', async () => {
+    const w = await startRun()
+    // The dialog starts listening for outside clicks a moment after it opens.
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await expect.poll(() => dialog()).toBeNull()
+    expect(rereadButton(w).text()).toBe('Újrabeolvasás: 1 / 3')
+  })
+
+  it('lets ↓ cross to the next page before the Library is read again', async () => {
+    recordings = Array.from({ length: 21 }, (_, i) => makeRecording(i + 1))
+    gate = new Promise((resolve) => { release = resolve })
+    const w = await mountPage()
+    await click(w, 'row-select-r2')
+    await click(w, 'reread-tags')
+    await closeDialog()
+    await w.findAll('[data-test="library-row"]')[19]!.trigger('click')
+    let answer = () => {}
+    listGate = new Promise((resolve) => { answer = resolve })
+    listReads = 0
+    await w.find('[data-test="tags-next"]').trigger('click')
+    release()
+    await settle()
+    expect(listReads).toBe(1)
+    answer()
+    await settle()
+    expect(listReads).toBe(2)
+    expect(field(w, 'title').element.value).toBe('Lesson 21')
   })
 })
