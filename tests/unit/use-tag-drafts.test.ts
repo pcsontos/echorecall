@@ -135,10 +135,10 @@ describe('useTagDrafts', () => {
     // The clean buffer must mirror the saved values…
     expect(reseeded.metadata.genre).toBe('Jazz')
     expect(isDirty('1')).toBe(false)
-    // …so a later edit+Save carries them instead of reverting the bulk edit.
+    // …and a later Save sends only the edit, so it cannot revert the bulk edit.
     reseeded.metadata.title = 'A2'
     await commit('1')
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2', genre: 'Jazz' } })
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' } })
   })
 
   it('preserves a DIRTY draft (user edits win) when the saved item changes', () => {
@@ -148,6 +148,43 @@ describe('useTagDrafts', () => {
     const again = draftFor('1', item({ id: '1', metadata: { title: 'A', genre: 'Jazz' } }))
     // Q4 auto-preserve: staged edits are never silently discarded.
     expect(again.metadata.title).toBe('A-edited')
+    expect(isDirty('1')).toBe(true)
+  })
+
+  // pcsontos/issue-tracker#247: a Re-read refreshes the saved values under unsaved edits.
+  it('refreshes the saved values under a DIRTY draft, says so, and saves only the edits', async () => {
+    const update = vi.fn(async () => ({ id: '1' }))
+    const { draftFor, baseFor, savedTagsChanged, commit } = useTagDrafts({ update })
+    const saved = { title: 'A', artist: 'X', album: 'Al', genre: 'G' }
+    const d = draftFor('1', item({ id: '1', metadata: saved }))
+    d.metadata = { ...d.metadata, title: 'Mine', genre: undefined }
+    expect(savedTagsChanged('1')).toBe(false)
+
+    const outside = { title: 'Theirs', artist: 'Outside', genre: 'G2' }
+    const again = draftFor('1', item({ id: '1', metadata: outside }))
+
+    expect(JSON.parse(JSON.stringify(again.metadata))).toEqual({ title: 'Mine', artist: 'Outside' })
+    expect(baseFor('1')!.metadata).toEqual(outside)
+    expect(savedTagsChanged('1')).toBe(true)
+    await commit('1')
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'Mine', genre: null } })
+    expect(savedTagsChanged('1')).toBe(false)
+  })
+
+  it('has nothing left to save when the file already holds the same edit', () => {
+    const { draftFor, isDirty, savedTagsChanged } = useTagDrafts({ update: vi.fn() })
+    const d = draftFor('1', item({ id: '1', metadata: { title: 'A' } }))
+    d.metadata.title = 'Same'
+    draftFor('1', item({ id: '1', metadata: { artist: 'X', title: 'Same' } }))
+    expect(isDirty('1')).toBe(false)
+    expect(savedTagsChanged('1')).toBe(false)
+  })
+
+  it('keeps a staged filename when the saved values change', () => {
+    const { draftFor, isDirty } = useTagDrafts({ update: vi.fn() })
+    draftFor('1', item({ id: '1', metadata: { title: 'A' } })).filenameBase = 'renamed'
+    const again = draftFor('1', item({ id: '1', metadata: { title: 'B' } }))
+    expect(again).toEqual({ filenameBase: 'renamed', metadata: { title: 'B' } })
     expect(isDirty('1')).toBe(true)
   })
 })

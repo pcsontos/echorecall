@@ -41,6 +41,12 @@ function makeRecording(n: number): RecordingFixture {
 // The fake Library, newest first. PATCH applies the body like the real API: a filename is
 // slugged and keeps the extension; "???" cannot be slugged and is refused.
 let recordings: RecordingFixture[] = []
+// Tags written by another tool and not Re-read yet, per Recording: a tag edit is refused.
+let outside: Record<string, Record<string, unknown>> = {}
+let rereadOutcome: string | null = null
+// The Tags sent are merged into the row; null clears one.
+const mergeTags = (saved: Record<string, unknown>, sent: unknown) =>
+  Object.fromEntries(Object.entries({ ...saved, ...(sent as Record<string, unknown>) }).filter(([, v]) => v !== null))
 let patches: { id: string; body: Record<string, unknown> }[] = []
 let failPatch = false
 // When set, a PATCH waits for this promise (the test decides when the Save finishes).
@@ -59,12 +65,17 @@ for (const n of [1, 2, 3]) {
   registerEndpoint(
     `/api/generations/${id}`,
     defineEventHandler(async (event) => {
+      if (event.method === 'GET') return recordings.find((r) => r.id === id)
       const body = (await readBody<Record<string, unknown>>(event)) ?? {}
       patches.push({ id, body })
       if (patchGate) await patchGate
       if (failPatch) {
         setResponseStatus(event, 502)
         return { error: { code: 'TAGGING_FAILED', message: 'tagging failed' } }
+      }
+      if (outside[id] && body.metadata) {
+        setResponseStatus(event, 409)
+        return { error: { code: 'FILE_CHANGED', message: 'changed outside' } }
       }
       if (body.filename === '???') {
         setResponseStatus(event, 400)
@@ -73,11 +84,25 @@ for (const n of [1, 2, 3]) {
       recordings = recordings.map((r) => {
         if (r.id !== id) return r
         const filename = typeof body.filename === 'string' ? `${body.filename.trim().toLowerCase().replace(/\s+/g, '-')}.mp3` : r.filename
-        return { ...r, filename, metadata: (body.metadata as Record<string, unknown>) ?? r.metadata }
+        return { ...r, filename, metadata: mergeTags(r.metadata, body.metadata) }
       })
       return recordings.find((r) => r.id === id)
     }),
   )
+}
+
+for (const id of ['r01', 'r02', 'r03']) {
+  registerEndpoint(`/api/generations/${id}/reread`, {
+    method: 'POST',
+    handler: defineEventHandler(() => {
+      if (rereadOutcome) return { outcome: rereadOutcome }
+      const metadata = outside[id]
+      outside = {}
+      if (!metadata) return { outcome: 'unchanged' }
+      recordings = recordings.map((r) => (r.id === id ? { ...r, metadata } : r))
+      return { outcome: 'updated' }
+    }),
+  })
 }
 
 const FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
@@ -88,6 +113,8 @@ beforeEach(() => {
   patches = []
   failPatch = false
   patchGate = null
+  outside = {}
+  rereadOutcome = null
   localStorage.removeItem(FIELDS_KEY)
 })
 afterEach(() => {
@@ -135,7 +162,7 @@ describe('Library: editing Tags (#133)', () => {
     await w.find('[data-test="inspector-save"]').trigger('click')
     await settle()
     expect(patches).toEqual([
-      { id: 'r03', body: { metadata: { title: 'Lesson 3 (fixed)', artist: 'EchoRecall', album: 'Hungarian lessons' } } },
+      { id: 'r03', body: { metadata: { title: 'Lesson 3 (fixed)' } } },
     ])
     expect(marked(w, 'title')).toBe(false)
     expect(dirtyText(w).exists()).toBe(false)
@@ -162,7 +189,7 @@ describe('Library: editing Tags (#133)', () => {
     const saved = patches.at(-1)!.body.metadata as Record<string, unknown>
     expect(saved.rating).toBe(0)
     // Not a number: the Tag is cleared rather than written as text.
-    expect(saved.bpm).toBeUndefined()
+    expect(saved.bpm).toBeNull()
   })
 })
 
@@ -431,5 +458,84 @@ describe('Library: Visible fields dialog (#133)', () => {
     await click('inspector-fields-reset')
     await click('inspector-fields-apply')
     expect(shown(w).slice(0, 3)).toEqual(['source-text', 'field-text', 'field-title'])
+  })
+})
+
+describe('Library: a file changed outside EchoRecall (pcsontos/issue-tracker#247)', () => {
+  const saveError = (w: VueWrapper) => w.find('[data-test="inspector-save-error"]')
+  const offer = (w: VueWrapper) => w.find('[data-test="inspector-reread"]')
+  const notice = (w: VueWrapper) => w.find('[data-test="inspector-saved-changed"]')
+  async function press(w: VueWrapper, test: string) {
+    await w.find(`[data-test="${test}"]`).trigger('click')
+    await settle()
+  }
+  async function refusedSave() {
+    outside = { r03: { title: 'Lesson 3', artist: 'Outside' } }
+    const w = await mountPage()
+    await openRow(w, 0)
+    await input(w, 'title').setValue('Mine')
+    await settle()
+    await press(w, 'inspector-save')
+    return w
+  }
+
+  it('a refused Save offers a Re-read, which keeps the unsaved edit; Save then writes only that', async () => {
+    const w = await refusedSave()
+    expect(saveError(w).attributes('role')).toBe('alert')
+    expect(saveError(w).text()).toContain('EchoRecallon kívül')
+    expect(saveError(w).find('[data-test="inspector-reread"]').exists()).toBe(true)
+    expect(w.find('[data-test="library-table"]').exists()).toBe(true)
+    expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+    expect(value(w, 'title')).toBe('Mine')
+    expect(notice(w).exists()).toBe(false)
+
+    await press(w, 'inspector-reread')
+    expect(saveError(w).exists()).toBe(false)
+    expect(value(w, 'title')).toBe('Mine')
+    expect(value(w, 'artist')).toBe('Outside')
+    expect(value(w, 'album')).toBe('')
+    expect(marked(w, 'title')).toBe(true)
+    expect(marked(w, 'artist')).toBe(false)
+    expect(notice(w).element.closest('[role="status"]')).not.toBeNull()
+    expect(document.activeElement?.getAttribute('data-test')).toBe('inspector-save')
+    // Saving stays the user's step.
+    expect(patches).toHaveLength(1)
+
+    await press(w, 'inspector-save')
+    expect(patches.at(-1)!.body).toEqual({ metadata: { title: 'Mine' } })
+    expect(recordings[0]!.metadata).toEqual({ title: 'Mine', artist: 'Outside' })
+    expect(notice(w).exists()).toBe(false)
+    expect(dirtyText(w).exists()).toBe(false)
+  })
+
+  it('says so when the file cannot be read, and keeps the edit', async () => {
+    rereadOutcome = 'unreadable'
+    const w = await refusedSave()
+    await press(w, 'inspector-reread')
+    expect(saveError(w).text()).toContain('nem olvasható')
+    expect(offer(w).exists()).toBe(false)
+    expect(value(w, 'title')).toBe('Mine')
+  })
+
+  it('offers no Re-read when a Save fails for another reason', async () => {
+    failPatch = true
+    const w = await mountPage()
+    await openRow(w, 0)
+    await input(w, 'title').setValue('Mine')
+    await settle()
+    await press(w, 'inspector-save')
+    expect(saveError(w).exists()).toBe(true)
+    expect(offer(w).exists()).toBe(false)
+  })
+
+  it('does not show a refused Save on another Recording opened meanwhile', async () => {
+    let release!: () => void
+    patchGate = new Promise((r) => { release = r })
+    const w = await refusedSave()
+    await openRow(w, 1)
+    release()
+    await settle()
+    expect(patches).toHaveLength(1)
+    expect(saveError(w).exists()).toBe(false)
   })
 })

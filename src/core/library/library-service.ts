@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, Model, RereadOutcome } from '../shared/types'
+import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RereadOutcome } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
-import { DomainError, InvalidFilenameError, NotFoundError } from '../shared/errors'
+import { DomainError, FileChangedError, InvalidFilenameError, NotFoundError } from '../shared/errors'
 import { formatInfo } from '../tts/provider'
 import { slugify } from '../naming/slug'
 import { allocateFilename, datedDir } from '../naming/filename'
@@ -29,6 +29,12 @@ export interface SaveInput {
  */
 export interface SaveResult extends Generation {
   skippedTags: string[]
+}
+
+const canHoldTags = (format: Format): boolean => (formatInfo(format)?.taggable ?? 'none') !== 'none'
+
+function mergeTags(current: Metadata, patch: MetadataPatch): Metadata {
+  return Object.fromEntries(Object.entries({ ...current, ...patch }).filter(([, value]) => value !== null && value !== undefined))
 }
 
 /**
@@ -233,6 +239,9 @@ export class LibraryService {
    * throws before anything is written, so the original file and row are left
    * untouched. Untaggable containers (AAC/PCM) skip the rewrite but still persist
    * the editable tag set. Editing the title here never renames the file.
+   *
+   * A file changed outside EchoRecall is refused with {@link FileChangedError}: writing it
+   * would overwrite Tags the row does not hold yet (ADR 0003).
    */
   async updateMetadata(id: string, metadata: Metadata): Promise<Generation> {
     const generation = this.repo.get(id)
@@ -240,6 +249,10 @@ export class LibraryService {
 
     let file: FileStamp | undefined
     if (this.tagger) {
+      if (canHoldTags(generation.format)) {
+        const { changed } = await this.checkFile(generation)
+        if (changed) throw new FileChangedError(id)
+      }
       const current = await this.audio.readAt(generation.path)
       // Tag first: a failure throws here, before the write — original file intact.
       // The previous tag set goes along so fields the user cleared are removed.
@@ -264,13 +277,17 @@ export class LibraryService {
    * un-sluggable name rejects before any mutation), then metadata is retagged BEFORE
    * the rename — {@link updateMetadata} tags in memory and throws before writing, so a
    * tagging failure leaves the file, its name, and the persisted tags all untouched
-   * (vs. rename-first, which would commit the rename and then fail the retag). Returns
-   * the entry with its final filename + tag set.
+   * (vs. rename-first, which would commit the rename and then fail the retag). `metadata`
+   * holds only the Tags to change; they are merged into the row's current set, so a client
+   * with an outdated copy never writes old values back. Returns the entry with its final
+   * filename + tag set.
    */
-  async update(id: string, patch: { filename?: string; metadata?: Metadata }): Promise<Generation> {
+  async update(id: string, patch: { filename?: string; metadata?: MetadataPatch }): Promise<Generation> {
     let updated = this.get(id) // 404 if missing
     if (patch.filename !== undefined && !slugify(patch.filename)) throw new InvalidFilenameError()
-    if (patch.metadata !== undefined) updated = await this.updateMetadata(id, patch.metadata)
+    if (patch.metadata !== undefined) {
+      updated = await this.updateMetadata(id, mergeTags(updated.metadata, patch.metadata))
+    }
     if (patch.filename !== undefined) updated = await this.rename(id, patch.filename)
     return updated
   }
@@ -283,8 +300,9 @@ export class LibraryService {
    * only garbled. The file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
    */
   async reread(id: string): Promise<RereadOutcome> {
-    const { path, format, metadata: current } = this.get(id)
-    if ((formatInfo(format)?.taggable ?? 'none') === 'none') return 'unchanged'
+    const generation = this.get(id)
+    const { path, format, metadata: current } = generation
+    if (!canHoldTags(format)) return 'unchanged'
     if (!this.readTags) return 'unreadable'
 
     const recorded = this.repo.fileStamp(id)
@@ -292,8 +310,9 @@ export class LibraryService {
     let tags: Metadata
     try {
       // Taken before the read: a write that lands during it shows up on the next Re-read.
-      file = await this.audio.stampAt(path)
-      if (isDeepStrictEqual(file, recorded)) return 'unchanged'
+      const check = await this.checkFile(generation)
+      if (!check.changed) return 'unchanged'
+      file = check.file
       this.audioPropsCache.delete(id)
       tags = await this.readTags(format, await this.audio.readAt(path), current)
     } catch {
@@ -306,6 +325,15 @@ export class LibraryService {
     const metadata: Metadata = rating === undefined ? tags : { ...tags, rating }
     this.repo.update(id, { metadata, file })
     return isDeepStrictEqual(metadata, current) ? 'unchanged' : 'updated'
+  }
+
+  /** The file as it is now, and whether that differs from what EchoRecall last recorded. Throws when it is missing. */
+  private async checkFile({ id, path }: Generation): Promise<{ file: FileStamp; changed: boolean }> {
+    // Recorded first, so it belongs to the row the caller has just read: a Re-read that ends
+    // during the stat must not make an outdated row look up to date.
+    const recorded = this.repo.fileStamp(id)
+    const file = await this.audio.stampAt(path)
+    return { file, changed: !isDeepStrictEqual(file, recorded) }
   }
 
   /** Permanently delete an entry and its audio. */

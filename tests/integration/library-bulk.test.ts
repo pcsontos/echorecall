@@ -5,12 +5,12 @@ import { LibraryService } from '../../src/core/library/library-service'
 import { FileAudioStore } from '../../src/core/library/audio-store'
 import { toGenerationDto } from '../../server/utils/serialize'
 import { useLibrary } from '../../app/composables/useLibrary'
-import type { Metadata } from '../../src/core/shared/types'
+import type { MetadataPatch } from '../../src/core/shared/types'
 
 // 006 · US4 / R-BULK (FR-015/FR-016) — bulk delete + bulk tag edit are client-side
 // orchestration over the existing per-item endpoints. Integration: drive
 // useLibrary.removeMany / bulkRetagFields against the REAL LibraryService (SQLite +
-// updateMetadata/delete) via a $fetch shim. removeMany deletes then reloads once;
+// update/delete) via a $fetch shim. removeMany deletes then reloads once;
 // bulkRetagFields overwrites a field across the selection and reports succeeded/failed.
 
 const g = globalThis as unknown as Record<string, unknown>
@@ -39,7 +39,7 @@ beforeEach(() => {
   service = new LibraryService(repo, new FileAudioStore('/tmp'))
   g.$fetch = async (
     url: string,
-    opts?: { method?: string; query?: Record<string, unknown>; body?: { metadata?: Metadata } },
+    opts?: { method?: string; query?: Record<string, unknown>; body?: { metadata?: MetadataPatch } },
   ) => {
     const method = opts?.method ?? 'GET'
     if (url === '/api/generations') {
@@ -54,7 +54,7 @@ beforeEach(() => {
       return {}
     }
     if (method === 'PATCH') {
-      return toGenerationDto(await service.updateMetadata(id, opts?.body?.metadata ?? {}))
+      return toGenerationDto(await service.update(id, opts?.body ?? {}))
     }
     return {}
   }
@@ -94,7 +94,7 @@ describe('bulk tag edit (R-BULK)', () => {
     lib.query.value = { sort: 'createdAt', order: 'asc', page: 1, pageSize: 20 }
     await lib.load()
     const res = await lib.bulkRetagFields(['a', 'c'], [{ field: 'genre', value: 'Jazz' }])
-    expect(res).toEqual({ succeeded: 2, failed: [] })
+    expect(res).toEqual({ succeeded: 2, failed: [], changedOutside: 0 })
     await lib.load()
     const a = lib.items.value.find((i) => i.id === 'a')!
     expect(a.metadata.genre).toBe('Jazz')

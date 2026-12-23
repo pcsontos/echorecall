@@ -32,7 +32,7 @@ function mk(id: string, over: Partial<LibraryItem> = {}): LibraryItem {
 
 let store: LibraryItem[] = []
 let failPatchFor: string | null = null
-let failGetFor: string | null = null
+let changedOutside: string | null = null
 
 /** A paged in-memory backend for $fetch (GET list / PATCH retag / DELETE). */
 function installFetch() {
@@ -51,15 +51,16 @@ function installFetch() {
     }
     if (method === 'PATCH') {
       if (failPatchFor === id) throw new Error('retag failed')
+      if (changedOutside === id) throw { data: { error: { code: 'FILE_CHANGED' } } }
       const idx = store.findIndex((x) => x.id === id)
-      const updated = { ...store[idx]!, metadata: { ...(opts?.body?.metadata ?? {}) } } as LibraryItem
+      // Like the server: the Tags sent are merged into the row, null clears one.
+      const merged = Object.entries({ ...store[idx]!.metadata, ...opts?.body?.metadata }).filter(([, v]) => v !== null)
+      const updated = { ...store[idx]!, metadata: Object.fromEntries(merged) } as LibraryItem
       store[idx] = updated
       return updated
     }
-    // GET /api/generations/:id — a single recording (used by bulkRetagFields to read the
-    // current tags of an off-page selection so a wholesale retag preserves them).
+    // GET /api/generations/:id — a single recording.
     if (method === 'GET') {
-      if (failGetFor === id) throw new Error('not found')
       const item = store.find((x) => x.id === id)
       return item ? { ...item, metadata: { ...item.metadata } } : {}
     }
@@ -69,7 +70,7 @@ function installFetch() {
 
 beforeEach(() => {
   failPatchFor = null
-  failGetFor = null
+  changedOutside = null
   installFetch()
 })
 afterEach(() => {
@@ -94,7 +95,7 @@ describe('useLibrary.bulkRetagFields, one field (R-BULK)', () => {
     const lib = useLibrary()
     await lib.load()
     const res = await lib.bulkRetagFields(['a', 'b'], [{ field: 'genre', value: 'Podcast' }])
-    expect(res).toEqual({ succeeded: 2, failed: [] })
+    expect(res).toEqual({ succeeded: 2, failed: [], changedOutside: 0 })
     expect(store.find((x) => x.id === 'a')!.metadata.genre).toBe('Podcast')
     // Existing fields on each row are preserved (merge, not wholesale wipe).
     expect(store.find((x) => x.id === 'a')!.metadata.title).toBe('A')
@@ -120,8 +121,7 @@ describe('useLibrary.bulkRetagFields, one field (R-BULK)', () => {
   })
 
   // Regression: selectedIds persists across pages, so a bulk edit can include rows
-  // that are NOT on the loaded page. `items.value.find` misses those, and a wholesale
-  // retag with only the edited field would wipe their other tags (data loss).
+  // that are NOT on the loaded page. Their other tags must survive (data loss).
   it('preserves the other tags of rows that are not on the loaded page', async () => {
     store = [
       mk('a', { metadata: { title: 'A', artist: 'X' } }),
@@ -132,27 +132,21 @@ describe('useLibrary.bulkRetagFields, one field (R-BULK)', () => {
     lib.query.value = { ...lib.query.value, page: 1, pageSize: 2 }
     await lib.load() // loads 'a','b' — 'c' lives on page 2
     const res = await lib.bulkRetagFields(['a', 'c'], [{ field: 'genre', value: 'Speech' }])
-    expect(res).toEqual({ succeeded: 2, failed: [] })
+    expect(res).toEqual({ succeeded: 2, failed: [], changedOutside: 0 })
     // Off-page 'c' keeps title/artist and gains genre (NOT collapsed to { genre }).
     expect(store.find((x) => x.id === 'c')!.metadata).toEqual({ title: 'C', artist: 'Z', genre: 'Speech' })
     expect(store.find((x) => x.id === 'a')!.metadata).toEqual({ title: 'A', artist: 'X', genre: 'Speech' })
   })
 
-  it('reports an off-page id as failed (never wipes) when its current tags cannot be read', async () => {
-    store = [
-      mk('a', { metadata: { title: 'A' } }),
-      mk('b'),
-      mk('c', { metadata: { title: 'C', artist: 'Z' } }),
-    ]
-    failGetFor = 'c'
+  // pcsontos/issue-tracker#247
+  it('counts the rows refused because their file changed outside EchoRecall', async () => {
+    store = [mk('a'), mk('b'), mk('c')]
+    failPatchFor = 'b'
+    changedOutside = 'c'
     const lib = useLibrary()
-    lib.query.value = { ...lib.query.value, page: 1, pageSize: 2 }
     await lib.load()
-    const res = await lib.bulkRetagFields(['a', 'c'], [{ field: 'genre', value: 'Speech' }])
-    expect(res.succeeded).toBe(1)
-    expect(res.failed).toEqual(['c'])
-    // 'c' is left untouched — a fetch failure must not overwrite its tags.
-    expect(store.find((x) => x.id === 'c')!.metadata).toEqual({ title: 'C', artist: 'Z' })
+    const res = await lib.bulkRetagFields(['a', 'b', 'c'], [{ field: 'genre', value: 'Speech' }])
+    expect(res).toEqual({ succeeded: 1, failed: ['b', 'c'], changedOutside: 1 })
   })
 })
 

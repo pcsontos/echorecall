@@ -6,7 +6,7 @@ import Database from 'better-sqlite3'
 import { LibraryService } from '../../src/core/library/library-service'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import { FileAudioStore } from '../../src/core/library/audio-store'
-import { NotFoundError } from '../../src/core/shared/errors'
+import { FileChangedError, NotFoundError } from '../../src/core/shared/errors'
 import type { AudioTagger } from '../../src/core/tagging/tagger'
 import type { Format, Metadata } from '../../src/core/shared/types'
 
@@ -46,6 +46,15 @@ async function editOutside(id: string, content: Metadata | string) {
   const later = new Date(Date.now() + 60_000)
   await utimes(join(dir, path), later, later)
 }
+
+/** Turns the database into one from before the Re-read: no stored modification time and size. */
+function forgetStamps() {
+  const db = new Database(join(dir, 'echorecall.db'))
+  db.exec('ALTER TABLE generations DROP COLUMN file_mtime; ALTER TABLE generations DROP COLUMN file_size')
+  db.close()
+  service = open()
+}
+const fileText = async (id: string) => (await readFile(join(dir, service.get(id).path))).toString()
 
 describe('Re-read: a file changed outside EchoRecall', () => {
   it('brings the new built-in Tags into the Library, which filters and sorts by them', async () => {
@@ -188,6 +197,8 @@ describe('Re-read: files that are not read', () => {
     const { id } = await save({ title: 'T' })
     await editOutside(id, { title: 'Outside' })
     readTags.mockImplementationOnce(async (_format, bytes) => {
+      // A Tag edit needs a Re-read first, so another one (a second tab) got there before.
+      await service.reread(id)
       await service.updateMetadata(id, { title: 'Mine', rating: 5 })
       return JSON.parse(bytes.toString())
     })
@@ -200,15 +211,88 @@ describe('Re-read: a database from an earlier version', () => {
   it('keeps every row, and reads each file on its first Re-read', async () => {
     const { id } = await save({ title: 'T', artist: 'A', rating: 3 })
     const before = service.get(id)
-    const db = new Database(join(dir, 'echorecall.db'))
-    db.exec('ALTER TABLE generations DROP COLUMN file_mtime; ALTER TABLE generations DROP COLUMN file_size')
-    db.close()
-
-    service = open()
+    forgetStamps()
     expect(service.get(id)).toEqual(before)
     expect(await service.reread(id)).toBe('unchanged')
     expect(readTags).toHaveBeenCalledTimes(1)
     await service.reread(id)
     expect(readTags).toHaveBeenCalledTimes(1)
+  })
+})
+
+// pcsontos/issue-tracker#247
+describe('Tagging a file changed outside EchoRecall', () => {
+  it('is refused and writes neither the file nor the row, until the file is Re-read', async () => {
+    const { id } = await save({ title: 'T', artist: 'A' })
+    await editOutside(id, { title: 'T', artist: 'Outside' })
+
+    await expect(service.update(id, { metadata: { title: 'Mine' } })).rejects.toBeInstanceOf(FileChangedError)
+    expect(await fileText(id)).toBe('{"title":"T","artist":"Outside"}')
+    expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'A' })
+
+    await service.reread(id)
+    await service.update(id, { metadata: { title: 'Mine' } })
+    expect(service.get(id).metadata).toEqual({ title: 'Mine', artist: 'Outside' })
+    expect(JSON.parse(await fileText(id))).toEqual({ title: 'Mine', artist: 'Outside' })
+  })
+
+  it('neither renames nor retags when both are asked for', async () => {
+    const { id, path } = await save({ title: 'T' })
+    await editOutside(id, { title: 'Outside' })
+    await expect(service.update(id, { filename: 'New name', metadata: { title: 'Mine' } })).rejects.toBeInstanceOf(FileChangedError)
+    expect(service.get(id)).toMatchObject({ path, metadata: { title: 'T' } })
+    expect(await fileText(id)).toBe('{"title":"Outside"}')
+  })
+
+  it('is refused for a Recording with no stored values, until it is Re-read', async () => {
+    const { id } = await save({ title: 'T' })
+    forgetStamps()
+    await expect(service.update(id, { metadata: { title: 'Mine' } })).rejects.toBeInstanceOf(FileChangedError)
+    await service.reread(id)
+    await service.update(id, { metadata: { title: 'Mine' } })
+    expect(service.get(id).metadata.title).toBe('Mine')
+  })
+
+  it('is never refused after EchoRecall’s own edits and renames', async () => {
+    const { id } = await save({ title: 'T' })
+    await service.update(id, { metadata: { title: 'One' } })
+    await service.update(id, { filename: 'Two', metadata: { title: 'Two' } })
+    await service.update(id, { metadata: { title: 'Three' } })
+    expect(service.get(id).metadata.title).toBe('Three')
+  })
+
+  it('does not write back old Tags when a Re-read finishes during the check', async () => {
+    const { id } = await save({ title: 'T', artist: 'A' })
+    await editOutside(id, { title: 'T', artist: 'Outside' })
+    const stampAt = vi.spyOn(FileAudioStore.prototype, 'stampAt').mockImplementationOnce(async (path) => {
+      await service.reread(id)
+      const { mtimeMs, size } = await stat(join(dir, path))
+      return { mtime: mtimeMs, size }
+    })
+    await expect(service.update(id, { metadata: { title: 'Mine' } })).rejects.toBeInstanceOf(FileChangedError)
+    stampAt.mockRestore()
+    expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'Outside' })
+  })
+
+  it('does not guard a rename on its own', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'Outside' })
+    expect((await service.update(id, { filename: 'New name' })).path).toMatch(/new-name\.mp3$/)
+  })
+
+  it.each(['aac', 'pcm'] as const)('does not guard a %s Recording, whose file cannot hold Tags', async (format) => {
+    const { id } = await save({ title: 'T' }, format)
+    await editOutside(id, 'other bytes')
+    await service.update(id, { metadata: { title: 'Mine' } })
+    expect(service.get(id).metadata.title).toBe('Mine')
+  })
+
+  it('fails on a missing file with another error, as a Re-read could not help', async () => {
+    const { id, path } = await save({ title: 'T' })
+    await rm(join(dir, path))
+    const error = await service.update(id, { metadata: { title: 'Mine' } }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(FileChangedError)
+    expect(service.get(id).metadata.title).toBe('T')
   })
 })

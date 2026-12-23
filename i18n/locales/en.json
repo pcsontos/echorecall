@@ -80,6 +80,7 @@
       "invalidFilename": "That file name is empty or can’t be used. Try another.",
       "retag": "Could not update the metadata.",
       "delete": "Could not delete that item. Please try again.",
+      "changedOutside": "The file changed outside EchoRecall, so nothing was saved. Re-read its tags first; your edits are kept.",
       "bulkClean": "Could not clean the library. Please try again."
     },
     "tags": {
@@ -481,6 +482,8 @@
         "unsaved": "{n} unsaved change | {n} unsaved changes",
         "discard": "Discard",
         "rename": "Rename file",
+        "savedChanged": "The saved tags have changed; your unsaved edits are kept.",
+        "rereadFailed": "The file cannot be read. Nothing was saved.",
         "filenameEmpty": "The filename cannot be empty."
       },
       "retry": "Try again",
@@ -537,12 +540,13 @@
         "preview": "Preview",
         "more": "+ {n} more recording | + {n} more recordings",
         "result": "{succeeded} updated, {failed} failed.",
+        "changedOutside": "{n} recording’s file changed outside EchoRecall. Re-read its tags, then try again. | {n} recordings’ files changed outside EchoRecall. Re-read their tags, then try again.",
         "cancel": "Cancel",
         "close": "Close",
         "apply": "Apply to {n} recording | Apply to {n} recordings",
         "open": "Bulk tagging",
         "cleared": "cleared",
-        "unsaved": "{n} selected recording has unsaved tag edits; saving them later overwrites this change. | {n} selected recordings have unsaved tag edits; saving them later overwrites this change."
+        "unsaved": "{n} selected recording has unsaved tag edits; saving them later overwrites this change where both touch the same field. | {n} selected recordings have unsaved tag edits; saving them later overwrites this change where both touch the same field."
       },
       "cleanup": {
         "menu": "More actions",

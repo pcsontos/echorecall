@@ -28,14 +28,22 @@ const props = defineProps<{
   saving: boolean
   /** Why the last Save failed, shown in the footer (null when it did not fail). */
   saveError: string | null
+  /** Whether a Re-read would let the failed Save through (the file changed outside EchoRecall). */
+  offerReread: boolean
+  /** Whether the saved Tags changed under the unsaved edits. */
+  savedTagsChanged: boolean
 }>()
 // The page's staged editable view for the active Recording. Only nested fields are
 // written, so the page's buffer (the same object) stays the single source of truth.
 const draft = defineModel<TagDraft | null>('draft', { default: null })
-const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; delete: []; 'open-fields-dialog': [] }>()
+const emit = defineEmits<{ prev: []; next: []; save: []; discard: []; reread: []; delete: []; 'open-fields-dialog': [] }>()
 
 const { t } = useI18n()
 const toast = useToast()
+
+// After a Re-read its button is gone: the page moves the focus on to Save, the next step.
+const saveButton = ref<{ $el?: HTMLElement } | null>(null)
+defineExpose({ focusSave: () => saveButton.value?.$el?.focus() })
 
 // The header shows the Title being edited, and the filename split into base + extension.
 const title = computed(() =>
@@ -367,9 +375,27 @@ function onInput(f: Field, raw: unknown) {
 
       <footer class="flex items-center gap-2.5 border-t border-default px-6 py-4">
         <div class="flex min-w-0 grow basis-0 flex-col items-start gap-0.5">
-          <p v-if="saveError" data-test="inspector-save-error" role="alert" class="text-sm font-medium text-error">
-            {{ saveError }}
-          </p>
+          <div v-if="saveError" data-test="inspector-save-error" role="alert" class="flex flex-col items-start gap-2 pb-1 text-sm font-medium text-error">
+            <p>{{ saveError }}</p>
+            <UButton
+              v-if="offerReread"
+              data-test="inspector-reread"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-rotate-cw"
+              :disabled="saving"
+              @click="emit('reread')"
+            >
+              {{ t('shell.library.reread.open') }}
+            </UButton>
+          </div>
+          <!-- The live region is always there, so the text appearing in it is announced. -->
+          <div role="status">
+            <p v-if="savedTagsChanged" data-test="inspector-saved-changed" class="text-sm text-muted">
+              {{ t('shell.library.inspector.savedChanged') }}
+            </p>
+          </div>
           <p v-if="dirtyCount > 0" data-test="inspector-dirty" class="text-sm font-semibold text-highlighted">
             {{ t('shell.library.inspector.unsaved', dirtyCount) }}
           </p>
@@ -386,6 +412,7 @@ function onInput(f: Field, raw: unknown) {
           </UButton>
         </div>
         <UButton
+          ref="saveButton"
           data-test="inspector-save"
           color="neutral"
           variant="solid"

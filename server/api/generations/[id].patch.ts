@@ -1,5 +1,5 @@
 import { skippedFields } from '#core'
-import type { Metadata } from '#core'
+import type { MetadataPatch } from '#core'
 import { getLibraryService } from '../../utils/container'
 import { respondError } from '../../utils/errors'
 import { toGenerationDto } from '../../utils/serialize'
@@ -9,16 +9,17 @@ interface PatchBody {
   // `Metadata` now carries the 006 · R-TAGS extra editable fields (notes/encodedBy/
   // albumArtist/composer/bpm/rating); they flow through updateMetadata → the taglib
   // mapping + the SQLite `tags_extra` mirror unchanged (no new column/migration).
-  metadata?: Metadata
+  // Only the Tags to change: `null` clears one, a Tag left out keeps its value.
+  metadata?: MetadataPatch
 }
 
 // Rename and/or retag a saved item without re-synthesis (FR-030/031). Both parts
-// are optional and composable: a metadata edit re-tags the stored file and
-// persists the new set; a filename edit re-slugs + moves the file (the title is
+// are optional and composable: a metadata edit changes the Tags it names, re-tags the
+// stored file and persists the resulting set; a filename edit re-slugs + moves the file (the title is
 // never used to rename). Returns the updated entry with the FINAL filename and,
 // when metadata changed, the per-format `skippedTags` notice (FR-021). Domain
 // errors map to their codes (INVALID_FILENAME 400 / NOT_FOUND 404 /
-// TAGGING_FAILED 502) via respondError; on those the stored file is left intact.
+// TAGGING_FAILED 502 / FILE_CHANGED 409, when the file was changed outside EchoRecall) via respondError; on those the stored file is left intact.
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id') ?? ''
   try {
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
     // The skipped-tags notice is a pure function of the final format + tag set, so
     // it is reported only when metadata was edited in this request.
     const skippedTags =
-      body.metadata !== undefined ? skippedFields(updated.format, body.metadata) : undefined
+      body.metadata !== undefined ? skippedFields(updated.format, updated.metadata) : undefined
     return toGenerationDto(updated, skippedTags)
   } catch (err) {
     return respondError(event, err)

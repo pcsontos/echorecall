@@ -230,6 +230,7 @@ function apply() {
 
         <p v-if="result" data-test="bulk-result" role="status" class="px-7 pt-4 text-sm text-highlighted">
           {{ t('shell.library.bulkTag.result', { succeeded: result.succeeded, failed: result.failed.length }) }}
+          <template v-if="result.changedOutside">{{ t('shell.library.bulkTag.changedOutside', result.changedOutside) }}</template>
         </p>
         </div>
 
