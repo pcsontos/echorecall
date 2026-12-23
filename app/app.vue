@@ -6,6 +6,10 @@ import { en, hu } from '@nuxt/ui/locale'
 const UI_LOCALES = { en, hu }
 const { locale } = useI18n()
 const uiLocale = computed(() => UI_LOCALES[locale.value as keyof typeof UI_LOCALES] ?? hu)
+
+// Mounted once per full page load, and never by moving between pages.
+const { run: rereadLibrary } = useStartupReread()
+onMounted(rereadLibrary)
 </script>
 
 <template>

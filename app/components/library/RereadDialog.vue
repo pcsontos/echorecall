@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { RereadOutcome } from '#core/client'
+import type { RereadCounts } from '#core/client'
 
 // Re-read dialog (pcsontos/issue-tracker#245): "n / N" while the page Re-reads the selected
 // Recordings, then the outcome and Done. It cannot be closed while the run goes on. The
 // per-file list, Stop and Retry are pcsontos/issue-tracker#248.
-export type RereadRun = Record<RereadOutcome, number> & { running: boolean; total: number }
+export type RereadRun = RereadCounts & { running: boolean; total: number }
 
 const props = defineProps<{ open: boolean; run: RereadRun }>()
 const emit = defineEmits<{ close: [] }>()

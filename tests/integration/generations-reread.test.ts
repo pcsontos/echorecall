@@ -296,3 +296,81 @@ describe('Tagging a file changed outside EchoRecall', () => {
     expect(service.get(id).metadata.title).toBe('T')
   })
 })
+
+// pcsontos/issue-tracker#250: the run over the whole Library at start-up.
+describe('Re-read of the whole Library', () => {
+  it('Re-reads every Recording, more than a list page holds, and reads no file the second time', async () => {
+    const ids: string[] = []
+    for (let n = 0; n < 105; n++) ids.push((await save({ title: `T${n}` })).id)
+    await editOutside(ids[0]!, { title: 'First, outside' })
+    await editOutside(ids[104]!, { title: 'Last, outside' })
+
+    expect(await service.rereadAll()).toEqual({ updated: 2, unchanged: 103, unreadable: 0 })
+    expect(service.get(ids[0]!).metadata.title).toBe('First, outside')
+    expect(service.get(ids[104]!).metadata.title).toBe('Last, outside')
+
+    readTags.mockClear()
+    expect(await service.rereadAll()).toEqual({ updated: 0, unchanged: 105, unreadable: 0 })
+    expect(readTags).not.toHaveBeenCalled()
+  })
+
+  it('reads every row once in a database from before the Re-read', async () => {
+    await save({ title: 'A' })
+    await save({ title: 'B' })
+    forgetStamps()
+    await service.rereadAll()
+    expect(readTags).toHaveBeenCalledTimes(2)
+    await service.rereadAll()
+    expect(readTags).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes on after an unreadable file', async () => {
+    const all = [await save({ title: 'A' }), await save({ title: 'B' }), await save({ title: 'C' })]
+    await editOutside(all[0]!.id, { title: 'A2' })
+    await rm(join(dir, all[1]!.path))
+    await editOutside(all[2]!.id, { title: 'C2' })
+
+    expect(await service.rereadAll()).toEqual({ updated: 2, unchanged: 0, unreadable: 1 })
+    expect(all.map(({ id }) => service.get(id).metadata.title)).toEqual(['A2', 'B', 'C2'])
+  })
+
+  it('goes on when Recordings are deleted meanwhile', async () => {
+    const all = [await save({ title: 'A' }), await save({ title: 'B' }), await save({ title: 'C' })]
+    for (const { id } of all) await editOutside(id, { title: `Outside ${id}` })
+    readTags.mockImplementationOnce(async (_format, bytes) => {
+      const tags = JSON.parse(bytes.toString())
+      for (const { id } of all) if (tags.title !== `Outside ${id}`) await service.delete(id)
+      return tags
+    })
+
+    expect(await service.rereadAll()).toEqual({ updated: 1, unchanged: 0, unreadable: 0 })
+  })
+
+  it('gives two tabs loading at once the same run and the same outcome', async () => {
+    const { id } = await save({ title: 'T' })
+    await editOutside(id, { title: 'Outside' })
+
+    const outcomes = await Promise.all([service.rereadAll(), service.rereadAll()])
+
+    expect(outcomes).toEqual([{ updated: 1, unchanged: 0, unreadable: 0 }, { updated: 1, unchanged: 0, unreadable: 0 }])
+    expect(readTags).toHaveBeenCalledTimes(1)
+    // A later page load starts a run of its own.
+    await editOutside(id, { title: 'Outside again' })
+    expect(await service.rereadAll()).toMatchObject({ updated: 1 })
+  })
+
+  it('leaves the Library usable during the run: listing, Tag edits and renames', async () => {
+    const other = await save({ title: 'Other' })
+    const changed = await save({ title: 'T' })
+    await editOutside(changed.id, { title: 'Outside' })
+    readTags.mockImplementationOnce(async (_format, bytes) => {
+      expect(service.list().total).toBe(2)
+      await service.update(other.id, { filename: 'renamed', metadata: { title: 'Mine' } })
+      return JSON.parse(bytes.toString())
+    })
+
+    expect(await service.rereadAll()).toEqual({ updated: 1, unchanged: 1, unreadable: 0 })
+    expect(service.get(changed.id).metadata.title).toBe('Outside')
+    expect(service.get(other.id)).toMatchObject({ metadata: { title: 'Mine' }, path: expect.stringContaining('renamed') })
+  })
+})

@@ -55,6 +55,8 @@ export interface GenerationRepository {
    * full (unpaginated) `total`. An empty query lists everything newest-first.
    */
   list(query?: LibraryQuery): LibraryListResult
+  /** Every id in the Library, newest first. */
+  ids(): string[]
   get(id: string): Generation | undefined
   /**
    * The file as it was when EchoRecall last wrote or Re-read it; a file that looks

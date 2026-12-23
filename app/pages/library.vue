@@ -29,6 +29,7 @@ const {
   changedOutside,
   query,
   load,
+  reloadQuietly,
   hasPrev,
   hasNext,
   gotoPrev,
@@ -106,20 +107,27 @@ const filtered = computed(() => {
   return !!(q.q || q.format || q.genre || q.language || q.recordedFrom || q.recordedTo)
 })
 
-// A reload can drop the active Recording from the loaded page: the inspector then empties.
+// A reload can drop the active Recording from the loaded page: the inspector then empties
+// (not after the reload at startup, which the user did not ask for, see reloadAfterStartup).
 // Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
 // and the inspector should go straight to it instead of flashing its empty state.
 const navigating = ref(false)
+let reloadingQuietly = false
 watch(items, (list) => {
-  if (navigating.value) return
+  if (navigating.value || reloadingQuietly) return
   if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
 })
 
-// While ↑/↓ reads the adjacent page, the Recording being left stays in the inspector.
+// The Recording last shown: it stays in the inspector when the page no longer holds it, while
+// ↑/↓ reads the adjacent page and after the reload at startup.
 const heldItem = ref<LibraryItem | null>(null)
 const activeItem = computed<LibraryItem | null>(
-  () => items.value.find((i) => i.id === activeId.value) ?? (navigating.value ? heldItem.value : null),
+  () => items.value.find((i) => i.id === activeId.value)
+    ?? (heldItem.value?.id === activeId.value ? heldItem.value : null),
 )
+watch(activeItem, (item) => {
+  heldItem.value = item
+})
 const canPrev = computed(() => hasPrev(activeId.value))
 const canNext = computed(() => hasNext(activeId.value))
 
@@ -379,6 +387,32 @@ async function rereadSelected() {
   rereadRun.value.running = false
 }
 
+// --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
+// It runs behind the page. When it changed something, the page is read again once, but not
+// over the first read or ↑/↓ crossing a page boundary: those would lose their own answer.
+const { changed: changedAtStartup } = useStartupReread()
+const reloadDue = ref(false)
+watch(changedAtStartup, (changed) => {
+  if (changed) reloadDue.value = true
+})
+watch([reloadDue, loaded, navigating], () => {
+  if (!reloadDue.value || !loaded.value || navigating.value) return
+  reloadDue.value = false
+  reloadAfterStartup()
+})
+// The open Recording stays open, with its new Tags, even if they take it off the page: it may
+// be playing or being edited.
+async function reloadAfterStartup() {
+  reloadingQuietly = true
+  await reloadQuietly()
+  await nextTick() // the watcher on `items` has run
+  reloadingQuietly = false
+  const id = activeId.value
+  if (!id || items.value.some((i) => i.id === id)) return
+  const fresh = await getOne(id).catch(() => null)
+  if (fresh && heldItem.value?.id === id) heldItem.value = fresh
+}
+
 // --- Library cleanup (#138) ------------------------------------------------------------
 // "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
 // and/or creation date range. The count comes from the list API with the same filter (the
@@ -447,13 +481,11 @@ const headerMenu = computed(() => [
 
 async function step(go: typeof gotoNext) {
   if (navigating.value) return
-  heldItem.value = activeItem.value
   navigating.value = true
   try {
     activeId.value = await go(activeId.value)
   } finally {
     navigating.value = false
-    heldItem.value = null
   }
 }
 </script>

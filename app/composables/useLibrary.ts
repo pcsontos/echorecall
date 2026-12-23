@@ -76,10 +76,20 @@ export function useLibrary() {
   // Reads can overlap (a search typed on, a filter changed): only the latest one's answer is
   // kept, so an earlier read that answers late never replaces it.
   let latestRead = 0
+  let readsRunning = 0
 
-  async function load() {
+  const load = () => readPage(false)
+  /**
+   * Read the page again without the user asking: a failure is only logged and keeps the rows
+   * shown. Unless it takes the place of a read still running: then those rows may not match
+   * the query any more, and the failure shows as usual.
+   */
+  const reloadQuietly = () => readPage(readsRunning === 0)
+
+  async function readPage(quiet: boolean) {
     const read = ++latestRead
-    error.value = null
+    readsRunning++
+    if (!quiet) error.value = null
     try {
       const res = await $fetch<{
         generations: LibraryItem[]
@@ -88,6 +98,7 @@ export function useLibrary() {
         pageSize: number
       }>('/api/generations', { query: toParams(query.value) })
       if (read !== latestRead) return
+      if (quiet) error.value = null
       items.value = res.generations
       total.value = res.total
       // If we asked for a page past the end (e.g. after deleting the last item
@@ -97,10 +108,13 @@ export function useLibrary() {
       const lastPage = Math.max(1, Math.ceil(res.total / res.pageSize))
       if (res.page > lastPage) {
         query.value = { ...query.value, page: lastPage }
-        await load()
+        await readPage(quiet)
       }
-    } catch {
-      if (read === latestRead) error.value = t('library.loadError')
+    } catch (err) {
+      if (quiet) console.error('[library] quiet reload failed', err)
+      else if (read === latestRead) error.value = t('library.loadError')
+    } finally {
+      readsRunning--
     }
   }
 
@@ -336,6 +350,7 @@ export function useLibrary() {
     changedOutside,
     query,
     load,
+    reloadQuietly,
     update,
     remove,
     bulkClean,

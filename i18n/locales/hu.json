@@ -625,6 +625,13 @@
           "cancel": "Mégse"
         }
       },
+      "library": {
+        "nav": "Könyvtár",
+        "title": "Könyvtár",
+        "startupReread": "Tagek újrabeolvasása indításkor",
+        "startupRereadHint": "Induláskor ellenőrzi a könyvtár fájljait, és frissíti a kívülről szerkesztett tageket.",
+        "loadError": "Nem sikerült betölteni a beállítást."
+      },
       "appearance": {
         "nav": "Megjelenés",
         "title": "Megjelenés",
