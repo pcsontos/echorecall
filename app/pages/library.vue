@@ -10,6 +10,7 @@ import {
 } from '../composables/useViewPreferences'
 import { recordingTitle } from '../utils/recordingTitle'
 import type { BulkChange } from '../components/library/BulkTagDialog.vue'
+import type { RereadRun } from '../components/library/RereadDialog.vue'
 
 // The Library screen (#116, at /library since the cutover #152; #132 was the tracer
 // bullet): the Library as a table on the left and the read-only Tags inspector on the
@@ -36,6 +37,7 @@ const {
   removeMany,
   bulkRetagFields,
   getOne,
+  reread,
   bulkClean,
   countMatching,
 } = useLibrary()
@@ -175,7 +177,7 @@ function discard() {
 function onKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value && !cleanOpen.value) save()
+    if (!fieldsOpen.value && !deleteOpen.value && !bulkOpen.value && !cleanOpen.value && !rereadOpen.value) save()
     return
   }
   // "/" jumps to the search field (#134), unless it is being typed into a field, or a
@@ -338,6 +340,23 @@ async function applyBulkTag(changes: BulkChange[]) {
   } finally {
     bulkApplying.value = false
   }
+}
+
+// --- Re-read tags (pcsontos/issue-tracker#245) -------------------------------------------
+// Brings the Tags of the selected Recordings in line with their files, one request each.
+// Then the page is read again once and the selection is cleared; the dialog stays open with
+// the outcome.
+const rereadOpen = ref(false)
+const rereadRun = ref<RereadRun>({ running: false, total: 0, updated: 0, unchanged: 0, unreadable: 0 })
+async function rereadSelected() {
+  if (rereadRun.value.running) return
+  const ids = [...selectedIds.value]
+  rereadRun.value = { running: true, total: ids.length, updated: 0, unchanged: 0, unreadable: 0 }
+  rereadOpen.value = true
+  for (const id of ids) rereadRun.value[await reread(id)]++
+  await load()
+  selectedIds.value = new Set()
+  rereadRun.value.running = false
 }
 
 // --- Library cleanup (#138) ------------------------------------------------------------
@@ -509,6 +528,7 @@ async function step(go: typeof gotoNext) {
           :columns="columns"
           @update:query="onQuery"
           @bulk-delete="askBulkDelete"
+          @reread="rereadSelected"
         >
           <template #selection-actions>
             <UButton
@@ -568,6 +588,7 @@ async function step(go: typeof gotoNext) {
       @apply="applyBulkTag"
       @close="bulkOpen = false"
     />
+    <RereadDialog :open="rereadOpen" :run="rereadRun" @close="rereadOpen = false" />
     <BulkCleanDialog
       v-model:filter="cleanFilter"
       :open="cleanOpen"

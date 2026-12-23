@@ -75,8 +75,14 @@ export function getLibraryService(): Promise<LibraryService> {
         const tagger = await TagLibAudioTagger.create()
         // 006 · R-AUDIOPROPS — reuse the tagger's single WASM instance to decode
         // read-only audio properties on demand (no persistence/migration).
-        return new LibraryService(repo, audio, undefined, undefined, tagger, (bytes) =>
-          tagger.readAudioProperties(bytes),
+        return new LibraryService(
+          repo,
+          audio,
+          undefined,
+          undefined,
+          tagger,
+          (bytes) => tagger.readAudioProperties(bytes),
+          (bytes) => tagger.readTags(bytes),
         )
       } catch (err) {
         // Don't cache a rejected promise: clear it so a transient failure (WASM

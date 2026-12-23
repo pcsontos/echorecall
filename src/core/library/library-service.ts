@@ -1,4 +1,5 @@
-import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, Model } from '../shared/types'
+import { isDeepStrictEqual } from 'node:util'
+import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, Model, RereadOutcome } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
 import { DomainError, InvalidFilenameError, NotFoundError } from '../shared/errors'
@@ -6,8 +7,8 @@ import { formatInfo } from '../tts/provider'
 import { slugify } from '../naming/slug'
 import { allocateFilename, datedDir } from '../naming/filename'
 import { tagAudio } from '../tagging/tag-audio'
-import type { AudioTagger } from '../tagging/tagger'
-import type { BulkCleanFilter, GenerationRepository, LibraryListResult } from './repository'
+import type { AudioTagger, TagReader } from '../tagging/tagger'
+import type { BulkCleanFilter, FileStamp, GenerationRepository, LibraryListResult } from './repository'
 import { hasBulkCleanFilter } from './bulk-clean-filter'
 import type { FileAudioStore } from './audio-store'
 
@@ -54,12 +55,14 @@ export class LibraryService {
      * from the stored file on demand; absent (plain tests) → empty properties.
      */
     private readonly audioProps?: AudioPropertiesReader,
+    /** Optional reader of the Tags in a file, used by {@link reread}. */
+    private readonly readTags?: TagReader,
   ) {}
 
   /**
    * Memoized audio properties keyed by generation id. A recording's audio STREAM is
-   * immutable (retagging rewrites only metadata frames), so a decoded result stays
-   * valid for the life of the process — sparing a disk read + WASM decode for every
+   * not changed by EchoRecall (retagging rewrites only metadata frames), so a decoded
+   * result stays valid until a {@link reread} finds the file changed outside — sparing a disk read + WASM decode for every
    * row of every list request (R-AUDIOPROPS). Only successful reads are cached, so a
    * temporarily missing/unreadable file is retried on a later request.
    */
@@ -136,7 +139,7 @@ export class LibraryService {
 
     await this.audio.saveAt(path, toWrite)
     try {
-      this.repo.insert(generation)
+      this.repo.insert({ ...generation, file: await this.audio.stampAt(path) })
     } catch (err) {
       // Best-effort cleanup of the orphan audio; never let a cleanup failure mask
       // the original metadata-insert error.
@@ -179,7 +182,8 @@ export class LibraryService {
    * numeric suffix on collision (never overwriting another file). The extension
    * is immutable (taken from the current file). An empty/un-sluggable name is
    * rejected and the original file/name are left untouched. Renaming to the same
-   * effective name is a no-op.
+   * effective name is a no-op. The file's stamp is not recorded: a rename changes neither
+   * value, and recording them would hide an outside edit made before it.
    */
   async rename(id: string, newName: string): Promise<Generation> {
     const generation = this.repo.get(id)
@@ -233,6 +237,7 @@ export class LibraryService {
     const generation = this.repo.get(id)
     if (!generation) throw new NotFoundError(id)
 
+    let file: FileStamp | undefined
     if (this.tagger) {
       const current = await this.audio.readAt(generation.path)
       // Tag first: a failure throws here, before the write — original file intact.
@@ -245,9 +250,10 @@ export class LibraryService {
         generation.metadata,
       )
       await this.audio.saveAt(generation.path, bytes)
+      file = await this.audio.stampAt(generation.path)
     }
 
-    this.repo.update(id, { metadata })
+    this.repo.update(id, { metadata, file })
     return this.get(id)
   }
 
@@ -266,6 +272,40 @@ export class LibraryService {
     if (patch.metadata !== undefined) updated = await this.updateMetadata(id, patch.metadata)
     if (patch.filename !== undefined) updated = await this.rename(id, patch.filename)
     return updated
+  }
+
+  /**
+   * Re-read: update a Recording's built-in Tags from its file, if the file changed outside
+   * EchoRecall since it was last written or Re-read (or was never recorded). The file wins,
+   * so a Tag it does not carry is cleared; Rating and custom fields stay as they are. The
+   * file itself is never written. Formats that cannot hold Tags are skipped as unchanged.
+   */
+  async reread(id: string): Promise<RereadOutcome> {
+    const { path, format } = this.get(id)
+    if ((formatInfo(format)?.taggable ?? 'none') === 'none') return 'unchanged'
+    if (!this.readTags) return 'unreadable'
+
+    const recorded = this.repo.fileStamp(id)
+    let file: FileStamp
+    let tags: Metadata
+    try {
+      // Taken before the read: a write that lands during it shows up on the next Re-read.
+      file = await this.audio.stampAt(path)
+      if (isDeepStrictEqual(file, recorded)) return 'unchanged'
+      this.audioPropsCache.delete(id)
+      tags = await this.readTags(await this.audio.readAt(path))
+    } catch {
+      return 'unreadable'
+    }
+
+    // EchoRecall wrote the file while it was being read: the row already holds newer Tags.
+    if (!isDeepStrictEqual(this.repo.fileStamp(id), recorded)) return 'unchanged'
+    const current = this.get(id).metadata
+    const { rating, customText, customUrl } = current
+    const kept = Object.entries({ rating, customText, customUrl }).filter(([, v]) => v !== undefined)
+    const metadata: Metadata = { ...tags, ...Object.fromEntries(kept) }
+    this.repo.update(id, { metadata, file })
+    return isDeepStrictEqual(metadata, current) ? 'unchanged' : 'updated'
   }
 
   /** Permanently delete an entry and its audio. */

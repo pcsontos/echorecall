@@ -521,6 +521,12 @@
         "failed": "{n} felvételt nem sikerült törölni; kijelölve maradt, újrapróbálhatod. | {n} felvételt nem sikerült törölni; kijelölve maradtak, újrapróbálhatod.",
         "oneFailed": "Nem sikerült törölni a felvételt. Próbáld újra."
       },
+      "reread": {
+        "open": "Tagek újrabeolvasása",
+        "title": "Tagek újrabeolvasása",
+        "outcome": "{updated} frissítve · {unchanged} változatlan · {unreadable} nem olvasható",
+        "done": "Kész"
+      },
       "bulkTag": {
         "title": "Tömeges címkézés",
         "description": "{n} kijelölt felvételre · a többi címke változatlan marad",

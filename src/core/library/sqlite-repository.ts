@@ -6,6 +6,7 @@ import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   type BulkCleanFilter,
+  type FileStamp,
   type GenerationRepository,
   type LibraryListResult,
   type NewGenerationRecord,
@@ -44,7 +45,7 @@ interface GenerationRow {
   tags_extra: string | null
 }
 
-// Columns added in 002 (guarded ALTER for DBs created by 001).
+// Columns added after 001 (guarded ALTER for DBs created by an earlier version).
 const NEW_COLUMNS: readonly { name: string; ddl: string }[] = [
   { name: 'path', ddl: 'path TEXT' },
   { name: 'model', ddl: 'model TEXT' },
@@ -58,6 +59,8 @@ const NEW_COLUMNS: readonly { name: string; ddl: string }[] = [
   { name: 'tag_recorded_at', ddl: 'tag_recorded_at TEXT' },
   { name: 'tag_track', ddl: 'tag_track TEXT' },
   { name: 'tags_extra', ddl: 'tags_extra TEXT' },
+  { name: 'file_mtime', ddl: 'file_mtime REAL' },
+  { name: 'file_size', ddl: 'file_size INTEGER' },
 ]
 
 const SELECT = `
@@ -201,7 +204,9 @@ export class SqliteGenerationRepository implements GenerationRepository {
         tag_comment     TEXT,
         tag_recorded_at TEXT,
         tag_track       TEXT,
-        tags_extra      TEXT
+        tags_extra      TEXT,
+        file_mtime      REAL,
+        file_size       INTEGER
       );
       CREATE INDEX IF NOT EXISTS idx_generations_created_at
         ON generations (created_at DESC);
@@ -246,10 +251,12 @@ export class SqliteGenerationRepository implements GenerationRepository {
       .prepare(
         `INSERT INTO generations
            (id, text, voice_id, created_at, path, model, format, speed,
-            tag_title, tag_artist, tag_album, tag_genre, tag_comment, tag_recorded_at, tag_track, tags_extra)
+            tag_title, tag_artist, tag_album, tag_genre, tag_comment, tag_recorded_at, tag_track, tags_extra,
+            file_mtime, file_size)
          VALUES
            (@id, @text, @voiceId, @createdAt, @path, @model, @format, @speed,
-            @title, @artist, @album, @genre, @comment, @recordedAt, @track, @extra)`,
+            @title, @artist, @album, @genre, @comment, @recordedAt, @track, @extra,
+            @fileMtime, @fileSize)`,
       )
       .run({
         id: record.id,
@@ -268,6 +275,8 @@ export class SqliteGenerationRepository implements GenerationRepository {
         recordedAt: record.metadata.recordedAt ?? null,
         track: record.metadata.track ?? null,
         extra: serializeExtra(record.metadata),
+        fileMtime: record.file?.mtime ?? null,
+        fileSize: record.file?.size ?? null,
       })
   }
 
@@ -306,7 +315,15 @@ export class SqliteGenerationRepository implements GenerationRepository {
     return row ? rowToGeneration(row) : undefined
   }
 
-  update(id: string, patch: { path?: string; metadata?: Metadata }): boolean {
+  fileStamp(id: string): FileStamp | undefined {
+    const row = this.db
+      .prepare('SELECT file_mtime AS mtime, file_size AS size FROM generations WHERE id = ?')
+      .get(id) as { mtime: number | null; size: number | null } | undefined
+    if (!row || row.mtime === null || row.size === null) return undefined
+    return { mtime: row.mtime, size: row.size }
+  }
+
+  update(id: string, patch: { path?: string; metadata?: Metadata; file?: FileStamp }): boolean {
     const sets: string[] = []
     const params: Record<string, unknown> = { id }
     if (patch.path !== undefined) {
@@ -335,6 +352,11 @@ export class SqliteGenerationRepository implements GenerationRepository {
       params.recordedAt = m.recordedAt ?? null
       params.track = m.track ?? null
       params.extra = serializeExtra(m)
+    }
+    if (patch.file !== undefined) {
+      sets.push('file_mtime = @fileMtime', 'file_size = @fileSize')
+      params.fileMtime = patch.file.mtime
+      params.fileSize = patch.file.size
     }
     // Nothing to change: report whether the row exists so callers can still map a
     // missing id to NOT_FOUND.

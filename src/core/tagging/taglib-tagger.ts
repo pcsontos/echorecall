@@ -76,6 +76,16 @@ export class TagLibAudioTagger implements AudioTagger {
     }
   }
 
+  /** Read the built-in Tags out of `audio` ({@link import('./tagger').TagReader}). */
+  async readTags(audio: Buffer): Promise<Metadata> {
+    const file = await this.taglib.open(new Uint8Array(audio))
+    try {
+      return toMetadata(file.properties())
+    } finally {
+      file.dispose()
+    }
+  }
+
   /**
    * 006 · R-AUDIOPROPS — read-only codec/bitrate/sampleRate/duration computed from
    * the file via TagLib's `audioProperties()`. Reuses this tagger's single WASM
@@ -84,6 +94,61 @@ export class TagLibAudioTagger implements AudioTagger {
   async readAudioProperties(audio: Buffer): Promise<AudioProperties> {
     return readAudioProperties(this.taglib, audio)
   }
+}
+
+/** The single-value text Tags and the property key each is stored under. */
+const TEXT_KEYS = {
+  title: 'TITLE',
+  artist: 'ARTIST',
+  album: 'ALBUM',
+  genre: 'GENRE',
+  comment: 'COMMENT',
+  recordedAt: 'DATE',
+  track: 'TRACKNUMBER',
+  // 006 · R-TAGS — extra editable fields → their native ID3 frames (TagLib maps the
+  // canonical property keys to TENC/TPE2/TCOM); `notes` becomes a TXXX entry.
+  encodedBy: 'ENCODEDBY',
+  albumArtist: 'ALBUMARTIST',
+  composer: 'COMPOSER',
+  notes: 'NOTES',
+} as const satisfies Partial<Record<keyof Metadata, string>>
+const TEXT_FIELDS = Object.keys(TEXT_KEYS) as (keyof typeof TEXT_KEYS)[]
+
+/**
+ * The reverse of {@link buildPropertyMap} for the built-in Tags. taglib-wasm returns its
+ * standard keys in camelCase (`trackNumber`) and others upper-cased (`NOTES`), so keys are
+ * compared in upper case. Values are kept as found, except a full recording timestamp.
+ * Of several values under a single-value key the first is taken: the tagger writes the
+ * built-in Tag there, and custom fields of the same name after it.
+ */
+function toMetadata(props: Record<string, string[] | undefined>): Metadata {
+  const byKey = new Map(
+    Object.entries(props).map(([key, values]) => [key.toUpperCase(), (values ?? []).filter((v) => v !== '')]),
+  )
+  const metadata: Metadata = {}
+  for (const field of TEXT_FIELDS) {
+    const value = byKey.get(TEXT_KEYS[field])?.[0]
+    if (value) metadata[field] = field === 'recordedAt' ? normaliseTimestamp(value) : value
+  }
+  const languages = byKey.get('LANGUAGE')
+  if (languages?.length) metadata.languages = languages
+  const bpm = Math.round(Number(byKey.get('BPM')?.[0] ?? NaN))
+  if (Number.isFinite(bpm)) metadata.bpm = bpm
+  return metadata
+}
+
+/**
+ * Bring a full timestamp to EchoRecall's form, `YYYY-MM-DDThh:mm:ssZ`: ID3 returns it with a
+ * space, and other tools may leave out the zone (ID3v2.4 defines it as UTC) or write an
+ * offset. A year, a date or anything that is not a valid timestamp is returned as found.
+ */
+function normaliseTimestamp(value: string): string {
+  const match = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?$/.exec(value)
+  if (!match) return value
+  const iso = `${match[1]}T${match[2]}${match[3] ?? 'Z'}`
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return value
+  return iso.endsWith('Z') ? iso : date.toISOString().replace('.000Z', 'Z')
 }
 
 /**
@@ -103,25 +168,12 @@ function buildPropertyMap(format: Format, metadata: Metadata): Record<string, st
     if (typeof value === 'string' && value !== '') props[key] = [value]
   }
 
-  set('TITLE', metadata.title)
-  set('ARTIST', metadata.artist)
-  set('ALBUM', metadata.album)
-  set('GENRE', metadata.genre)
-  set('COMMENT', metadata.comment)
-  set('DATE', metadata.recordedAt)
-  set('TRACKNUMBER', metadata.track)
-
-  // 006 · R-TAGS — extra editable fields → their native ID3 frames (TagLib maps the
-  // canonical property keys to TENC/TPE2/TCOM/TBPM). `notes` becomes a TXXX entry;
-  // `rating` (POPM) is not represented in TagLib's PropertyMap, so it persists only
-  // in the SQLite `tags_extra` mirror (the UI source of truth) — no fidelity loss.
-  set('ENCODEDBY', metadata.encodedBy)
-  set('ALBUMARTIST', metadata.albumArtist)
-  set('COMPOSER', metadata.composer)
+  for (const field of TEXT_FIELDS) set(TEXT_KEYS[field], metadata[field])
+  // `rating` (POPM) is not represented in TagLib's PropertyMap, so it persists only in the
+  // SQLite `tags_extra` mirror (the UI source of truth) — no fidelity loss.
   if (typeof metadata.bpm === 'number' && Number.isFinite(metadata.bpm)) {
     props.BPM = [String(Math.round(metadata.bpm))]
   }
-  set('NOTES', metadata.notes)
 
   if (Array.isArray(metadata.languages)) {
     const languages = (metadata.languages as unknown[]).filter(
