@@ -22,7 +22,8 @@ export interface TagResult {
  * both sets (added by another tool) are kept. A new generation has no `previous`.
  *
  * Untaggable formats (AAC/PCM) MUST return the input bytes unchanged with
- * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl).
+ * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl) and
+ * custom text whose name has no ASCII form (see {@link customFieldKey}).
  */
 export interface AudioTagger {
   tag(
@@ -64,10 +65,10 @@ export function skippedFields(format: Format, metadata: Metadata): string[] {
 
 /**
  * The key a custom field called `name` is stored under in the file, or `null` when
- * the tagging path has no key for it. Upper-cased, because TagLib only persists
- * upper-case unknown keys. ID3 keeps accents; a Vorbis comment name is limited to
- * ASCII 0x20–0x7D without `=`, so there the accents are dropped (`Vendég` →
- * `VENDEG`) and a name that still does not fit has no key.
+ * the tagging path has no key for it. Upper-cased, because TagLib stores it that way
+ * and the tagger compares these keys with the ones in the file. ID3 keeps accents; a
+ * Vorbis comment name is limited to ASCII 0x20–0x7D without `=`, so there the accents
+ * are dropped (`Vendég` → `VENDEG`) and a name that still does not fit has no key.
  */
 export function customFieldKey(taggable: FormatInfo['taggable'], name: string): string | null {
   const key = name.toUpperCase()
@@ -77,7 +78,7 @@ export function customFieldKey(taggable: FormatInfo['taggable'], name: string): 
 }
 
 /**
- * The custom entries that have both a name and a value, trimmed names included.
+ * The custom entries that have both a name and a value; names are trimmed.
  * `entries` comes from an untrusted request body, so anything malformed is dropped.
  */
 export function customEntries(
@@ -126,7 +127,8 @@ const EMBEDDABLE_FIELDS = [
 /**
  * Whether `metadata` has at least one field that would actually be embedded for
  * `format`. False for an untaggable container, an empty set, or a set whose only
- * present fields are unsupported by the format (e.g. just `customUrl` on Vorbis).
+ * present fields are unsupported by the format (e.g. just `customUrl` on Vorbis, or
+ * custom text whose name has no Vorbis key).
  * Lets {@link import('./tag-audio').tagAudio} skip opening the tagger entirely and
  * return the original bytes — so a no-metadata generation is neither rewritten nor
  * exposed to a spurious tagging failure.
@@ -135,5 +137,10 @@ export function hasEmbeddableTags(format: Format, metadata: Metadata): boolean {
   const taggable = formatInfo(format)?.taggable ?? 'none'
   if (taggable === 'none') return false
   const unsupported = UNSUPPORTED_FIELDS[taggable]
-  return EMBEDDABLE_FIELDS.some((field) => !unsupported.includes(field) && isPresent(field, metadata))
+  return EMBEDDABLE_FIELDS.some((field) => {
+    if (field === 'customText') {
+      return customEntries(metadata.customText, 'value').some(({ name }) => customFieldKey(taggable, name) !== null)
+    }
+    return !unsupported.includes(field) && isPresent(field, metadata)
+  })
 }

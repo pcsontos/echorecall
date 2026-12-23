@@ -89,9 +89,9 @@ export class TagLibAudioTagger implements AudioTagger {
 /**
  * Map our {@link Metadata} to a TagLib PropertyMap. Standard fields use TagLib's
  * canonical uppercase keys (it normalises them per format on save); `languages`
- * is multi-value (`TLAN`); custom text entries become `TXXX` frames keyed by
- * description; custom URLs are emitted only for ID3 formats (Vorbis omits them —
- * already reflected in `skipped`). Empty values get no key; that alone does not
+ * is multi-value (`TLAN`); custom text entries become `TXXX` frames (ID3) or
+ * comments (Vorbis) keyed by {@link customFieldKey}; custom URLs are emitted only for
+ * ID3 formats (Vorbis omits them — already reflected in `skipped`). Empty values get no key; that alone does not
  * remove a frame already in the file, see {@link TagLibAudioTagger.tag} (FR-023).
  */
 function buildPropertyMap(format: Format, metadata: Metadata): Record<string, string[]> {

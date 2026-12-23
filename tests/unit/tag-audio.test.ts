@@ -79,6 +79,20 @@ describe('tagAudio', () => {
     expect(mp3.skipped).toEqual([])
   })
 
+  it('flac/opus: leaves the bytes alone when no custom text name has an ASCII form', async () => {
+    const metadata: Metadata = { customText: [{ description: 'Гость', value: 'x' }] }
+    for (const format of ['flac', 'opus'] as Format[]) {
+      const tagger = new FakeTagger()
+      const res = await tagAudio(tagger, format, Buffer.from('audio'), metadata, metadata)
+      expect(tagger.calls).toHaveLength(0)
+      expect(res.bytes.toString()).toBe('audio')
+      expect(res.skipped).toEqual(['customText.Гость'])
+    }
+    const mp3 = new FakeTagger()
+    await tagAudio(mp3, 'mp3', Buffer.from('audio'), metadata)
+    expect(mp3.calls).toHaveLength(1)
+  })
+
   it('aac/pcm (untaggable): returns input bytes unchanged, never opens the tagger, skipped=[*]', async () => {
     for (const format of ['aac', 'pcm'] as Format[]) {
       const tagger = new FakeTagger()
