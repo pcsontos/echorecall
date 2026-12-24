@@ -27,7 +27,7 @@ interface DraftEntry {
 
 export interface UseTagDraftsOptions {
   /** Commit path — the page passes `useLibrary.update`; truthy result == success. */
-  update: (id: string, patch: { filename?: string; metadata?: MetadataPatch }) => Promise<unknown>
+  update: (id: string, patch: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch }) => Promise<unknown>
 }
 
 function clone<T>(value: T): T {
@@ -126,7 +126,8 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
 
   /**
    * Commit the active recording's draft via the injected `update`, sending only the
-   * changed parts: the new filename and/or the edited Tags. A no-op (nothing changed) succeeds without a
+   * changed parts: the new filename and/or the edited Tags, these with the saved values they were
+   * edited from, so the server can refuse an outdated edit. A no-op (nothing changed) succeeds without a
    * request. The draft is cleared on success; on failure it is kept so the edits and
    * the dirty state survive for a retry.
    */
@@ -134,12 +135,16 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     const entry = entries.value[id]
     if (!entry || !entryIsDirty(entry)) return { ok: true }
 
-    const patch: { filename?: string; metadata?: MetadataPatch } = {}
+    const patch: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch } = {}
     if (entry.draft.filenameBase !== entry.base.filenameBase) {
       patch.filename = entry.draft.filenameBase
     }
     const metadata = tagEdits(entry)
-    if (Object.keys(metadata).length > 0) patch.metadata = clone(metadata)
+    const edited = Object.keys(metadata) as (keyof Metadata)[]
+    if (edited.length > 0) {
+      patch.metadata = clone(metadata)
+      patch.base = clone(Object.fromEntries(edited.map((k) => [k, entry.base.metadata[k] ?? null])))
+    }
 
     const result = await options.update(id, patch)
     if (result) {

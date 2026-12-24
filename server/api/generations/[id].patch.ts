@@ -11,6 +11,9 @@ interface PatchBody {
   // mapping + the SQLite `tags_extra` mirror unchanged (no new column/migration).
   // Only the Tags to change: `null` clears one, a Tag left out keeps its value.
   metadata?: MetadataPatch
+  // The values the changed Tags had when they were edited (`null`: none); the edit is refused
+  // with FILE_CHANGED when the row holds others by now.
+  base?: MetadataPatch
 }
 
 // Rename and/or retag a saved item without re-synthesis (FR-030/031). Both parts
@@ -31,7 +34,7 @@ export default defineEventHandler(async (event) => {
     // and the tags all untouched — never a partial success where the file was renamed
     // but the request errored. The title is never used to rename (only the explicit
     // `filename` field). Unknown id → 404.
-    const updated = await service.update(id, { filename: body.filename, metadata: body.metadata })
+    const updated = await service.update(id, { filename: body.filename, metadata: body.metadata, base: body.base })
 
     // The skipped-tags notice is a pure function of the final format + tag set, so
     // it is reported only when metadata was edited in this request.

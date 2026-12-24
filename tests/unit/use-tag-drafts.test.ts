@@ -85,7 +85,7 @@ describe('useTagDrafts', () => {
     draft.metadata.title = 'A2'
     const res = await commit('1')
     expect(res.ok).toBe(true)
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' } })
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' }, base: { title: 'A' } })
     expect(isDirty('1')).toBe(false)
   })
 
@@ -139,7 +139,7 @@ describe('useTagDrafts', () => {
     // …and a later Save sends only the edit, so it cannot revert the bulk edit.
     reseeded.metadata.title = 'A2'
     await commit('1')
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' } })
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' }, base: { title: 'A' } })
   })
 
   it('preserves a DIRTY draft (user edits win) when the saved item changes', () => {
@@ -168,7 +168,10 @@ describe('useTagDrafts', () => {
     expect(baseFor('1')!.metadata).toEqual(outside)
     expect(savedTagsChanged('1')).toBe(true)
     await commit('1')
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'Mine', genre: null } })
+    expect(update).toHaveBeenCalledWith('1', {
+      metadata: { title: 'Mine', genre: null },
+      base: { title: 'Theirs', genre: 'G2' },
+    })
     expect(savedTagsChanged('1')).toBe(false)
   })
 

@@ -45,6 +45,8 @@ let recordings: RecordingFixture[] = []
 // Tags written by another tool and not Re-read yet, per Recording: a tag edit is refused.
 let outside: Record<string, Record<string, unknown>> = {}
 let rereadOutcome: string | null = null
+// Recordings that do not match the list's filter; they can still be read by id.
+let offList = new Set<string>()
 // The Tags sent are merged into the row; null clears one.
 const mergeTags = (saved: Record<string, unknown>, sent: unknown) =>
   Object.fromEntries(Object.entries({ ...saved, ...(sent as Record<string, unknown>) }).filter(([, v]) => v !== null))
@@ -58,7 +60,8 @@ registerEndpoint(
     const q = getQuery(event)
     const page = Number(q.page ?? 1)
     const pageSize = Number(q.pageSize ?? 20)
-    return { generations: recordings.slice((page - 1) * pageSize, page * pageSize), total: recordings.length, page, pageSize }
+    const listed = recordings.filter((r) => !offList.has(r.id))
+    return { generations: listed.slice((page - 1) * pageSize, page * pageSize), total: listed.length, page, pageSize }
   }),
 )
 for (const n of [1, 2, 3]) {
@@ -74,7 +77,11 @@ for (const n of [1, 2, 3]) {
         setResponseStatus(event, 502)
         return { error: { code: 'TAGGING_FAILED', message: 'tagging failed' } }
       }
-      if (outside[id] && body.metadata) {
+      // Refused too when the edit was based on other values than the row holds.
+      const saved = recordings.find((r) => r.id === id)!.metadata
+      const outdated = Object.entries((body.base ?? {}) as Record<string, unknown>)
+        .some(([k, v]) => JSON.stringify(saved[k] ?? null) !== JSON.stringify(v))
+      if ((outside[id] && body.metadata) || outdated) {
         setResponseStatus(event, 409)
         return { error: { code: 'FILE_CHANGED', message: 'changed outside' } }
       }
@@ -116,6 +123,7 @@ beforeEach(() => {
   patchGate = null
   outside = {}
   rereadOutcome = null
+  offList = new Set()
   localStorage.removeItem(FIELDS_KEY)
 })
 afterEach(() => {
@@ -164,7 +172,7 @@ describe('Library: editing Tags (#133)', () => {
     await w.find('[data-test="inspector-save"]').trigger('click')
     await settle()
     expect(patches).toEqual([
-      { id: 'r03', body: { metadata: { title: 'Lesson 3 (fixed)' } } },
+      { id: 'r03', body: { metadata: { title: 'Lesson 3 (fixed)' }, base: { title: 'Lesson 3' } } },
     ])
     expect(marked(w, 'title')).toBe(false)
     expect(dirtyText(w).exists()).toBe(false)
@@ -504,10 +512,56 @@ describe('Library: a file changed outside EchoRecall (pcsontos/issue-tracker#247
     expect(patches).toHaveLength(1)
 
     await press(w, 'inspector-save')
-    expect(patches.at(-1)!.body).toEqual({ metadata: { title: 'Mine' } })
+    expect(patches.at(-1)!.body).toEqual({ metadata: { title: 'Mine' }, base: { title: 'Lesson 3' } })
     expect(recordings[0]!.metadata).toEqual({ title: 'Mine', artist: 'Outside' })
     expect(notice(w).exists()).toBe(false)
     expect(dirtyText(w).exists()).toBe(false)
+  })
+
+  // pcsontos/issue-tracker#255
+  it('refuses a Save from a page older than the start-up Re-read; the new value is shown, then the edit can be saved', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    // The start-up Re-read has updated the row, the page still shows the old value.
+    recordings = recordings.map((r) => (r.id === 'r03' ? { ...r, metadata: { title: 'Outside', artist: 'Outside' } } : r))
+    await input(w, 'title').setValue('Mine')
+    await settle()
+    await press(w, 'inspector-save')
+    expect(offer(w).exists()).toBe(true)
+    expect(recordings[0]!.metadata.title).toBe('Outside')
+
+    await press(w, 'inspector-reread')
+    expect(value(w, 'title')).toBe('Mine')
+    expect(value(w, 'artist')).toBe('Outside')
+    expect(notice(w).exists()).toBe(true)
+
+    await press(w, 'inspector-save')
+    expect(saveError(w).exists()).toBe(false)
+    expect(recordings[0]!.metadata).toEqual({ title: 'Mine', artist: 'Outside' })
+  })
+
+  it('a Re-read after a refused Save also refreshes a Recording that has left the page', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    // Its own Re-read takes it off the list; it stays open.
+    outside = { r03: { title: 'Lesson 3', artist: 'First' } }
+    offList = new Set(['r03'])
+    await press(w, 'row-select-r03')
+    await press(w, 'reread-tags')
+    document.body.querySelector<HTMLButtonElement>('[data-test="reread-done"]')!.click()
+    await settle()
+    expect(w.find('[data-test="row-select-r03"]').exists()).toBe(false)
+    expect(value(w, 'artist')).toBe('First')
+
+    outside = { r03: { title: 'Lesson 3', artist: 'Second' } }
+    await input(w, 'artist').setValue('Mine')
+    await settle()
+    await press(w, 'inspector-save')
+    await press(w, 'inspector-reread')
+    expect(notice(w).exists()).toBe(true)
+    await press(w, 'inspector-save')
+    expect(saveError(w).exists()).toBe(false)
+    expect(recordings[0]!.metadata.artist).toBe('Mine')
   })
 
   it('says so when the file cannot be read, and keeps the edit', async () => {

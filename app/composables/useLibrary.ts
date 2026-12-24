@@ -125,7 +125,8 @@ export function useLibrary() {
 
   /**
    * Rename a stored file and/or change some of its Tags in a single PATCH (FR-030/031);
-   * a Tag left out keeps its value, `null` clears it. Sending both in one request keeps the edit atomic — the editor
+   * a Tag left out keeps its value, `null` clears it. `base` holds the values the edit was
+   * based on; the server refuses the edit if they have changed since. Sending both in one request keeps the edit atomic — the editor
    * never lands in a partial-success state where one half saved and the other
    * failed. The server re-slugs the name (keeping the extension), retags the
    * stored file, and reports the final filename; the local list is patched on
@@ -135,7 +136,7 @@ export function useLibrary() {
    */
   async function update(
     id: string,
-    patch: { filename?: string; metadata?: MetadataPatch },
+    patch: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch },
   ): Promise<LibraryItem | undefined> {
     error.value = null
     changedOutside.value = false

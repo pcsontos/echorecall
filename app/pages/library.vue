@@ -184,7 +184,7 @@ async function rereadActive() {
     if ((await rereadRecording(id)) === 'unreadable') {
       saveFailure.value = { id, message: t('shell.library.inspector.rereadFailed'), offerReread: false }
     } else {
-      saveFailure.value = (await refresh(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
+      saveFailure.value = (await refreshShown(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
     }
   } finally {
     saving.value = false
@@ -434,14 +434,16 @@ async function reloadKeepingOpen(read: () => Promise<void>) {
   const id = activeId.value
   if (id && !items.value.some((i) => i.id === id)) await refreshShown(id)
 }
-/** Read one Recording again if the page shows it: in the table, or open while off the page. */
-async function refreshShown(id: string) {
-  if (items.value.some((i) => i.id === id)) {
-    await refresh(id)
-  } else if (heldItem.value?.id === id) {
-    const fresh = await getOne(id).catch(() => null)
-    if (fresh && heldItem.value?.id === id) heldItem.value = fresh
-  }
+/**
+ * Read one Recording again if the page shows it: in the table, or open while off the page.
+ * Returns false when it could not be read.
+ */
+async function refreshShown(id: string): Promise<boolean> {
+  if (items.value.some((i) => i.id === id)) return refresh(id)
+  if (heldItem.value?.id !== id) return true
+  const fresh = await getOne(id).catch(() => null)
+  if (fresh && heldItem.value?.id === id) heldItem.value = fresh
+  return fresh !== null
 }
 
 // --- The Re-read at startup (pcsontos/issue-tracker#250) ---------------------------------
