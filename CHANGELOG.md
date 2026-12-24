@@ -2,6 +2,56 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.2.0 — December 24, 2026
+
+The Library now follows Tags you edit in the audio files with another tool, and
+EchoRecall no longer overwrites such edits without telling you.
+
+### ✨ New Features
+
+- **Re-read at startup**: Each time EchoRecall is loaded, it checks the Library's
+  files and brings in the Tags that were changed outside it, without a message.
+  The files themselves are not changed. You can turn this off in Settings,
+  Library, with "Re-read tags at startup"; it is on by default.
+- **Re-read selected Recordings**: Select Recordings in the Library and press
+  "Re-read tags". A list shows for each one whether it was updated, had no
+  change, or could not be read. You can stop the run, and retry what was
+  unreadable or not read.
+- **Re-read in the background**: Close the dialog during a run and it goes on,
+  also when you leave the Library. The "Re-read tags" button shows the progress
+  and opens the dialog again.
+- **Custom fields and URLs too**: A Re-read also brings in custom fields changed,
+  added or removed with another tool, and in MP3 and WAV custom URLs. Rating and
+  Source text are never changed.
+
+### 🐛 Fixes
+
+- **Fields stored under the same name**: Some fields share one name in the file,
+  such as the album artist and a custom field called `Album Artist`, or `UPC` and
+  `EAN`. All their values are now written to the file; until now only one was. A
+  Recording saved earlier is corrected the next time you edit its Tags. Some
+  players show only the first value.
+
+### ⚠️ Changes
+
+- **The file wins**: A Re-read replaces the Tags in the Library with those in the
+  file, and this cannot be undone. A Tag missing from the file is cleared.
+- **Cleared Tags may come back once**: Tags you cleared in EchoRecall before
+  v2.1.1 may still be in the file, and the first Re-read brings them back. You can
+  clear them again.
+- **Saving Tags can be refused**: If the file or the saved Tags changed in the
+  meantime, nothing is saved and your edits are kept. Press "Re-read tags", then
+  save again. This also happens when the same Tag was changed in another browser
+  tab, although the message speaks of a change outside EchoRecall. Bulk tagging
+  skips files that changed and says how many.
+- **Existing Recordings need one Re-read**: Until a Recording made before this
+  version has been Re-read, its Tags cannot be edited. The first startup does this
+  by itself; if you turn the switch off, use "Re-read tags". Restoring or copying
+  the audio files can make a Re-read necessary again.
+- **Editing Tags through the API**: `PATCH /api/generations/:id` now changes only
+  the Tags you send. Send `null` to clear one; until now a Tag left out was
+  cleared.
+
 ## v2.1.1 — December 23, 2026
 
 The Tags in the audio file now follow what you enter in EchoRecall: cleared Tags
