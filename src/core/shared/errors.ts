@@ -124,7 +124,10 @@ export class TaggingFailedError extends DomainError {
   }
 }
 
-/** The file was changed outside EchoRecall since it was last written or Re-read. */
+/**
+ * The edit is outdated: the file was changed outside EchoRecall since it was last written or
+ * Re-read, or the row no longer holds the values the edit was based on.
+ */
 export class FileChangedError extends DomainError {
   constructor(public readonly id: string) {
     super('FILE_CHANGED', `The file changed outside EchoRecall; Re-read its Tags first: "${id}".`)

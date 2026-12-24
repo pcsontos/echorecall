@@ -483,6 +483,7 @@
         "discard": "Discard",
         "rename": "Rename file",
         "savedChanged": "The saved tags have changed; your unsaved edits are kept.",
+        "savedEmpty": "(empty)",
         "rereadFailed": "The file cannot be read. Nothing was saved.",
         "filenameEmpty": "The filename cannot be empty."
       },

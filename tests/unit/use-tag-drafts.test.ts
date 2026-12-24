@@ -85,7 +85,7 @@ describe('useTagDrafts', () => {
     draft.metadata.title = 'A2'
     const res = await commit('1')
     expect(res.ok).toBe(true)
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' } })
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' }, base: { title: 'A' } })
     expect(isDirty('1')).toBe(false)
   })
 
@@ -139,7 +139,7 @@ describe('useTagDrafts', () => {
     // …and a later Save sends only the edit, so it cannot revert the bulk edit.
     reseeded.metadata.title = 'A2'
     await commit('1')
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' } })
+    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'A2' }, base: { title: 'A' } })
   })
 
   it('preserves a DIRTY draft (user edits win) when the saved item changes', () => {
@@ -168,7 +168,10 @@ describe('useTagDrafts', () => {
     expect(baseFor('1')!.metadata).toEqual(outside)
     expect(savedTagsChanged('1')).toBe(true)
     await commit('1')
-    expect(update).toHaveBeenCalledWith('1', { metadata: { title: 'Mine', genre: null } })
+    expect(update).toHaveBeenCalledWith('1', {
+      metadata: { title: 'Mine', genre: null },
+      base: { title: 'Theirs', genre: 'G2' },
+    })
     expect(savedTagsChanged('1')).toBe(false)
   })
 
@@ -182,6 +185,23 @@ describe('useTagDrafts', () => {
     draft.metadata.title = 'Another edit'
     await nextTick()
     expect(savedTagsChanged('1')).toBe(false)
+  })
+
+  // pcsontos/issue-tracker#255: these are the values a Save would overwrite.
+  it('names the edited Tags whose saved value changed, until their edit is undone', async () => {
+    const { draftFor, conflicts } = useTagDrafts({ update: vi.fn() })
+    const d = draftFor('1', item({ id: '1', metadata: { title: 'A', artist: 'X', genre: 'G', notes: 'N' } }))
+    d.metadata = { ...d.metadata, title: 'Mine', genre: 'Mine', notes: 'Mine' }
+    expect(conflicts('1')).toEqual([])
+    // Title and Notes change under an edit, Artist without one, Genre not at all.
+    const again = draftFor('1', item({ id: '1', metadata: { title: 'Theirs', artist: 'Theirs', genre: 'G' } }))
+    expect(conflicts('1')).toEqual(['title', 'notes'])
+
+    again.metadata = { ...again.metadata, title: 'Theirs' }
+    await nextTick()
+    again.metadata = { ...again.metadata, title: 'Mine again' }
+    await nextTick()
+    expect(conflicts('1')).toEqual(['notes'])
   })
 
   it('has nothing left to save when the file already holds the same edit', () => {

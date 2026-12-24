@@ -32,6 +32,8 @@ const props = defineProps<{
   offerReread: boolean
   /** Whether the saved Tags changed under the unsaved edits. */
   savedTagsChanged: boolean
+  /** The edited Tags whose own saved value changed: Save would overwrite it, so it is shown. */
+  conflicts: (keyof Metadata)[]
 }>()
 // The page's staged editable view for the active Recording. Only nested fields are
 // written, so the page's buffer (the same object) stays the single source of truth.
@@ -175,11 +177,20 @@ function edited(key: keyof Metadata): boolean {
 
 // --- Field get/set: every edit reassigns draft.metadata so the page's dirty check fires;
 // clearing a field drops the Tag.
-function fieldValue(f: Field): string {
-  const v = draft.value?.metadata[f.metaKey]
+function fieldValue(f: FieldDef, metadata = draft.value?.metadata): string {
+  const v = metadata?.[f.metaKey]
   if (v == null) return ''
   return Array.isArray(v) ? v.join(', ') : String(v)
 }
+const conflictLines = computed(() =>
+  Object.values(FIELD_DEFS)
+    .filter((f) => props.conflicts.includes(f.metaKey))
+    .map((f) => ({
+      key: f.metaKey,
+      label: t(`library.inspector.fields.${f.labelKey}`),
+      value: fieldValue(f, props.base?.metadata ?? {}) || t('shell.library.inspector.savedEmpty'),
+    })),
+)
 function setMeta(key: keyof Metadata, next: unknown) {
   if (!draft.value) return
   draft.value.metadata = { ...draft.value.metadata, [key]: next }
@@ -399,6 +410,11 @@ function onInput(f: Field, raw: unknown) {
             <p v-if="savedTagsChanged" data-test="inspector-saved-changed" class="text-sm text-muted">
               {{ t('shell.library.inspector.savedChanged') }}
             </p>
+            <ul v-if="conflictLines.length" class="max-h-32 overflow-y-auto text-sm text-muted">
+              <li v-for="c in conflictLines" :key="c.key" data-test="inspector-conflict" class="break-words whitespace-pre-line">
+                <span class="font-medium text-highlighted">{{ c.label }}:</span> {{ c.value }}
+              </li>
+            </ul>
           </div>
           <p v-if="dirtyCount > 0" data-test="inspector-dirty" class="text-sm font-semibold text-highlighted">
             {{ t('shell.library.inspector.unsaved', dirtyCount) }}

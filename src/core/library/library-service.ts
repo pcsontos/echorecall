@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RereadCounts, RereadOutcome } from '../shared/types'
+import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RecordingEdit, RereadCounts, RereadOutcome } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
 import { DomainError, FileChangedError, InvalidFilenameError, NotFoundError } from '../shared/errors'
@@ -279,13 +279,20 @@ export class LibraryService {
    * tagging failure leaves the file, its name, and the persisted tags all untouched
    * (vs. rename-first, which would commit the rename and then fail the retag). `metadata`
    * holds only the Tags to change; they are merged into the row's current set, so a client
-   * with an outdated copy never writes old values back. Returns the entry with its final
-   * filename + tag set.
+   * with an outdated copy never writes old values back. If the row no longer holds one of
+   * the values in `base` (a Re-read or another edit has changed it since the client read it),
+   * the edit is refused with {@link FileChangedError}. A bulk edit sends no `base`: it
+   * overwrites on purpose. Returns the entry with its final filename + tag set.
    */
-  async update(id: string, patch: { filename?: string; metadata?: MetadataPatch }): Promise<Generation> {
+  async update(id: string, patch: RecordingEdit): Promise<Generation> {
     let updated = this.get(id) // 404 if missing
     if (patch.filename !== undefined && !slugify(patch.filename)) throw new InvalidFilenameError()
     if (patch.metadata !== undefined) {
+      const saved: MetadataPatch = updated.metadata
+      const outdated = Object.entries(patch.base ?? {}).some(
+        ([tag, value]) => !isDeepStrictEqual(saved[tag as keyof Metadata] ?? null, value ?? null),
+      )
+      if (outdated) throw new FileChangedError(id)
       updated = await this.updateMetadata(id, mergeTags(updated.metadata, patch.metadata))
     }
     if (patch.filename !== undefined) updated = await this.rename(id, patch.filename)

@@ -253,6 +253,40 @@ describe('Tagging a file changed outside EchoRecall', () => {
     expect(service.get(id).metadata.title).toBe('Mine')
   })
 
+  // pcsontos/issue-tracker#255: the Re-read has brought the row up to date, the page has not.
+  it('is refused when the edit was based on another value than the row holds, and writes nothing', async () => {
+    const { id, path } = await save({ title: 'T', artist: 'A' })
+    await editOutside(id, { title: 'T', artist: 'Outside' })
+    await service.rereadAll()
+
+    const outdated = { filename: 'New name', metadata: { artist: 'Mine' }, base: { artist: 'A' } }
+    await expect(service.update(id, outdated)).rejects.toBeInstanceOf(FileChangedError)
+    expect(service.get(id)).toMatchObject({ path, metadata: { title: 'T', artist: 'Outside' } })
+    expect(await fileText(id)).toBe('{"title":"T","artist":"Outside"}')
+
+    await service.update(id, { metadata: { artist: 'Mine' }, base: { artist: 'Outside' } })
+    expect(JSON.parse(await fileText(id))).toEqual({ title: 'T', artist: 'Mine' })
+  })
+
+  it('is refused when a Tag that was empty has got a value, or one that had a value was cleared', async () => {
+    const { id } = await save({ title: 'T', artist: 'A' })
+    await editOutside(id, { title: 'T', genre: 'Outside' })
+    await service.rereadAll()
+    await expect(service.update(id, { metadata: { genre: 'Mine' }, base: { genre: null } })).rejects.toBeInstanceOf(FileChangedError)
+    await expect(service.update(id, { metadata: { artist: 'Mine' }, base: { artist: 'A' } })).rejects.toBeInstanceOf(FileChangedError)
+  })
+
+  it('goes through when only another Tag changed', async () => {
+    const { id } = await save({ title: 'T', artist: 'A', languages: ['eng', 'hun'] })
+    await editOutside(id, { title: 'T', artist: 'Outside', languages: ['eng', 'hun'] })
+    await service.rereadAll()
+    await service.update(id, {
+      metadata: { title: 'Mine', languages: ['ger'], genre: 'G' },
+      base: { title: 'T', languages: ['eng', 'hun'], genre: null },
+    })
+    expect(service.get(id).metadata).toEqual({ title: 'Mine', artist: 'Outside', languages: ['ger'], genre: 'G' })
+  })
+
   it('is never refused after EchoRecall’s own edits and renames', async () => {
     const { id } = await save({ title: 'T' })
     await service.update(id, { metadata: { title: 'One' } })
