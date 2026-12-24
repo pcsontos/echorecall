@@ -1,4 +1,3 @@
-import type { LibraryFilterValues } from '#core'
 import { getLibraryService } from '../../utils/container'
 import { respondError } from '../../utils/errors'
 
@@ -6,8 +5,8 @@ import { respondError } from '../../utils/errors'
 // whatever page or filter the client shows (pcsontos/issue-tracker#205).
 export default defineEventHandler(async (event) => {
   try {
-    const values: LibraryFilterValues = (await getLibraryService()).filterValues()
-    return values
+    const service = await getLibraryService()
+    return service.filterValues()
   } catch (err) {
     return respondError(event, err)
   }
