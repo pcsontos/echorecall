@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import Database from 'better-sqlite3'
-import type { Format, Generation, LibraryQuery, Metadata, Model } from '../shared/types'
+import type { Format, Generation, LibraryFilterValues, LibraryQuery, Metadata, Model } from '../shared/types'
 import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
@@ -108,6 +108,10 @@ const SEARCH_COLUMNS = [
   'tags_extra',
 ] as const
 
+// The languages of a row, one per table row. A corrupt `tags_extra` counts as no languages,
+// instead of failing the whole query; a language stored as text counts as a list of one.
+const LANGUAGES_OF_ROW = `json_each(CASE WHEN json_valid(tags_extra) THEN tags_extra END, '$.languages')`
+
 /** Escape LIKE wildcards so a literal `%`/`_`/`\` in the search term is matched as text. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
@@ -155,9 +159,7 @@ function buildWhere(query: LibraryQuery): { clause: string; params: Record<strin
     // via JSON1's json_each (avoids false positives a bare LIKE would hit). A null
     // or absent tags_extra yields no rows from json_each → the row is excluded.
     params.language = query.language
-    conditions.push(
-      `EXISTS (SELECT 1 FROM json_each(json_extract(tags_extra, '$.languages')) WHERE value = @language)`,
-    )
+    conditions.push(`EXISTS (SELECT 1 FROM ${LANGUAGES_OF_ROW} WHERE value = @language)`)
   }
   // Recording date targets `tag_recorded_at` (the tag the user sets) — distinct from
   // the `from`/`to` above which target `created_at` (generation time). Rows with a
@@ -308,6 +310,15 @@ export class SqliteGenerationRepository implements GenerationRepository {
       .all({ ...params, limit: pageSize, offset }) as GenerationRow[]
 
     return { rows: rows.map(rowToGeneration), total }
+  }
+
+  filterValues(): LibraryFilterValues {
+    const distinct = (sql: string) =>
+      (this.db.prepare(sql).pluck().all() as string[]).filter((value) => value.trim() !== '')
+    return {
+      genres: distinct('SELECT DISTINCT tag_genre FROM generations WHERE tag_genre IS NOT NULL'),
+      languages: distinct(`SELECT DISTINCT value FROM generations, ${LANGUAGES_OF_ROW} WHERE type = 'text'`),
+    }
   }
 
   ids(): string[] {

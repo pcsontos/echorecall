@@ -1,4 +1,4 @@
-import type { AudioProperties, BulkCleanFilter, Generation, LibraryQuery, Metadata, MetadataPatch, RecordingEdit } from '#core/client'
+import type { AudioProperties, BulkCleanFilter, Generation, LibraryFilterValues, LibraryQuery, Metadata, MetadataPatch, RecordingEdit } from '#core/client'
 
 /**
  * A library entry as served by the REST API: the authoritative `path` stays
@@ -78,13 +78,38 @@ export function useLibrary() {
   let latestRead = 0
   let readsRunning = 0
 
-  const load = () => readPage(false)
+  // What the Genre and Language filters offer, from the whole Library
+  // (pcsontos/issue-tracker#205). Read along with every page, which does not wait for it: a
+  // failure is only logged and keeps the last known values.
+  const filterValues = ref<LibraryFilterValues>({ genres: [], languages: [] })
+  let valuesReads = 0
+  let shownValuesRead = 0
+  async function loadFilterValues() {
+    const read = ++valuesReads
+    try {
+      const values = await $fetch<LibraryFilterValues>('/api/library/filter-values')
+      // An earlier read that answers late never replaces a later one's answer.
+      if (read < shownValuesRead) return
+      shownValuesRead = read
+      filterValues.value = values
+    } catch (err) {
+      console.error('[library] reading the filter values failed', err)
+    }
+  }
+
+  const load = () => {
+    loadFilterValues()
+    return readPage(false)
+  }
   /**
    * Read the page again without the user asking: a failure is only logged and keeps the rows
    * shown. Unless it takes the place of a read still running: then those rows may not match
    * the query any more, and the failure shows as usual.
    */
-  const reloadQuietly = () => readPage(readsRunning === 0)
+  const reloadQuietly = () => {
+    loadFilterValues()
+    return readPage(readsRunning === 0)
+  }
 
   async function readPage(quiet: boolean) {
     const read = ++latestRead
@@ -336,6 +361,8 @@ export function useLibrary() {
     error,
     changedOutside,
     query,
+    filterValues,
+    loadFilterValues,
     load,
     reloadQuietly,
     update,

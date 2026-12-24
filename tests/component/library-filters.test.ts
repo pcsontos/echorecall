@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, getQuery } from 'h3'
+import { defineEventHandler, getQuery, setResponseStatus } from 'h3'
 import { defineComponent, h, nextTick } from 'vue'
 import { UApp } from '#components'
 import LibraryPage from '~/pages/library.vue'
@@ -70,6 +70,46 @@ registerEndpoint(
   }),
 )
 
+// The genres and languages of the whole Library, whatever page or filter is shown.
+let failValues = false
+// While set, a read of the values waits for this promise, then answers what it found before.
+let slowValues: Promise<void> | null = null
+registerEndpoint(
+  '/api/library/filter-values',
+  defineEventHandler(async (event) => {
+    if (failValues) {
+      setResponseStatus(event, 500)
+      return { error: { code: 'INTERNAL', message: 'boom' } }
+    }
+    const distinct = (values: unknown[]) => [...new Set(values.filter(Boolean))]
+    const found = {
+      genres: distinct(recordings.map((r) => r.metadata.genre)),
+      languages: distinct(recordings.flatMap((r) => r.metadata.languages ?? [])),
+    }
+    if (slowValues) await slowValues
+    return found
+  }),
+)
+// The inspector's Re-read of r04: the Save is refused, the Re-read brings a new genre.
+registerEndpoint('/api/generations/r04', {
+  method: 'PATCH',
+  handler: defineEventHandler((event) => {
+    setResponseStatus(event, 409)
+    return { error: { code: 'FILE_CHANGED', message: 'changed outside' } }
+  }),
+})
+registerEndpoint('/api/generations/r04', { method: 'GET', handler: () => recordings.find((r) => r.id === 'r04') })
+registerEndpoint('/api/generations/r04/reread', {
+  method: 'POST',
+  handler: defineEventHandler(() => {
+    setGenre('r04', 'Outside')
+    return { outcome: 'updated' }
+  }),
+})
+function setGenre(id: string, genre: string) {
+  recordings = recordings.map((r) => (r.id === id ? { ...r, metadata: { ...r.metadata, genre } } : r))
+}
+
 const COLUMNS_KEY = 'echorecall:viewprefs:libraryTableColumns'
 // Where the column choice was kept while the new screens lived under /v2 (#134).
 const V2_COLUMNS_KEY = 'echorecall:viewprefs:v2LibraryColumns'
@@ -85,6 +125,8 @@ beforeEach(() => {
   ]
   listQueries = []
   slowRead = null
+  failValues = false
+  slowValues = null
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -303,6 +345,97 @@ describe('Library filter chips (#134)', () => {
     await w.find('[data-test="filter-genre-clear"]').trigger('click')
     await settle()
     expect(rowTitles(w)).toEqual(['Lesson 4', 'Lesson 2'])
+  })
+
+  // pcsontos/issue-tracker#205
+  describe('Genre and Language values', () => {
+    const reload = async (w: VueWrapper) => {
+      await pick(w, 'filter-format', 'MP3')
+      await w.find('[data-test="filter-format-clear"]').trigger('click')
+      await settle()
+    }
+
+    it('come from the whole Library, not only the loaded page, in alphabetical order', async () => {
+      recordings = Array.from({ length: 25 }, (_, i) => recording(i + 1))
+      recordings[24]!.metadata = { title: 'Last', genre: 'Útinapló', languages: ['hu', 'de'] }
+      recordings[23]!.metadata = { title: 'Last but one', genre: 'Vers' }
+      const w = await mountPage()
+      expect(w.find('[data-test="page-status"]').text()).toBe('1 / 2')
+      expect(await menuLabels(w, 'filter-genre')).toEqual(['Útinapló', 'Vers'])
+      expect(await menuLabels(w, 'filter-language')).toEqual(['de', 'hu'])
+
+      await pick(w, 'filter-genre', 'Útinapló')
+      expect(rowTitles(w)).toEqual(['Last'])
+    })
+
+    it('are read again with the table; a filter whose value is gone stays on its chip', async () => {
+      const w = await mountPage()
+      await pick(w, 'filter-genre', 'Podcast')
+      setGenre('r04', 'Interview')
+      await pick(w, 'filter-format', 'WAV')
+
+      expect(await menuLabels(w, 'filter-genre')).toEqual(['Interview', 'Lesson'])
+      expect(w.find('[data-test="filter-genre"]').text()).toBe('Műfaj: Podcast')
+      expect(rowTitles(w)).toEqual([])
+      await w.find('[data-test="filter-genre-clear"]').trigger('click')
+      await settle()
+      expect(rowTitles(w)).toEqual(['Lesson 4'])
+    })
+
+    it('are read again after the Re-read of the open Recording', async () => {
+      const w = await mountPage()
+      await w.find('[data-test="library-row"]').trigger('click')
+      await settle()
+      await w.find('[data-test="field-title"]').setValue('Mine')
+      await settle()
+      await w.find('[data-test="inspector-save"]').trigger('click')
+      await settle()
+      const reads = listQueries.length
+      await w.find('[data-test="inspector-reread"]').trigger('click')
+      await settle()
+
+      expect(await menuLabels(w, 'filter-genre')).toEqual(['Lesson', 'Outside'])
+      // The table itself is not read again.
+      expect(listQueries.length).toBe(reads)
+    })
+
+    it('stay as last known when they cannot be read, without touching the table, and come with the next load', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        failValues = true
+        const w = await mountPage()
+        expect(rowTitles(w)).toHaveLength(4)
+        expect(w.find('[data-test="library-error"]').exists()).toBe(false)
+        expect(await menuLabels(w, 'filter-genre')).toEqual(['Nincs választható érték'])
+        expect(log.mock.calls.some(([m]) => String(m).includes('filter values'))).toBe(true)
+
+        failValues = false
+        await reload(w)
+        expect(await menuLabels(w, 'filter-genre')).toEqual(['Lesson', 'Podcast'])
+
+        failValues = true
+        setGenre('r04', 'Interview')
+        await reload(w)
+        expect(await menuLabels(w, 'filter-genre')).toEqual(['Lesson', 'Podcast'])
+        expect(rowTitles(w)).toHaveLength(4)
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it('are the latest ones, even when an earlier read answers later', async () => {
+      let answerSlow!: () => void
+      slowValues = new Promise((r) => (answerSlow = r))
+      const w = await mountPage()
+      // The table does not wait for the values.
+      expect(rowTitles(w)).toHaveLength(4)
+      slowValues = null
+      setGenre('r04', 'Interview')
+      await reload(w)
+      answerSlow()
+      await settle()
+      expect(await menuLabels(w, 'filter-genre')).toEqual(['Interview', 'Lesson'])
+    })
   })
 
   it('narrows by recording Date range, and ✕ clears it', async () => {

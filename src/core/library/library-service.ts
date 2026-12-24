@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AudioProperties, Format, Generation, LibraryQuery, Metadata, MetadataPatch, Model, RecordingEdit, RereadCounts, RereadOutcome } from '../shared/types'
+import type { AudioProperties, Format, Generation, LibraryFilterValues, LibraryQuery, Metadata, MetadataPatch, Model, RecordingEdit, RereadCounts, RereadOutcome } from '../shared/types'
 import type { AudioPropertiesReader } from './audio-properties'
 import { newId } from '../shared/ids'
 import { DomainError, FileChangedError, InvalidFilenameError, NotFoundError } from '../shared/errors'
@@ -167,6 +167,10 @@ export class LibraryService {
    */
   list(query: LibraryQuery = {}): LibraryListResult {
     return this.repo.list(query)
+  }
+
+  filterValues(): LibraryFilterValues {
+    return this.repo.filterValues()
   }
 
   get(id: string): Generation {

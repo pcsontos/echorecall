@@ -55,6 +55,9 @@ registerEndpoint('/api/generations', defineEventHandler(async (event) => {
   }
   return { generations: recordings.slice((page - 1) * pageSize, page * pageSize), total: recordings.length, page, pageSize }
 }))
+// What the Library's Genre and Language filters offer.
+let genres: string[] = []
+registerEndpoint('/api/library/filter-values', () => ({ genres, languages: [] }))
 // r1 read on its own, as after an outside edit.
 registerEndpoint('/api/generations/r1', () => ({ ...recording('r1', 'One'), metadata: { title: 'One', artist: 'Outside' } }))
 registerEndpoint('/api/library/reread', {
@@ -98,6 +101,7 @@ let wrapper: VueWrapper | undefined
 beforeEach(() => {
   useColorModeMock.mockReturnValue({ preference: 'system', value: 'light' })
   recordings = [recording('r1', 'One'), recording('r2', 'Two')]
+  genres = ['Lesson']
   runs = 0
   listReads = 0
   listFails = () => false
@@ -151,6 +155,20 @@ describe('the Re-read at a full page load', () => {
     expect(listReads).toBe(2)
     expect(w.find('[data-test="library-table"]').text()).toContain('One, outside')
     expect(document.body.querySelector('[role="alert"], [data-test="reread-dialog"]')).toBeNull()
+  })
+
+  // pcsontos/issue-tracker#205
+  it('brings new values to the Genre filter too', async () => {
+    const w = await openApp('/library')
+    genres = ['Lesson', 'Outside']
+    finish({ updated: 1 })
+    await settle()
+
+    await w.find('[data-test="filter-genre"]').trigger('keydown', { key: 'Enter' })
+    await settle()
+    // Closed menus stay in the tree, empty.
+    const menu = w.findAllComponents({ name: 'DropdownMenuContent' }).find((m) => m.html() !== '')
+    expect(menu?.findAll('[role="menuitemcheckbox"]').map((i) => i.text())).toEqual(['Lesson', 'Outside'])
   })
 
   it('keeps the selection and the unsaved edits', async () => {
