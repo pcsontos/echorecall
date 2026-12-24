@@ -483,6 +483,7 @@
         "discard": "Elvetés",
         "rename": "Fájl átnevezése",
         "savedChanged": "A mentett címkék megváltoztak; a mentetlen módosításaid megmaradtak.",
+        "savedEmpty": "(üres)",
         "rereadFailed": "A fájl nem olvasható. Semmi nem lett mentve.",
         "filenameEmpty": "A fájlnév nem lehet üres."
       },

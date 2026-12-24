@@ -10,7 +10,7 @@ import { toGenerationDto } from '../../server/utils/serialize'
 import { useLibrary } from '../../app/composables/useLibrary'
 import { rereadRecording } from '../../app/composables/useRereadRun'
 import { useTagDrafts } from '../../app/composables/useTagDrafts'
-import type { MetadataPatch } from '../../src/core/shared/types'
+import type { RecordingEdit } from '../../src/core/shared/types'
 
 // 006 · US5 / R-DRAFTS + R-TAGS (FR-019/SC-010) — the inspector's staged-edit buffer.
 // Integration: drive useTagDrafts against the REAL LibraryService (SQLite, no tagger →
@@ -47,7 +47,7 @@ beforeEach(() => {
   service = new LibraryService(repo, new FileAudioStore('/tmp'))
   g.$fetch = async (
     url: string,
-    opts?: { method?: string; query?: Record<string, unknown>; body?: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch } },
+    opts?: { method?: string; query?: Record<string, unknown>; body?: RecordingEdit },
   ) => {
     const method = opts?.method ?? 'GET'
     if (url === '/api/generations') {

@@ -1,4 +1,4 @@
-import type { Metadata, MetadataPatch } from '#core/client'
+import type { Metadata, MetadataPatch, RecordingEdit } from '#core/client'
 import type { LibraryItem } from './useLibrary'
 import { splitFilename } from '../utils/splitFilename'
 
@@ -23,11 +23,13 @@ interface DraftEntry {
   draft: TagDraft
   /** Whether the saved Tags changed under these unsaved edits (a Re-read, a bulk retag). */
   savedTagsChanged: boolean
+  /** The edited Tags whose own saved value changed under the edit. */
+  conflicts: (keyof Metadata)[]
 }
 
 export interface UseTagDraftsOptions {
   /** Commit path — the page passes `useLibrary.update`; truthy result == success. */
-  update: (id: string, patch: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch }) => Promise<unknown>
+  update: (id: string, patch: RecordingEdit) => Promise<unknown>
 }
 
 function clone<T>(value: T): T {
@@ -50,7 +52,8 @@ function tagEdits({ base, draft }: DraftEntry): MetadataPatch {
 
 /** Put the unsaved edits of an entry on top of the new saved values. */
 function rebase(entry: DraftEntry, base: TagDraft): DraftEntry {
-  const edits = Object.entries(tagEdits(entry)).map(([k, v]) => [k, v ?? undefined])
+  const edited = tagEdits(entry)
+  const edits = Object.entries(edited).map(([k, v]) => [k, v ?? undefined])
   return {
     base,
     draft: {
@@ -58,6 +61,9 @@ function rebase(entry: DraftEntry, base: TagDraft): DraftEntry {
       metadata: { ...clone(base.metadata), ...Object.fromEntries(edits) },
     },
     savedTagsChanged: entry.savedTagsChanged || !same(entry.base.metadata, base.metadata),
+    conflicts: (Object.keys(edited) as (keyof Metadata)[]).filter(
+      (k) => entry.conflicts.includes(k) || !same(entry.base.metadata[k], base.metadata[k]),
+    ),
   }
 }
 
@@ -71,12 +77,14 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     return entry.draft.filenameBase !== entry.base.filenameBase || Object.keys(tagEdits(entry)).length > 0
   }
 
-  // Undoing the edits by hand settles the notice: it must not come back with a later edit.
+  // Undoing an edit by hand settles its notice: it must not come back with a later edit.
   watch(
     entries,
     (all) => {
       for (const entry of Object.values(all)) {
         if (entry.savedTagsChanged && !entryIsDirty(entry)) entry.savedTagsChanged = false
+        const open = entry.conflicts.filter((k) => k in tagEdits(entry))
+        if (open.length < entry.conflicts.length) entry.conflicts = open
       }
     },
     { deep: true },
@@ -98,7 +106,7 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     const existing = entries.value[id]
     const base = snapshot(item)
     if (!existing) {
-      entries.value = { ...entries.value, [id]: { base, draft: clone(base), savedTagsChanged: false } }
+      entries.value = { ...entries.value, [id]: { base, draft: clone(base), savedTagsChanged: false, conflicts: [] } }
     } else if (!same(base, existing.base)) {
       const dirty = entryIsDirty(existing)
       const entry = rebase(existing, base)
@@ -122,20 +130,28 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     return isDirty(id) && entries.value[id]!.savedTagsChanged
   }
 
+  /** The edited Tags whose own saved value changed under the edit: a Save overwrites that value. */
+  function conflicts(id: string): (keyof Metadata)[] {
+    const entry = entries.value[id]
+    if (!entry) return []
+    const edits = tagEdits(entry)
+    return entry.conflicts.filter((k) => k in edits)
+  }
+
   const dirtyCount = computed(() => Object.values(entries.value).filter(entryIsDirty).length)
 
   /**
    * Commit the active recording's draft via the injected `update`, sending only the
-   * changed parts: the new filename and/or the edited Tags, these with the saved values they were
-   * edited from, so the server can refuse an outdated edit. A no-op (nothing changed) succeeds without a
-   * request. The draft is cleared on success; on failure it is kept so the edits and
+   * changed parts: the new filename and/or the edited Tags. These go with the saved values
+   * the draft last knew, so the server can refuse an outdated edit. A no-op (nothing changed)
+   * succeeds without a request. The draft is cleared on success; on failure it is kept so the edits and
    * the dirty state survive for a retry.
    */
   async function commit(id: string): Promise<{ ok: boolean }> {
     const entry = entries.value[id]
     if (!entry || !entryIsDirty(entry)) return { ok: true }
 
-    const patch: { filename?: string; metadata?: MetadataPatch; base?: MetadataPatch } = {}
+    const patch: RecordingEdit = {}
     if (entry.draft.filenameBase !== entry.base.filenameBase) {
       patch.filename = entry.draft.filenameBase
     }
@@ -159,5 +175,5 @@ export function useTagDrafts(options: UseTagDraftsOptions) {
     forget(id)
   }
 
-  return { draftFor, baseFor, isDirty, savedTagsChanged, dirtyCount, commit, discard }
+  return { draftFor, baseFor, isDirty, savedTagsChanged, conflicts, dirtyCount, commit, discard }
 }

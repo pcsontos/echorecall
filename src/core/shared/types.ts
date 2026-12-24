@@ -74,6 +74,17 @@ export interface Metadata {
 /** A change to some of a Recording's Tags: a value sets the Tag, `null` clears it, the rest stay. */
 export type MetadataPatch = { [K in keyof Metadata]?: Metadata[K] | null }
 
+/** An edit of a Recording: a new filename and/or some of its Tags. */
+export interface RecordingEdit {
+  filename?: string
+  metadata?: MetadataPatch
+  /**
+   * The saved values the client last knew for the Tags in `metadata`, `null` for an empty one.
+   * The edit is refused when the row holds others by now; without `base` it overwrites.
+   */
+  base?: MetadataPatch
+}
+
 /**
  * 006 · R-AUDIOPROPS — read-only audio properties computed on read from the stored
  * file (taglib `audioProperties`). Never persisted, never edited; missing/unreadable

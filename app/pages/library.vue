@@ -138,19 +138,26 @@ const drafts = useTagDrafts({ update })
 // writes reactive state mid-render; draftFor returns the same object for a Recording that
 // already has edits.
 const activeDraft = ref<TagDraft | null>(null)
+// Why the last Save failed, kept with its Recording: another one may be opened meanwhile.
+const saveFailure = ref<{ id: string; message: string; offerReread: boolean } | null>(null)
 function seedDraft() {
   const item = activeItem.value
+  const before = item && drafts.baseFor(item.id)
   activeDraft.value = item ? drafts.draftFor(item.id, item) : null
+  // New saved values came in under the edit (e.g. the start-up Re-read has ended): a Save
+  // refused because the old ones were outdated can be tried again.
+  if (before && drafts.baseFor(item.id) !== before && saveFailure.value?.id === item.id && saveFailure.value.offerReread) {
+    saveFailure.value = null
+  }
 }
 watch(activeItem, seedDraft, { immediate: true })
 const activeBase = computed(() => (activeDraft.value && activeItem.value ? drafts.baseFor(activeItem.value.id) : null))
 const activeDirty = computed(() => (activeItem.value ? drafts.isDirty(activeItem.value.id) : false))
 
 const saving = ref(false)
-// Why the last Save failed, kept with its Recording: another one may be opened meanwhile.
-const saveFailure = ref<{ id: string; message: string; offerReread: boolean } | null>(null)
 const activeFailure = computed(() => (saveFailure.value?.id === activeItem.value?.id ? saveFailure.value : null))
 const activeSavedChanged = computed(() => (activeItem.value ? drafts.savedTagsChanged(activeItem.value.id) : false))
+const activeConflicts = computed(() => (activeItem.value ? drafts.conflicts(activeItem.value.id) : []))
 const inspector = ref<{ focusSave: () => void } | null>(null)
 async function save() {
   const id = activeItem.value?.id
@@ -652,6 +659,7 @@ async function step(go: typeof gotoNext) {
         :save-error="activeFailure?.message ?? null"
         :offer-reread="activeFailure?.offerReread ?? false"
         :saved-tags-changed="activeSavedChanged"
+        :conflicts="activeConflicts"
         @prev="step(gotoPrev)"
         @next="step(gotoNext)"
         @save="save"

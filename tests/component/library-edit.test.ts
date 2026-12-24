@@ -6,6 +6,7 @@ import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import { clearNuxtState } from '#imports'
 import LibraryPage from '~/pages/library.vue'
+import { useStartupReread } from '~/composables/useStartupReread'
 
 // #133: editing a Recording's Tags in the inspector, and the inspector's Visible fields
 // dialog, tested at the page seam (#113): mount /library and fake only the HTTP API.
@@ -113,6 +114,8 @@ for (const id of ['r01', 'r02', 'r03']) {
   })
 }
 
+registerEndpoint('/api/library/reread', { method: 'POST', handler: () => ({ updated: 1, unchanged: 0, unreadable: 0 }) })
+
 const FIELDS_KEY = 'echorecall:viewprefs:inspectorFields'
 
 let wrapper: VueWrapper | undefined
@@ -129,7 +132,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
-  clearNuxtState('reread-run')
+  clearNuxtState(['reread-run', 'startup-reread-changed'])
 })
 
 const Host = defineComponent({
@@ -538,6 +541,36 @@ describe('Library: a file changed outside EchoRecall (pcsontos/issue-tracker#247
     await press(w, 'inspector-save')
     expect(saveError(w).exists()).toBe(false)
     expect(recordings[0]!.metadata).toEqual({ title: 'Mine', artist: 'Outside' })
+  })
+
+  it('shows the new saved value of each Tag in conflict, also of a cleared one', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    await input(w, 'text').setValue('My notes')
+    await input(w, 'album').setValue('Mine')
+    await settle()
+    outside = { r03: { title: 'Lesson 3', artist: 'Outside', notes: 'Their notes' } }
+    await press(w, 'inspector-save')
+    await press(w, 'inspector-reread')
+    const shown = w.findAll('[data-test="inspector-conflict"]').map((c) => c.text())
+    expect(shown).toEqual(['Jegyzet: Their notes', 'Album: (üres)'])
+    expect(notice(w).element.closest('[role="status"]')!.textContent).toContain('Their notes')
+  })
+
+  it('drops the refused Save once the start-up Re-read has brought in the new values', async () => {
+    const w = await mountPage()
+    await openRow(w, 0)
+    recordings = recordings.map((r) => (r.id === 'r03' ? { ...r, metadata: { title: 'Outside' } } : r))
+    await input(w, 'title').setValue('Mine')
+    await settle()
+    await press(w, 'inspector-save')
+    expect(offer(w).exists()).toBe(true)
+
+    await useStartupReread().run()
+    await settle()
+    expect(saveError(w).exists()).toBe(false)
+    expect(notice(w).exists()).toBe(true)
+    expect(value(w, 'title')).toBe('Mine')
   })
 
   it('a Re-read after a refused Save also refreshes a Recording that has left the page', async () => {
