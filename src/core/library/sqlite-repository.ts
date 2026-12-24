@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import Database from 'better-sqlite3'
-import type { Format, Generation, LibraryQuery, Metadata, Model } from '../shared/types'
+import type { Format, Generation, LibraryFilterValues, LibraryQuery, Metadata, Model } from '../shared/types'
 import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
@@ -308,6 +308,20 @@ export class SqliteGenerationRepository implements GenerationRepository {
       .all({ ...params, limit: pageSize, offset }) as GenerationRow[]
 
     return { rows: rows.map(rowToGeneration), total }
+  }
+
+  filterValues(): LibraryFilterValues {
+    const distinct = (sql: string) =>
+      (this.db.prepare(sql).pluck().all() as string[]).filter((value) => value.trim() !== '')
+    return {
+      genres: distinct('SELECT DISTINCT tag_genre FROM generations WHERE tag_genre IS NOT NULL'),
+      // json_valid: a corrupt tags_extra must not empty the menus.
+      languages: distinct(
+        `SELECT DISTINCT value FROM generations,
+           json_each(CASE WHEN json_valid(tags_extra) THEN json_extract(tags_extra, '$.languages') END)
+         WHERE type = 'text'`,
+      ),
+    }
   }
 
   ids(): string[] {

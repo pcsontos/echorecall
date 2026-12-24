@@ -162,6 +162,12 @@ export interface BulkCleanFilter {
   voiceId?: string
 }
 
+/** The distinct genres and languages in the whole Library, as stored: what the filter menus offer. */
+export interface LibraryFilterValues {
+  genres: string[]
+  languages: string[]
+}
+
 /** Composable server-side library query (search + filter + sort + pagination). */
 export interface LibraryQuery {
   /** Free-text LIKE over title, source text, tags, and filename. */

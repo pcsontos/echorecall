@@ -27,12 +27,15 @@ const SORTS = [
 ] as const
 const ORDERS = ['asc', 'desc'] as const
 
-/** First non-empty string value of a query param, else undefined. */
-function str(value: unknown): string | undefined {
+/** First value of a query param exactly as sent, else undefined when missing or blank. */
+function exact(value: unknown): string | undefined {
   const v = Array.isArray(value) ? value[0] : value
-  if (typeof v !== 'string') return undefined
-  const trimmed = v.trim()
-  return trimmed === '' ? undefined : trimmed
+  return typeof v === 'string' && v.trim() !== '' ? v : undefined
+}
+
+/** Like {@link exact}, without the spaces around it. */
+function str(value: unknown): string | undefined {
+  return exact(value)?.trim()
 }
 
 /** Positive integer value of a query param, else undefined. */
@@ -63,8 +66,9 @@ export default defineEventHandler(async (event) => {
       page: posInt(raw.page),
       pageSize: posInt(raw.pageSize),
       // 006 · R-FILTER — additive, read-only filters over already-existing columns.
-      genre: str(raw.genre),
-      language: str(raw.language),
+      // Genre and language are not trimmed: a stored value may have spaces around it.
+      genre: exact(raw.genre),
+      language: exact(raw.language),
       recordedFrom: str(raw.recordedFrom),
       recordedTo: str(raw.recordedTo),
     }

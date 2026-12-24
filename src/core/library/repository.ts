@@ -2,6 +2,7 @@ import type {
   BulkCleanFilter,
   Format,
   Generation,
+  LibraryFilterValues,
   LibraryQuery,
   Metadata,
   Model,
@@ -55,6 +56,11 @@ export interface GenerationRepository {
    * full (unpaginated) `total`. An empty query lists everything newest-first.
    */
   list(query?: LibraryQuery): LibraryListResult
+  /**
+   * The distinct genres and languages of the whole Library, unordered and as stored (the
+   * filters match exactly); blank values are left out.
+   */
+  filterValues(): LibraryFilterValues
   /** Every id in the Library, newest first. */
   ids(): string[]
   get(id: string): Generation | undefined

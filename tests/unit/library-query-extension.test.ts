@@ -253,3 +253,43 @@ describe('R-FILTER — back-compat', () => {
     expect(repo.list().total).toBe(3)
   })
 })
+
+// pcsontos/issue-tracker#205: what the Library's Genre and Language filter menus offer.
+describe('filterValues — the genres and languages in the whole Library', () => {
+  it('returns each value once, and each language of a Recording on its own', () => {
+    const repo = makeRepo()
+    seed(repo)
+    const { genres, languages } = repo.filterValues()
+    expect(genres.sort()).toEqual(['Podcast', 'Speech'])
+    expect(languages.sort()).toEqual(['eng', 'fra', 'hun'])
+  })
+
+  it('reaches past one page of Recordings', () => {
+    const repo = makeRepo()
+    for (let i = 0; i < 150; i++) {
+      repo.insert(rec({ id: `r${i}`, path: `audio/r${i}.mp3`, metadata: { genre: `Genre ${i}`, languages: [`l${i}`] } }))
+    }
+    expect(repo.filterValues().genres).toHaveLength(150)
+    expect(repo.filterValues().languages).toHaveLength(150)
+  })
+
+  it('leaves out empty and blank values, and keeps the others exactly as stored', () => {
+    const repo = makeRepo()
+    const add = (id: string, metadata: Metadata) => repo.insert(rec({ id, path: `audio/${id}.mp3`, metadata }))
+    add('a', { genre: 'Podcast ', languages: ['', 'hu', ' '] })
+    add('b', { genre: 'Podcast', languages: [' hu'] })
+    add('c', { genre: '' })
+    add('d', { genre: ' \t' })
+    add('e', {})
+    const { genres, languages } = repo.filterValues()
+    expect(genres.sort()).toEqual(['Podcast', 'Podcast '])
+    expect(languages.sort()).toEqual([' hu', 'hu'])
+    // Every value offered finds its own Recordings.
+    expect(repo.list({ genre: 'Podcast ' }).rows.map((r) => r.id)).toEqual(['a'])
+    expect(repo.list({ language: ' hu' }).rows.map((r) => r.id)).toEqual(['b'])
+  })
+
+  it('returns nothing for an empty Library', () => {
+    expect(makeRepo().filterValues()).toEqual({ genres: [], languages: [] })
+  })
+})

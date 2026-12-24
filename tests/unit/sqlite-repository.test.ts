@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import type { NewGenerationRecord } from '../../src/core/library/repository'
 
@@ -76,6 +77,27 @@ describe('SqliteGenerationRepository', () => {
     } finally {
       repo.close()
       await rm(base, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('filterValues over a corrupt row (pcsontos/issue-tracker#205)', () => {
+  it('still returns the values of the other Recordings', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'echorecall-corrupt-'))
+    const dbPath = join(dir, 'echorecall.db')
+    const repo = new SqliteGenerationRepository(dbPath)
+    try {
+      repo.insert(rec({ id: 'a', metadata: { genre: 'Lesson', languages: ['hu'] } }))
+      repo.insert(rec({ id: 'b', metadata: { genre: 'Podcast', languages: ['en'] } }))
+      const raw = new Database(dbPath)
+      raw.prepare("UPDATE generations SET tags_extra = '{broken' WHERE id = 'b'").run()
+      raw.close()
+      const { genres, languages } = repo.filterValues()
+      expect(genres.sort()).toEqual(['Lesson', 'Podcast'])
+      expect(languages).toEqual(['hu'])
+    } finally {
+      repo.close()
+      await rm(dir, { recursive: true, force: true })
     }
   })
 })

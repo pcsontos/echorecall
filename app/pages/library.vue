@@ -19,7 +19,7 @@ import type { BulkChange } from '../components/library/BulkTagDialog.vue'
 // #138 library cleanup from the header's ⋯ menu.
 // Dropped from the old /library on purpose (not in Paper): the resizable split, the
 // hide-inspector toggle, the status bar and the inspector's Play button.
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const {
   items,
@@ -27,6 +27,8 @@ const {
   error,
   changedOutside,
   query,
+  filterValues,
+  loadFilterValues,
   load,
   reloadQuietly,
   hasPrev,
@@ -86,19 +88,10 @@ watch(search, (value) => {
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
 // --- Filter chips (#134) --------------------------------------------------------------
-// Genre and Language offer every value seen on a page read so far (the API has no list of
-// them), so narrowing the table does not take the other values off the menu.
-const seenGenres = ref(new Set<string>())
-const seenLanguages = ref(new Set<string>())
-watch(items, (list) => {
-  for (const i of list) {
-    if (i.metadata?.genre) seenGenres.value.add(i.metadata.genre)
-    for (const l of i.metadata?.languages ?? []) seenLanguages.value.add(l)
-  }
-})
-const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b))
-const genreOptions = computed(() => sorted(seenGenres.value))
-const languageOptions = computed(() => sorted(seenLanguages.value))
+// Genre and Language offer the values of the whole Library, whatever the other filters are.
+const sorted = (values: string[]) => [...values].sort((a, b) => a.localeCompare(b, locale.value))
+const genreOptions = computed(() => sorted(filterValues.value.genres))
+const languageOptions = computed(() => sorted(filterValues.value.languages))
 // Whether the table shows a narrowed Library (its empty state then says nothing matched).
 const filtered = computed(() => {
   const q = query.value
@@ -191,6 +184,8 @@ async function rereadActive() {
     if ((await rereadRecording(id)) === 'unreadable') {
       saveFailure.value = { id, message: t('shell.library.inspector.rereadFailed'), offerReread: false }
     } else {
+      // The page is not read again, only this Recording and what the filters offer.
+      loadFilterValues()
       saveFailure.value = (await refreshShown(id)) ? null : { id, message: t('library.loadError'), offerReread: false }
     }
   } finally {

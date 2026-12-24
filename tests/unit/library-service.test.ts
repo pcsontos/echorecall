@@ -80,6 +80,7 @@ describe('LibraryService', () => {
         throw new Error('db down')
       },
       list: () => ({ rows: [], total: 0 }),
+      filterValues: () => ({ genres: [], languages: [] }),
       ids: () => [],
       get: () => undefined,
       fileStamp: () => undefined,
