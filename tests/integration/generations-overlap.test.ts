@@ -1,0 +1,238 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { LibraryService } from '../../src/core/library/library-service'
+import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
+import { FileAudioStore } from '../../src/core/library/audio-store'
+import { FileChangedError, NotFoundError } from '../../src/core/shared/errors'
+import type { Format, Metadata } from '../../src/core/shared/types'
+
+// pcsontos/issue-tracker#254: calls for one Recording that overlap, at the service seam, over
+// real SQLite and real files. The tag library is faked: a "file" here is its Tags as JSON.
+const write = async (_format: Format, _audio: Buffer, metadata: Metadata) => ({
+  bytes: Buffer.from(JSON.stringify(metadata)),
+  skipped: [],
+})
+const tag = vi.fn(write)
+const readTags = vi.fn(async (_format: Format, bytes: Buffer): Promise<Metadata> => JSON.parse(bytes.toString()))
+
+let dir: string
+let service: LibraryService
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'echorecall-overlap-'))
+  const repo = new SqliteGenerationRepository(join(dir, 'echorecall.db'))
+  service = new LibraryService(repo, new FileAudioStore(dir), undefined, undefined, { tag }, undefined, readTags)
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  tag.mockReset().mockImplementation(write)
+  await rm(dir, { recursive: true, force: true })
+})
+
+const save = (title: string, format: Format = 'mp3') =>
+  service.save({ text: 'Source', voiceId: 'nova', format, metadata: { title } }, Buffer.from('{}'))
+const fileTags = async (path: string) => JSON.parse((await readFile(join(dir, path))).toString())
+const audioFiles = async () =>
+  (await readdir(join(dir, 'audio'), { recursive: true })).filter((name) => name.endsWith('.mp3'))
+
+async function writeOutside(path: string, metadata: Metadata) {
+  await writeFile(join(dir, path), JSON.stringify(metadata))
+  const later = new Date(Date.now() + 60_000)
+  await utimes(join(dir, path), later, later)
+}
+
+/** Holds the next tagging until `release` is called; `started` resolves once it has begun. */
+function holdTagging() {
+  const started = Promise.withResolvers<null>()
+  const gate = Promise.withResolvers<null>()
+  tag.mockImplementationOnce(async (...args) => {
+    started.resolve(null)
+    await gate.promise
+    return write(...args)
+  })
+  return { started: started.promise, release: () => gate.resolve(null) }
+}
+
+/** Long enough for a call that does not wait for the held one to finish. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+describe('Overlapping calls for one Recording', () => {
+  it('keeps both of two edits of different Tags', async () => {
+    const { id, path } = await save('T')
+    const held = holdTagging()
+    const first = service.update(id, { metadata: { artist: 'A' } })
+    await held.started
+    const second = service.update(id, { metadata: { album: 'B' } })
+    await settle()
+    held.release()
+    await Promise.all([first, second])
+
+    expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'A', album: 'B' })
+    expect(await fileTags(path)).toEqual({ title: 'T', artist: 'A', album: 'B' })
+  })
+
+  it('does not refuse an edit that starts when the first has written the file but not yet the row', async () => {
+    const { id } = await save('T')
+    const written = Promise.withResolvers<null>()
+    const gate = Promise.withResolvers<null>()
+    const saveAt = FileAudioStore.prototype.saveAt
+    vi.spyOn(FileAudioStore.prototype, 'saveAt').mockImplementationOnce(async function (this: FileAudioStore, ...args) {
+      await saveAt.apply(this, args)
+      written.resolve(null)
+      await gate.promise
+    })
+    const first = service.update(id, { metadata: { artist: 'A' } })
+    await written.promise
+    const second = service.update(id, { metadata: { album: 'B' } })
+    second.catch(() => {})
+    await settle()
+    gate.resolve(null)
+
+    await Promise.all([first, second])
+    expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'A', album: 'B' })
+  })
+
+  it('still refuses an edit after an outside change, and a refused or failed edit does not block the next', async () => {
+    const { id, path } = await save('T')
+    await writeOutside(path, { title: 'Outside' })
+    const refused = service.update(id, { metadata: { artist: 'A' } })
+    const reread = service.reread(id)
+    tag.mockRejectedValueOnce(new Error('tagging failed'))
+    const failed = service.update(id, { metadata: { artist: 'A' } })
+    const last = service.update(id, { metadata: { album: 'B' } })
+
+    const results = await Promise.allSettled([refused, reread, failed, last])
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'rejected', 'fulfilled'])
+    expect(results[0]).toMatchObject({ reason: expect.any(FileChangedError) })
+    expect(service.get(id).metadata).toEqual({ title: 'Outside', album: 'B' })
+  })
+
+  it('does not overwrite a file another tool changes during the tagging', async () => {
+    const { id, path } = await save('T')
+    const held = holdTagging()
+    const edit = service.update(id, { metadata: { artist: 'A' } })
+    await held.started
+    await writeOutside(path, { title: 'Outside' })
+    held.release()
+
+    await expect(edit).rejects.toBeInstanceOf(FileChangedError)
+    expect(await fileTags(path)).toEqual({ title: 'Outside' })
+    expect(service.get(id).metadata).toEqual({ title: 'T' })
+  })
+
+  it('makes a Re-read wait for the running edit', async () => {
+    const { id, path } = await save('T')
+    const held = holdTagging()
+    const edit = service.update(id, { metadata: { artist: 'A' } })
+    edit.catch(() => {})
+    await held.started
+    await writeOutside(path, { title: 'Outside' })
+    const reread = service.reread(id)
+    await settle()
+    expect(service.get(id).metadata).toEqual({ title: 'T' })
+    held.release()
+
+    await expect(edit).rejects.toBeInstanceOf(FileChangedError)
+    expect(await reread).toBe('updated')
+    expect(service.get(id).metadata).toEqual({ title: 'Outside' })
+    expect(await fileTags(path)).toEqual({ title: 'Outside' })
+  })
+
+  it.each(['aac', 'pcm'] as const)('does not write a %s file at all, as it cannot hold Tags', async (format) => {
+    const { id } = await save('T', format)
+    const saveAt = vi.spyOn(FileAudioStore.prototype, 'saveAt')
+    await service.update(id, { metadata: { artist: 'A' } })
+    expect(saveAt).not.toHaveBeenCalled()
+    expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'A' })
+  })
+
+  it('renames after a running edit, without leaving a file under the old name', async () => {
+    const { id } = await save('T')
+    const held = holdTagging()
+    const edit = service.update(id, { metadata: { artist: 'A' } })
+    await held.started
+    const rename = service.rename(id, 'New name')
+    await settle()
+    held.release()
+    await Promise.all([edit, rename])
+
+    expect(await audioFiles()).toEqual([expect.stringMatching(/new-name\.mp3$/)])
+    expect(await fileTags(service.get(id).path)).toEqual({ title: 'T', artist: 'A' })
+  })
+
+  it('does not make edits of another Recording wait', async () => {
+    const one = await save('One')
+    const two = await save('Two')
+    const held = holdTagging()
+    const first = service.update(one.id, { metadata: { artist: 'A' } })
+    await held.started
+    await service.update(two.id, { metadata: { artist: 'B' } })
+    expect(service.get(one.id).metadata.artist).toBeUndefined()
+    held.release()
+    await first
+  })
+})
+
+describe('Deleting a Recording while it is being edited', () => {
+  it('lets the edit finish, then deletes the row and the file', async () => {
+    const { id } = await save('T')
+    const held = holdTagging()
+    const edit = service.update(id, { metadata: { artist: 'A' } })
+    await held.started
+    const removal = service.delete(id)
+    await settle()
+    held.release()
+    await Promise.all([edit, removal])
+
+    expect(() => service.get(id)).toThrow(NotFoundError)
+    expect(await audioFiles()).toEqual([])
+  })
+
+  it('leaves no file behind when a bulk clean removes the row during the tagging', async () => {
+    const { id } = await save('T')
+    const held = holdTagging()
+    const edit = service.update(id, { metadata: { artist: 'A' } })
+    edit.catch(() => {})
+    await held.started
+    const clean = service.bulkClean({ voiceId: 'nova' })
+    await settle()
+    held.release()
+
+    expect(await clean).toEqual({ deleted: 1, ids: [id] })
+    await expect(edit).rejects.toBeInstanceOf(NotFoundError)
+    expect(await audioFiles()).toEqual([])
+  })
+
+  it.each([1, 2])('reports the Recording as gone when a bulk clean removes the row during file check %i', async (check) => {
+    const { id } = await save('T')
+    const stampAt = FileAudioStore.prototype.stampAt
+    let calls = 0
+    let clean: Promise<unknown> | undefined
+    vi.spyOn(FileAudioStore.prototype, 'stampAt').mockImplementation(async function (this: FileAudioStore, ...args) {
+      const stamp = await stampAt.apply(this, args)
+      if (++calls === check) clean = service.bulkClean({ voiceId: 'nova' })
+      return stamp
+    })
+
+    await expect(service.update(id, { metadata: { artist: 'A' } })).rejects.toBeInstanceOf(NotFoundError)
+    await clean
+    expect(await audioFiles()).toEqual([])
+  })
+
+  it('leaves no file behind when a bulk clean removes the row during a rename', async () => {
+    const { id } = await save('T')
+    const move = FileAudioStore.prototype.rename
+    let clean: Promise<unknown> | undefined
+    vi.spyOn(FileAudioStore.prototype, 'rename').mockImplementationOnce(async function (this: FileAudioStore, ...args) {
+      clean = service.bulkClean({ voiceId: 'nova' })
+      await settle()
+      await move.apply(this, args)
+    })
+
+    await expect(service.rename(id, 'New name')).rejects.toBeInstanceOf(NotFoundError)
+    await clean
+    expect(await audioFiles()).toEqual([])
+  })
+})
