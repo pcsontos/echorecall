@@ -193,16 +193,16 @@ describe('Re-read: files that are not read', () => {
     await expect(service.reread('nope')).rejects.toBeInstanceOf(NotFoundError)
   })
 
-  it('does not undo a Tag edit saved while the file was being read', async () => {
+  it('does not undo a Tag edit that is asked for while the file is being read', async () => {
     const { id } = await save({ title: 'T' })
     await editOutside(id, { title: 'Outside' })
+    let edit: Promise<unknown> | undefined
     readTags.mockImplementationOnce(async (_format, bytes) => {
-      // A Tag edit needs a Re-read first, so another one (a second tab) got there before.
-      await service.reread(id)
-      await service.updateMetadata(id, { title: 'Mine', rating: 5 })
+      edit = service.updateMetadata(id, { title: 'Mine', rating: 5 }) // waits for the Re-read
       return JSON.parse(bytes.toString())
     })
-    expect(await service.reread(id)).toBe('unchanged')
+    expect(await service.reread(id)).toBe('updated')
+    await edit
     expect(service.get(id).metadata).toEqual({ title: 'Mine', rating: 5 })
   })
 })
@@ -295,16 +295,18 @@ describe('Tagging a file changed outside EchoRecall', () => {
     expect(service.get(id).metadata.title).toBe('Three')
   })
 
-  it('does not write back old Tags when a Re-read finishes during the check', async () => {
+  it('does not write back old Tags when a Re-read is asked for during the check', async () => {
     const { id } = await save({ title: 'T', artist: 'A' })
     await editOutside(id, { title: 'T', artist: 'Outside' })
+    let reread: Promise<unknown> | undefined
     const stampAt = vi.spyOn(FileAudioStore.prototype, 'stampAt').mockImplementationOnce(async (path) => {
-      await service.reread(id)
+      reread = service.reread(id) // waits for the edit
       const { mtimeMs, size } = await stat(join(dir, path))
       return { mtime: mtimeMs, size }
     })
     await expect(service.update(id, { metadata: { title: 'Mine' } })).rejects.toBeInstanceOf(FileChangedError)
     stampAt.mockRestore()
+    await reread
     expect(service.get(id).metadata).toEqual({ title: 'T', artist: 'Outside' })
   })
 
