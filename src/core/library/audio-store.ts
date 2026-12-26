@@ -35,9 +35,9 @@ export class FileAudioStore {
   }
 
   /**
-   * Synchronous existence check, used for collision-safe filename allocation
-   * (`allocateFilename` takes a sync predicate so it can probe candidates without
-   * interleaving awaits during a single save).
+   * Synchronous existence check, used for collision-safe filename allocation. It must stay
+   * synchronous: `LibraryService.withFreePath` checks and claims a path without an `await` in
+   * between, so that two Recordings never get the same one.
    */
   existsAtSync(relPath: string): boolean {
     return existsSync(this.abs(relPath))

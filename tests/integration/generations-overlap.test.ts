@@ -236,3 +236,69 @@ describe('Deleting a Recording while it is being edited', () => {
     expect(await audioFiles()).toEqual([])
   })
 })
+
+// pcsontos/issue-tracker#256: the queue per Recording does not help here, as two Recordings are involved.
+describe('Different Recordings that get the same file name at once', () => {
+  const saveBy = (artist: string, title: string) =>
+    service.save({ text: 'Source', voiceId: 'nova', format: 'mp3', metadata: { title, artist } }, Buffer.from('{}'))
+  const names = (recordings: { path: string }[]) => recordings.map(({ path }) => path.split('/').pop())
+  const artists = (recordings: { path: string }[]) =>
+    Promise.all(recordings.map(async ({ path }) => (await fileTags(path)).artist))
+
+  it('gives two renames a file each', async () => {
+    const one = await saveBy('A', 'One')
+    const two = await saveBy('B', 'Two')
+    await Promise.all([service.rename(one.id, 'Same'), service.rename(two.id, 'Same')])
+
+    const rows = [service.get(one.id), service.get(two.id)]
+    expect(names(rows)).toEqual(['same.mp3', 'same_2.mp3'])
+    expect(await artists(rows)).toEqual(['A', 'B'])
+    expect(await audioFiles()).toHaveLength(2)
+  })
+
+  it('gives two saves a file each', async () => {
+    const saved = await Promise.all([saveBy('A', 'Same'), saveBy('B', 'Same')])
+
+    const rows = saved.map(({ id }) => service.get(id))
+    expect(names(rows).sort()).toEqual(['same.mp3', 'same_2.mp3'])
+    expect(await artists(rows)).toEqual(['A', 'B'])
+  })
+
+  it('gives a save and a rename a file each', async () => {
+    const one = await saveBy('A', 'One')
+    const [, saved] = await Promise.all([service.rename(one.id, 'Same'), saveBy('B', 'Same')])
+
+    const rows = [service.get(one.id), service.get(saved.id)]
+    expect(names(rows).sort()).toEqual(['same.mp3', 'same_2.mp3'])
+    expect(await artists(rows)).toEqual(['A', 'B'])
+  })
+
+  it('keeps the old name taken until the rename is over, as a failed one moves the file back', async () => {
+    const one = await saveBy('A', 'Same')
+    const move = FileAudioStore.prototype.rename
+    let clean: Promise<unknown> | undefined
+    let saved: { id: string } | undefined
+    vi.spyOn(FileAudioStore.prototype, 'rename').mockImplementationOnce(async function (this: FileAudioStore, ...args) {
+      await move.apply(this, args)
+      clean = service.bulkClean({ voiceId: 'nova' }) // removes the row, so the rename fails
+      saved = await saveBy('B', 'Same')
+    })
+
+    await expect(service.rename(one.id, 'Other')).rejects.toBeInstanceOf(NotFoundError)
+    await clean
+    const row = service.get(saved!.id)
+    expect(names([row])).toEqual(['same_2.mp3'])
+    expect(await artists([row])).toEqual(['B'])
+    expect(await audioFiles()).toHaveLength(1)
+  })
+
+  it('frees the name again when a save or a rename fails', async () => {
+    const one = await saveBy('A', 'One')
+    vi.spyOn(FileAudioStore.prototype, 'saveAt').mockRejectedValueOnce(new Error('disk full'))
+    await expect(saveBy('B', 'Same')).rejects.toThrow('disk full')
+    vi.spyOn(FileAudioStore.prototype, 'rename').mockRejectedValueOnce(new Error('disk full'))
+    await expect(service.rename(one.id, 'Same')).rejects.toThrow('disk full')
+
+    expect(names([await saveBy('C', 'Same')])).toEqual(['same.mp3'])
+  })
+})
