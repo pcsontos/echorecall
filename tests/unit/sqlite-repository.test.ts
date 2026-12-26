@@ -64,6 +64,15 @@ describe('SqliteGenerationRepository', () => {
     expect(repo.delete('a')).toBe(false)
   })
 
+  it('tells whether a row points to a path', () => {
+    const repo = makeRepo()
+    repo.insert(rec({ id: 'a' }))
+    expect(repo.hasPath('audio/a.mp3')).toBe(true)
+    expect(repo.hasPath('audio/b.mp3')).toBe(false)
+    repo.delete('a')
+    expect(repo.hasPath('audio/a.mp3')).toBe(false)
+  })
+
   it('creates missing parent directories for a file-backed DB', async () => {
     const base = await mkdtemp(join(tmpdir(), 'echorecall-db-'))
     // Nested path whose parent dirs do NOT exist yet — mirrors a fresh checkout

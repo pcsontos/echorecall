@@ -70,6 +70,8 @@ export interface GenerationRepository {
    * the Re-read).
    */
   fileStamp(id: string): FileStamp | undefined
+  /** Whether a row points to this stored `path`, even if the file is missing. */
+  hasPath(path: string): boolean
   /**
    * Update the mutable parts of a row in place (FR-030/031): the stored `path`
    * (after a rename) and/or the embedded {@link Metadata} set (replaced whole, so
