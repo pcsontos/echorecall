@@ -84,6 +84,36 @@ export class LibraryService {
     return run
   }
 
+  /** Paths a running save or rename is using, a renamed file's old path included; see {@link withFreePath}. */
+  private readonly claimedPaths = new Set<string>()
+
+  /**
+   * Picks a free path for `slug` in `dir` and keeps it taken until `work` is over. The file only
+   * appears there during `work`, so without this another Recording could get the same path and
+   * overwrite it (pcsontos/issue-tracker#256). `current` is the path of the Recording being
+   * renamed: it counts as free for itself, but stays taken for others, as a failed rename moves
+   * the file back.
+   */
+  private async withFreePath<T>(
+    dir: string,
+    slug: string,
+    ext: string,
+    work: (path: string) => Promise<T>,
+    current?: string,
+  ): Promise<T> {
+    const join = (name: string) => (dir ? `${dir}/${name}` : name)
+    const isTaken = (path: string) =>
+      path !== current && (this.claimedPaths.has(path) || this.audio.existsAtSync(path))
+    const path = join(allocateFilename(slug, ext, (name) => isTaken(join(name))))
+    const claims = current === undefined ? [path] : [path, current]
+    for (const claim of claims) this.claimedPaths.add(claim)
+    try {
+      return await work(path)
+    } finally {
+      for (const claim of claims) this.claimedPaths.delete(claim)
+    }
+  }
+
   /** Updates the row; throws when a bulk clean has removed it in the meantime. */
   private updateRow(id: string, patch: Parameters<GenerationRepository['update']>[1]): void {
     if (!this.repo.update(id, patch)) throw new NotFoundError(id)
@@ -151,37 +181,34 @@ export class LibraryService {
     const ext = formatInfo(format)?.ext ?? format
     const dir = `audio/${datedDir(createdAt)}`
     const slug = slugify(metadata.title ?? '') || id
-    const filename = allocateFilename(slug, ext, (name) =>
-      this.audio.existsAtSync(`${dir}/${name}`),
-    )
-    const path = `${dir}/${filename}`
-
-    const generation: Generation = {
-      id,
-      text: input.text,
-      voiceId: input.voiceId,
-      model: input.model ?? null,
-      format,
-      speed: input.speed ?? null,
-      createdAt: createdAt.toISOString(),
-      path,
-      metadata,
-    }
-
-    await this.audio.saveAt(path, toWrite)
-    try {
-      this.repo.insert({ ...generation, file: await this.audio.stampAt(path) })
-    } catch (err) {
-      // Best-effort cleanup of the orphan audio; never let a cleanup failure mask
-      // the original metadata-insert error.
-      try {
-        await this.audio.deleteAt(path)
-      } catch {
-        // intentionally ignored — `err` below is the meaningful failure
+    return this.withFreePath(dir, slug, ext, async (path) => {
+      const generation: Generation = {
+        id,
+        text: input.text,
+        voiceId: input.voiceId,
+        model: input.model ?? null,
+        format,
+        speed: input.speed ?? null,
+        createdAt: createdAt.toISOString(),
+        path,
+        metadata,
       }
-      throw err
-    }
-    return { ...generation, skippedTags }
+
+      await this.audio.saveAt(path, toWrite)
+      try {
+        this.repo.insert({ ...generation, file: await this.audio.stampAt(path) })
+      } catch (err) {
+        // Best-effort cleanup of the orphan audio; never let a cleanup failure mask
+        // the original metadata-insert error.
+        try {
+          await this.audio.deleteAt(path)
+        } catch {
+          // intentionally ignored — `err` below is the meaningful failure
+        }
+        throw err
+      }
+      return { ...generation, skippedTags }
+    })
   }
 
   /**
@@ -238,30 +265,24 @@ export class LibraryService {
     const dot = oldName.lastIndexOf('.')
     const ext = dot >= 0 ? oldName.slice(dot + 1) : (formatInfo(generation.format)?.ext ?? generation.format)
 
-    const join = (name: string) => (dir ? `${dir}/${name}` : name)
-    // The current file occupies its own name; exclude it from the collision check
-    // so renaming to the same slug stays a no-op instead of gaining a `_2` suffix.
-    const filename = allocateFilename(
-      slug,
-      ext,
-      (name) => join(name) !== oldPath && this.audio.existsAtSync(join(name)),
-    )
-    const newPath = join(filename)
-    if (newPath === oldPath) return generation
+    const move = async (newPath: string): Promise<Generation> => {
+      if (newPath === oldPath) return generation
 
-    await this.audio.rename(oldPath, newPath)
-    try {
-      this.updateRow(id, { path: newPath })
-    } catch (err) {
-      // Roll the file back so the row and the file never disagree.
+      await this.audio.rename(oldPath, newPath)
       try {
-        await this.audio.rename(newPath, oldPath)
-      } catch {
-        // intentionally ignored — `err` below is the meaningful failure
+        this.updateRow(id, { path: newPath })
+      } catch (err) {
+        // Roll the file back so the row and the file never disagree.
+        try {
+          await this.audio.rename(newPath, oldPath)
+        } catch {
+          // intentionally ignored — `err` below is the meaningful failure
+        }
+        throw err
       }
-      throw err
+      return this.get(id)
     }
-    return this.get(id)
+    return this.withFreePath(dir, slug, ext, move, oldPath)
   }
 
   /**
