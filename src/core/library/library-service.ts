@@ -84,8 +84,16 @@ export class LibraryService {
     return run
   }
 
-  /** Paths a running save or rename is using, a renamed file's old path included; see {@link withFreePath}. */
+  /** Paths a running save, rename or delete is using, a renamed file's old path included; see {@link withFreePath}. */
   private readonly claimedPaths = new Set<string>()
+
+  /**
+   * Whether a Recording has this path: its row points to it, or a running call uses it. A missing
+   * file does not free the path (pcsontos/issue-tracker#258).
+   */
+  private isHeld(path: string): boolean {
+    return this.claimedPaths.has(path) || this.repo.hasPath(path)
+  }
 
   /**
    * Picks a free path for `slug` in `dir` and keeps it taken until `work` is over. The file only
@@ -103,7 +111,7 @@ export class LibraryService {
   ): Promise<T> {
     const join = (name: string) => (dir ? `${dir}/${name}` : name)
     const isTaken = (path: string) =>
-      path !== current && (this.claimedPaths.has(path) || this.audio.existsAtSync(path))
+      path !== current && (this.audio.existsAtSync(path) || this.isHeld(path))
     const path = join(allocateFilename(slug, ext, (name) => isTaken(join(name))))
     const claims = current === undefined ? [path] : [path, current]
     for (const claim of claims) this.claimedPaths.add(claim)
@@ -111,6 +119,21 @@ export class LibraryService {
       return await work(path)
     } finally {
       for (const claim of claims) this.claimedPaths.delete(claim)
+    }
+  }
+
+  /**
+   * Deletes the file of a Recording whose row is already gone, unless another Recording has the
+   * path: earlier versions could give a missing file's path to a second one. The path stays taken
+   * until the file is gone, so that no new Recording gets it in the meantime.
+   */
+  private async deleteAudio(path: string): Promise<void> {
+    if (this.isHeld(path)) return
+    this.claimedPaths.add(path)
+    try {
+      await this.audio.deleteAt(path)
+    } finally {
+      this.claimedPaths.delete(path)
     }
   }
 
@@ -445,7 +468,7 @@ export class LibraryService {
     const generation = this.repo.get(id)
     const existed = this.repo.delete(id)
     if (!existed) throw new NotFoundError(id)
-    if (generation) await this.audio.deleteAt(generation.path)
+    if (generation) await this.deleteAudio(generation.path)
   }
 
   /**
@@ -467,7 +490,7 @@ export class LibraryService {
     const removed = this.repo.bulkDelete(filter)
     for (const generation of removed) {
       try {
-        await this.inTurn(generation.id, () => this.audio.deleteAt(generation.path))
+        await this.inTurn(generation.id, () => this.deleteAudio(generation.path))
       } catch {
         // intentionally ignored — the row is already gone; an orphan file must
         // not stop us cleaning the remaining matches.

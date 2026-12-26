@@ -18,11 +18,12 @@ const tag = vi.fn(write)
 const readTags = vi.fn(async (_format: Format, bytes: Buffer): Promise<Metadata> => JSON.parse(bytes.toString()))
 
 let dir: string
+let repo: SqliteGenerationRepository
 let service: LibraryService
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'echorecall-overlap-'))
-  const repo = new SqliteGenerationRepository(join(dir, 'echorecall.db'))
+  repo = new SqliteGenerationRepository(join(dir, 'echorecall.db'))
   service = new LibraryService(repo, new FileAudioStore(dir), undefined, undefined, { tag }, undefined, readTags)
 })
 afterEach(async () => {
@@ -300,5 +301,65 @@ describe('Different Recordings that get the same file name at once', () => {
     await expect(service.rename(one.id, 'Same')).rejects.toThrow('disk full')
 
     expect(names([await saveBy('C', 'Same')])).toEqual(['same.mp3'])
+  })
+})
+
+// pcsontos/issue-tracker#258: no overlapping calls are needed here, except in the last test.
+describe('A Recording whose file is missing', () => {
+  const saveMissing = async (title: string) => {
+    const recording = await save(title)
+    await rm(join(dir, recording.path))
+    return recording
+  }
+
+  it('keeps its path, so a save gets another one', async () => {
+    const missing = await saveMissing('Same')
+    const saved = await save('Same')
+    expect(saved.path).toMatch(/\/same_2\.mp3$/)
+
+    await service.delete(missing.id)
+    expect(await fileTags(saved.path)).toEqual({ title: 'Same' })
+  })
+
+  it('keeps its path, so a rename gets another one', async () => {
+    const missing = await saveMissing('Same')
+    const { id } = await save('Other')
+    const renamed = await service.rename(id, 'Same')
+    expect(renamed.path).toMatch(/\/same_2\.mp3$/)
+
+    await service.delete(missing.id)
+    expect(await fileTags(renamed.path)).toEqual({ title: 'Other' })
+  })
+
+  it.each([
+    ['a delete', (id: string) => service.delete(id)],
+    ['a bulk clean', () => service.bulkClean({ voiceId: 'nova' })],
+  ])('leaves the audio of a Recording that already shares its path on %s', async (_name, remove) => {
+    const missing = await saveMissing('Same')
+    // An earlier version could store this: the second Recording got the path of the first.
+    const other = { ...missing, id: 'other', voiceId: 'echo', metadata: { title: 'Other' } }
+    repo.insert(other)
+    await writeOutside(other.path, other.metadata)
+
+    await remove(missing.id)
+    expect(await fileTags(other.path)).toEqual({ title: 'Other' })
+
+    await service.delete(other.id)
+    expect(await audioFiles()).toEqual([])
+  })
+
+  it('leaves the audio of a Recording saved during a bulk clean', async () => {
+    await saveMissing('Same')
+    await save('Other')
+    const deleteAt = FileAudioStore.prototype.deleteAt
+    let saved: { path: string } | undefined
+    // The save comes when both rows are gone, but no file is deleted yet.
+    vi.spyOn(FileAudioStore.prototype, 'deleteAt').mockImplementation(async function (this: FileAudioStore, ...args) {
+      saved ??= await save('Same')
+      await deleteAt.apply(this, args)
+    })
+
+    await service.bulkClean({ voiceId: 'nova' })
+    expect(await fileTags(saved!.path)).toEqual({ title: 'Same' })
   })
 })

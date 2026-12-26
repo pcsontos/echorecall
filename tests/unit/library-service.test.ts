@@ -84,6 +84,7 @@ describe('LibraryService', () => {
       ids: () => [],
       get: () => undefined,
       fileStamp: () => undefined,
+      hasPath: () => false,
       update: () => false,
       delete: () => false,
       bulkDelete: () => [],

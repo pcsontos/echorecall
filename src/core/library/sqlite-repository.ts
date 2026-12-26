@@ -246,6 +246,8 @@ export class SqliteGenerationRepository implements GenerationRepository {
       )
       this.db.exec(`UPDATE generations SET format = 'mp3' WHERE format IS NULL OR format = ''`)
     }
+    // Here and not with the table, as a 001 database only has the column by now.
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_generations_path ON generations (path)')
   }
 
   insert(record: NewGenerationRecord): void {
@@ -336,6 +338,10 @@ export class SqliteGenerationRepository implements GenerationRepository {
       .get(id) as { mtime: number | null; size: number | null } | undefined
     if (!row || row.mtime === null || row.size === null) return undefined
     return { mtime: row.mtime, size: row.size }
+  }
+
+  hasPath(path: string): boolean {
+    return this.db.prepare('SELECT 1 FROM generations WHERE path = ?').get(path) !== undefined
   }
 
   update(id: string, patch: { path?: string; metadata?: Metadata; file?: FileStamp }): boolean {
