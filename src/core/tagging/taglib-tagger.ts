@@ -5,9 +5,9 @@ import { formatInfo } from '../tts/provider'
 import { TaggingFailedError } from '../shared/errors'
 import type { AudioTagger, TagResult } from './tagger'
 import {
-  TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customEntries, customFieldKey, skippedFields, ungarble,
+  NUMBERS_WITH_TOTAL, TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customFieldKey, customFields, skippedFields, ungarble,
 } from './tagger'
-import { toMetadata, wireKey } from './read-metadata'
+import { isTotalOnly, toMetadata, wireKey } from './read-metadata'
 import { readAudioProperties } from '../library/audio-properties'
 
 /**
@@ -51,8 +51,9 @@ export class TagLibAudioTagger implements AudioTagger {
   /**
    * Write `metadata` into `audio`. Fields that `previous` (the tag set the file was
    * last saved with) carried and `metadata` no longer does are removed; every other
-   * frame, such as a tag another tool added, is left alone. The one exception is a copy of
-   * the old comment under DESCRIPTION, see {@link withoutRenamedComment}.
+   * frame, such as a tag another tool added, is left alone. The exceptions are a copy of
+   * the old comment under DESCRIPTION, see {@link withoutRenamedComment}, and in an MP3 a number
+   * that is only a total.
    */
   async tag(
     format: Format,
@@ -86,6 +87,11 @@ export class TagLibAudioTagger implements AudioTagger {
       ].filter((key) => !(key in props))
       for (const key of cleared) props[key] = []
       for (const key of staleKeys(inFile, Object.keys(props))) props[key] = []
+      // Up to v2.2.0 a total without a number was written to an MP3 as `0/5`.
+      for (const { number } of format === 'mp3' ? NUMBERS_WITH_TOTAL : []) {
+        const values = Object.entries(existing).find(([key]) => wireKey(key) === number)?.[1]
+        if (!(number in props) && values?.some(isTotalOnly)) props[number] = []
+      }
       // A custom field called Description, kept or just cleared, already decides that key.
       if (taggable === 'vorbis' && !('DESCRIPTION' in props) && previous?.comment && metadata.comment !== previous.comment) {
         const rest = withoutRenamedComment(existing, previous.comment)
@@ -111,7 +117,7 @@ export class TagLibAudioTagger implements AudioTagger {
       // TagLib also opens a file cut off before its audio, and finds few or no Tags in it.
       if (!file.audioProperties()?.durationMs) throw new Error('The file holds no audio.')
       const props = file.properties()
-      return toMetadata(props, formatInfo(format)?.taggable ?? 'none', current, readBackProbe(file))
+      return toMetadata(props, format, current, readBackProbe(file))
     } finally {
       file.dispose()
     }
@@ -135,7 +141,8 @@ export class TagLibAudioTagger implements AudioTagger {
  * stores such a name under (`UPC` → `BARCODE`): fields that share one are all written there,
  * the built-in one first, because some tools show only the first value. Custom URLs are
  * emitted only for ID3 formats (Vorbis omits them — already reflected in `skipped`), as text unless `inFile`,
- * the keys already in the file, holds a URL frame of that name. Empty values get no key; that alone does not
+ * the keys already in the file, holds a URL frame of that name. In MP3 taglib-wasm joins a total to its
+ * number, so one that must not be is left out (see {@link customFields}). Empty values get no key; that alone does not
  * remove a frame already in the file, see {@link TagLibAudioTagger.tag} (FR-023).
  */
 function buildPropertyMap(
@@ -168,14 +175,21 @@ function buildPropertyMap(
 
   const taggable = formatInfo(format)?.taggable ?? 'none'
   const add = (key: string, value: string) => (props[key] ??= []).push(value)
-  for (const { name, value } of customEntries(metadata.customText, 'value')) {
+  const { texts, urls } = customFields(format, metadata)
+  const isWritten = ({ total }: { total?: string }) => total === undefined || total === 'joined'
+  for (const { number, total } of NUMBERS_WITH_TOTAL) {
+    // Without the empty list, a total another tool keeps in a frame of its own would be joined.
+    const totals = [...texts, ...urls].filter((e) => e.totalOf === number)
+    if (totals.length > 0 && !totals.some(isWritten)) props[total] = []
+  }
+  for (const { name, value } of texts.filter(isWritten)) {
     const key = customFieldKey(taggable, name)
     if (key !== null) add(storedKey(key), value) // otherwise reported by `skippedFields`
   }
   // Custom URLs are ID3-only; Vorbis omits them (and reports them as skipped).
   if (!UNSUPPORTED_FIELDS[taggable].includes('customUrl')) {
     const frames = new Set(inFile.map((key) => key.toUpperCase()))
-    for (const { name, value } of customEntries(metadata.customUrl, 'url')) {
+    for (const { name, value } of urls.filter(isWritten)) {
       const key = customFieldKey(taggable, name)
       if (key !== null) add(frames.has(`URL:${key}`) ? `URL:${key}` : storedKey(key), value)
     }
