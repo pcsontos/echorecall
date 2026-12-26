@@ -362,4 +362,31 @@ describe('A Recording whose file is missing', () => {
     await service.bulkClean({ voiceId: 'nova' })
     expect(await fileTags(saved!.path)).toEqual({ title: 'Same' })
   })
+
+  it('leaves the audio of a Recording whose save is not over when a bulk clean gets to its path', async () => {
+    await save('Other')
+    const missing = await saveMissing('Same')
+    const written = Promise.withResolvers<null>()
+    const gate = Promise.withResolvers<null>()
+    const { saveAt, deleteAt } = FileAudioStore.prototype
+    let saving: ReturnType<typeof save> | undefined
+    vi.spyOn(FileAudioStore.prototype, 'saveAt').mockImplementationOnce(async function (this: FileAudioStore, ...args) {
+      await saveAt.apply(this, args)
+      written.resolve(null)
+      await gate.promise
+    })
+    // The save starts while the file of "Other" is deleted, and has no row yet when "Same" comes.
+    vi.spyOn(FileAudioStore.prototype, 'deleteAt').mockImplementationOnce(async function (this: FileAudioStore, ...args) {
+      saving = save('Same')
+      saving.catch(() => {})
+      await written.promise
+      await deleteAt.apply(this, args)
+    })
+
+    await service.bulkClean({ voiceId: 'nova' })
+    gate.resolve(null)
+    const saved = await saving!
+    expect(saved.path).toBe(missing.path)
+    expect(await fileTags(saved.path)).toEqual({ title: 'Same' })
+  })
 })

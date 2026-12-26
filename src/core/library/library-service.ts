@@ -84,7 +84,7 @@ export class LibraryService {
     return run
   }
 
-  /** Paths a running save, rename or delete is using, a renamed file's old path included; see {@link withFreePath}. */
+  /** Paths a running save, rename or delete is using, a renamed file's old path included; see {@link withFreePath} and {@link deleteAudio}. */
   private readonly claimedPaths = new Set<string>()
 
   /**
@@ -458,7 +458,10 @@ export class LibraryService {
     return { file, changed: !isDeepStrictEqual(file, this.repo.fileStamp(id)) }
   }
 
-  /** Permanently delete an entry and its audio. Waits for a running edit, which would otherwise write the file back. */
+  /**
+   * Permanently delete an entry and its audio; a file another Recording shares stays. Waits for a
+   * running edit, which would otherwise write the file back.
+   */
   delete(id: string): Promise<void> {
     return this.inTurn(id, () => this.remove(id))
   }
@@ -478,7 +481,8 @@ export class LibraryService {
    * filter is required — an empty filter is rejected so this can never wipe the
    * whole library (the UI also confirms before calling). File deletion is
    * best-effort per row: a missing/locked file never aborts cleaning the rest.
-   * The rows go at once; each file goes after the edit running on it, if any.
+   * The rows go at once; each file goes after the edit running on it, if any. A file another
+   * Recording shares stays.
    */
   async bulkClean(filter: BulkCleanFilter): Promise<{ deleted: number; ids: string[] }> {
     if (!hasBulkCleanFilter(filter)) {
