@@ -51,7 +51,8 @@ export class TagLibAudioTagger implements AudioTagger {
   /**
    * Write `metadata` into `audio`. Fields that `previous` (the tag set the file was
    * last saved with) carried and `metadata` no longer does are removed; every other
-   * frame, such as a tag another tool added, is left alone.
+   * frame, such as a tag another tool added, is left alone. The one exception is a copy of
+   * the old comment under DESCRIPTION, see {@link withoutRenamedComment}.
    */
   async tag(
     format: Format,
@@ -74,7 +75,8 @@ export class TagLibAudioTagger implements AudioTagger {
       const probe = readBackProbe(scratch)
       const storedKey = (key: string) => probe(key) ?? key
       file = await this.taglib.open(new Uint8Array(audio))
-      const inFile = Object.keys(file.properties())
+      const existing = file.properties()
+      const inFile = Object.keys(existing)
       const props = buildPropertyMap(format, metadata, storedKey, inFile)
       // taglib-wasm leaves a frame whose key is missing from the map untouched, so a
       // cleared field needs an explicit empty list (`GENRE: []`).
@@ -84,6 +86,11 @@ export class TagLibAudioTagger implements AudioTagger {
       ].filter((key) => !(key in props))
       for (const key of cleared) props[key] = []
       for (const key of staleKeys(inFile, Object.keys(props))) props[key] = []
+      // A custom field called Description, kept or just cleared, already decides that key.
+      if (taggable === 'vorbis' && !('DESCRIPTION' in props) && previous?.comment && metadata.comment !== previous.comment) {
+        const rest = withoutRenamedComment(existing, previous.comment)
+        if (rest) props.DESCRIPTION = rest
+      }
       file.setProperties(props)
       if (!file.save()) throw new TaggingFailedError()
       // Copy out of the WASM heap before dispose() frees it.
@@ -190,6 +197,20 @@ function readBackProbe(file: AudioFile): (written: string) => string | null {
     const found = Object.entries(file.properties()).find(([, values]) => values?.includes(marker))
     return found ? wireKey(found[0]) : null
   }
+}
+
+/**
+ * The DESCRIPTION values to keep in a FLAC or Opus file when its comment, until now
+ * `oldComment`, is changed or cleared; `undefined` when none of them is a copy of it. ffmpeg
+ * renames COMMENT to DESCRIPTION, and a Re-read would bring the old copy back
+ * (pcsontos/issue-tracker#252). Any other value may be another tool's own description, so it stays.
+ */
+function withoutRenamedComment(
+  existing: Record<string, string[] | undefined>,
+  oldComment: string,
+): string[] | undefined {
+  const values = Object.entries(existing).find(([key]) => wireKey(key) === 'DESCRIPTION')?.[1]
+  return values?.includes(oldComment) ? values.filter((v) => v !== oldComment) : undefined
 }
 
 /**

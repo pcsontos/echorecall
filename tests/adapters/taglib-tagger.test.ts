@@ -568,6 +568,46 @@ describe('TagLibAudioTagger reads the built-in Tags back (Re-read)', () => {
     expect(await tagger.readTags(format, both, {})).toEqual({ comment: 'Mine' })
   })
 
+  describe.each(['flac', 'opus'] as const)('changing a %s comment stored as DESCRIPTION', (format) => {
+    const row: Metadata = { title: 'T', comment: 'Old' }
+    const edit = async (descriptions: string[], metadata: Metadata, previous = row) => {
+      const renamed = await writtenOutside(fixture(format), { TITLE: ['T'], DESCRIPTION: descriptions })
+      return (await tagger.tag(format, renamed, metadata, previous)).bytes
+    }
+
+    it('does not bring a cleared comment back', async () => {
+      const bytes = await edit(['Old'], { title: 'T' })
+      expect(await tagger.readTags(format, bytes, { title: 'T' })).toEqual({ title: 'T' })
+    })
+
+    it('leaves no old copy behind a changed comment', async () => {
+      const changed = { title: 'T', comment: 'New' }
+      const bytes = await edit(['Old'], changed)
+      expect(await tagger.readTags(format, bytes, changed)).toEqual(changed)
+      const cleared = await tagger.tag(format, bytes, { title: 'T' }, changed)
+      expect(await tagger.readTags(format, cleared.bytes, { title: 'T' })).toEqual({ title: 'T' })
+    })
+
+    it('does not bring it back when another Tag was edited in between', async () => {
+      const retitled = { title: 'T2', comment: 'Old' }
+      const bytes = await edit(['Old'], retitled)
+      const cleared = await tagger.tag(format, bytes, { title: 'T2' }, retitled)
+      expect(await tagger.readTags(format, cleared.bytes, { title: 'T2' })).toEqual({ title: 'T2' })
+    })
+
+    it('keeps the custom field called Description, also with the same value', async () => {
+      const customText = [{ description: 'Description', value: 'Old' }]
+      const bytes = await edit(['Old', 'Old'], { title: 'T', customText }, { ...row, customText })
+      expect(await tagger.readTags(format, bytes, { title: 'T', customText })).toEqual({ title: 'T', customText })
+    })
+
+    it('keeps a description of another tool that differs from the comment', async () => {
+      const bytes = await edit(['Old', 'About the episode'], { title: 'T' })
+      // With no COMMENT in the file, what is left there is read as the comment.
+      expect(await tagger.readTags(format, bytes, { title: 'T' })).toEqual({ title: 'T', comment: 'About the episode' })
+    })
+  })
+
   it('does not take a custom field called Description for the comment in MP3 and WAV', async () => {
     for (const [format, audio] of formats.slice(0, 2)) {
       const { bytes } = await tagger.tag(format, audio(), { customText: [{ description: 'Description', value: 'Mine' }] })
