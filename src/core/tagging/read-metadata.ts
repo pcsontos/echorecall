@@ -1,6 +1,8 @@
 import { PROPERTIES } from 'taglib-wasm'
-import type { FormatInfo, Metadata } from '../shared/types'
-import { TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customEntries, customFieldKey, ungarble } from './tagger'
+import type { Format, FormatInfo, Metadata } from '../shared/types'
+import { formatInfo } from '../tts/provider'
+import type { CustomEntry } from './tagger'
+import { NUMBERS_WITH_TOTAL, TEXT_FIELDS, TEXT_KEYS, UNSUPPORTED_FIELDS, customFieldKey, customFields, ungarble } from './tagger'
 
 /** Standard fields and native ID3 frames that taglib-wasm's `PROPERTIES` does not list. */
 const OTHER_STANDARD_KEYS = new Set([
@@ -45,6 +47,8 @@ interface CustomField extends Slot {
    * row's value stays, and for a field that is new in the file.
    */
   key: string | null
+  /** The number in an MP3 that holds the value of this field, a total. */
+  inNumber?: CustomEntry['totalOf']
 }
 
 /**
@@ -56,16 +60,20 @@ interface CustomField extends Slot {
  * found, except that a full recording timestamp is normalised and BPM is rounded.
  *
  * Fields that share a key are paired with its values by value first, then in order
- * (pcsontos/issue-tracker#202); see {@link claim} and {@link fill}.
+ * (pcsontos/issue-tracker#202); see {@link claim} and {@link fill}. A total that is part of the
+ * number in an MP3 is taken from there, see {@link takeTotals}.
  */
 export function toMetadata(
   props: Record<string, string[] | undefined>,
-  taggable: FormatInfo['taggable'],
+  format: Format,
   current: Metadata,
   readBackKey: (written: string) => string | null,
 ): Metadata {
-  const fields = customFields(current, taggable, readBackKey)
-  const { texts, urls, garbled } = groupByKey(props, taggable, fields)
+  const taggable = formatInfo(format)?.taggable ?? 'none'
+  const row = customFields(format, current)
+  const rowFields = matchableFields(row, taggable, readBackKey)
+  const { texts, urls, garbled } = groupByKey(props, taggable, rowFields)
+  const fields = takeTotals(texts, row, rowFields)
   for (const field of fields) {
     // Only a garbled copy is left: the file does not say what became of the field.
     if (field.key !== null && garbled.has(field.key) && !texts.has(field.key) && !urls.has(field.key)) field.key = null
@@ -133,19 +141,56 @@ export function toMetadata(
 }
 
 /** The row's custom fields, in the order the tagger writes them. */
-function customFields(
-  current: Metadata,
+function matchableFields(
+  { texts, urls }: ReturnType<typeof customFields>,
   taggable: FormatInfo['taggable'],
   readBackKey: (written: string) => string | null,
 ): CustomField[] {
-  const field = (kind: CustomField['kind'], { name, value }: { name: string; value: string }): CustomField => {
+  const field = (kind: CustomField['kind'], { name, value, totalOf, total }: CustomEntry): CustomField => {
+    if (totalOf) {
+      const inNumber = total === 'left out' ? undefined : totalOf
+      return { kind, description: name, value, written: null, key: null, inNumber }
+    }
     const written = UNSUPPORTED_FIELDS[taggable].includes(kind) ? null : customFieldKey(taggable, name)
     return { kind, description: name, value, written, key: written === null ? null : readBackKey(written) }
   }
-  return [
-    ...customEntries(current.customText, 'value').map((entry) => field('customText', entry)),
-    ...customEntries(current.customUrl, 'url').map((entry) => field('customUrl', entry)),
-  ]
+  return [...texts.map((entry) => field('customText', entry)), ...urls.map((entry) => field('customUrl', entry))]
+}
+
+/** Whether a track or disc number is only a total (`0/5`), as EchoRecall wrote it up to v2.2.0. */
+export function isTotalOnly(value: string): boolean {
+  return /^0+\//.test(value)
+}
+
+/**
+ * Give the `fields` whose value is part of a number in an MP3 the total found there, and return
+ * those that are still in the file. A total the tagger joined to its number (`2/5`) is cut from
+ * the number in `texts`, and so is a number that is only a total when the row has none.
+ */
+function takeTotals(
+  texts: Map<string, string[]>,
+  row: ReturnType<typeof customFields>,
+  fields: CustomField[],
+): CustomField[] {
+  const gone = new Set<CustomField>()
+  for (const { number, total } of NUMBERS_WITH_TOTAL) {
+    let values = texts.get(number) ?? []
+    if (row.numberless.includes(number)) values = values.filter((v) => !isTotalOnly(v))
+    const [first = '', ...others] = values
+    const slash = first.indexOf('/')
+    // Another tool may keep the total in a frame of its own.
+    const found = (slash < 0 ? '' : first.slice(slash + 1)) || texts.get(total)?.[0]
+    for (const field of fields.filter((f) => f.inNumber === number)) {
+      if (found === undefined) gone.add(field)
+      else if (Number(found) !== Number(field.value)) field.value = found
+    }
+    if (slash >= 0 && row.texts.some((e) => e.totalOf === number && e.total === 'joined')) {
+      values = [first.slice(0, slash), ...others].filter((v) => v !== '')
+    }
+    if (values.length > 0) texts.set(number, values)
+    else texts.delete(number)
+  }
+  return fields.filter((f) => !gone.has(f))
 }
 
 /**

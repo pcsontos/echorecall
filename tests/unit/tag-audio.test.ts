@@ -189,4 +189,11 @@ describe('skippedFields', () => {
     expect(skippedFields('aac', full)).toEqual(['*'])
     expect(skippedFields('pcm', {})).toEqual(['*'])
   })
+
+  it('reports a track total only for MP3, and only when it does not fit in the track', () => {
+    const tags = (track: string) => ({ track, customText: [{ description: 'TotalTracks', value: '6' }] })
+    expect(skippedFields('mp3', tags('2'))).toEqual([])
+    expect(skippedFields('mp3', tags('2/5'))).toEqual(['customText.TotalTracks'])
+    for (const format of ['wav', 'flac', 'opus'] as const) expect(skippedFields(format, tags('2/5'))).toEqual([])
+  })
 })

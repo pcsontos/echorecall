@@ -20,11 +20,13 @@ export interface TagResult {
  * A retag passes `previous`, the tag set the file was last saved with: fields it
  * carried and `metadata` no longer does are removed from the file. Tags outside
  * both sets (added by another tool) are kept, except a copy of the old comment that ffmpeg
- * left under DESCRIPTION in FLAC and Opus. A new generation has no `previous`.
+ * left under DESCRIPTION in FLAC and Opus, and an MP3 track or disc number that is only a total
+ * (`0/5`). A new generation has no `previous`.
  *
  * Untaggable formats (AAC/PCM) MUST return the input bytes unchanged with
  * `skipped=['*']`; Vorbis formats (FLAC/Opus) drop ID3-only fields (customUrl) and
- * custom text whose name has no ASCII form (see {@link customFieldKey}).
+ * custom text whose name has no ASCII form (see {@link customFieldKey}); MP3 drops a track or
+ * disc total that does not fit in the number (see {@link customFields}).
  */
 export interface AudioTagger {
   tag(
@@ -59,7 +61,8 @@ export const UNSUPPORTED_FIELDS: Record<FormatInfo['taggable'], readonly string[
  * Compute the fields/paths skipped for `format` given the metadata actually
  * present. Untaggable formats always report `['*']`; for Vorbis, `customUrl` is
  * reported only when the user supplied at least one custom URL entry, and a custom
- * text entry whose name Vorbis cannot store as `customText.<name>`. This is a
+ * text entry whose name Vorbis cannot store as `customText.<name>`. MP3 reports a track or
+ * disc total that is not in the file in the same way. This is a
  * pure function so the use-case (not the concrete tagger) is the single source of
  * the skipped set.
  */
@@ -69,7 +72,62 @@ export function skippedFields(format: Format, metadata: Metadata): string[] {
   const unnamed = customEntries(metadata.customText, 'value')
     .filter(({ name }) => customFieldKey(taggable, name) === null)
     .map(({ name }) => `customText.${name}`)
-  return [...UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata)), ...unnamed]
+  const { texts, urls } = customFields(format, metadata)
+  const totals = [
+    ...texts.filter((e) => e.total === 'left out').map((e) => `customText.${e.name}`),
+    ...urls.filter((e) => e.total === 'left out').map((e) => `customUrl.${e.name}`),
+  ]
+  return [...UNSUPPORTED_FIELDS[taggable].filter((field) => isPresent(field, metadata)), ...unnamed, ...totals]
+}
+
+/** The numbers an MP3 keeps together with their total (`2/5`), and the names of a custom field for that total. */
+export const NUMBERS_WITH_TOTAL = [
+  { number: 'TRACKNUMBER', total: 'TRACKTOTAL', totalNames: ['TRACKTOTAL', 'TOTALTRACKS'] },
+  { number: 'DISCNUMBER', total: 'DISCTOTAL', totalNames: ['DISCTOTAL', 'TOTALDISCS'] },
+] as const
+
+/** A custom field with a name and a value. */
+export interface CustomEntry {
+  name: string
+  value: string
+  /** The number a field for a track or disc total belongs to. Set in MP3 only, like `total`. */
+  totalOf?: (typeof NUMBERS_WITH_TOTAL)[number]['number']
+  /** Whether that total is written into the number, is in the file anyway, or is not in it. */
+  total?: 'joined' | 'repeated' | 'left out'
+}
+
+/**
+ * The custom fields of `metadata` as they apply to `format`. An MP3 has no field for a track or
+ * disc total: it is the second half of the number. There a custom text field for a total is
+ * joined to the number when both are whole numbers and the number has no total yet; the first
+ * such field wins (pcsontos/issue-tracker#253). `numberless` lists the numbers without a value.
+ */
+export function customFields(format: Format, metadata: Metadata) {
+  const texts: CustomEntry[] = customEntries(metadata.customText, 'value')
+  const urls: CustomEntry[] = customEntries(metadata.customUrl, 'url')
+  const numberless: string[] = []
+  const whole = /^\d+$/
+  for (const { number, totalNames } of format === 'mp3' ? NUMBERS_WITH_TOTAL : []) {
+    const numbers = [...texts, ...urls].filter((e) => e.name.toUpperCase() === number).map((e) => e.value)
+    if (number === 'TRACKNUMBER' && typeof metadata.track === 'string' && metadata.track !== '') numbers.push(metadata.track)
+    if (numbers.length === 0) numberless.push(number)
+    // taglib-wasm drops every number but the first when it adds a total, so there must be only one.
+    const only = numbers.length === 1 ? numbers[0]! : ''
+    let inFile = /^\d+\/(\d+)$/.exec(only)?.[1]
+    for (const entry of [...texts, ...urls]) {
+      if (!(totalNames as readonly string[]).includes(entry.name.toUpperCase())) continue
+      entry.totalOf = number
+      entry.total = 'left out'
+      if (urls.includes(entry) || !whole.test(entry.value)) continue
+      if (inFile === undefined && whole.test(only)) {
+        inFile = entry.value
+        entry.total = 'joined'
+      } else if (Number(entry.value) === Number(inFile)) {
+        entry.total = 'repeated'
+      }
+    }
+  }
+  return { texts, urls, numberless }
 }
 
 /** The single-value text Tags and the property key each is stored under. */
