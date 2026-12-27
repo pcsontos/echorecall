@@ -316,7 +316,12 @@
           "save": "Save",
           "addNew": "Add as new item"
         },
-        "preview": "Preview voices on openai.fm (opens a new tab)",
+        "preview": {
+          "generate": "Preview",
+          "loading": "The Preview is being made",
+          "play": "Play the Preview",
+          "stop": "Stop the Preview"
+        },
         "voiceSearch": "Search, or type a voice id",
         "voiceUse": "Use voice id “{id}”",
         "pause": "Pause",
@@ -351,6 +356,7 @@
           }
         },
         "warnings": {
+          "previewFailed": "The Preview could not be made:",
           "unknown": "unknown marker, sent unchanged to the model, which may read it aloud.",
           "pauseTooLong": "can be 1 minute at most, so the pause will last 1 second.",
           "pauseInvalid": "not a valid length, so the pause will last 1 second.",

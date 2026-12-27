@@ -22,6 +22,10 @@ _Avoid_: Recording, clip, row
 The place on Generate where the text, voice settings and **Tags** of one **Queue item** are written or edited.
 _Avoid_: Editor, form, script box; the `composer` tag (Zeneszerző) is unrelated
 
+**Preview** _(Magyar UI: Előhallgatás)_:
+The audio of the **Composer**'s text, made through the **Gateway** to be heard before the text is **generated**; it is not a **Recording**, but a **Queue item** can carry it and become one from it.
+_Avoid_: Sample, draft, demo
+
 **Gateway** _(Magyar UI: Átjáró)_:
 The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
 _Avoid_: Provider, proxy, backend

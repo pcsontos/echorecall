@@ -3,12 +3,12 @@ import { effectiveSpeed } from '#core/client'
 import type { QueueItem } from './useQueue'
 import { useGatewayStatus } from './useGatewayStatus'
 
-function extractApiError(e: unknown): string {
+export function extractApiError(e: unknown): string {
   const data = (e as { data?: { error?: { message?: string } } })?.data
   return data?.error?.message ?? 'Something went wrong. Please try again.'
 }
 
-function extractApiErrorCode(e: unknown): string | undefined {
+export function extractApiErrorCode(e: unknown): string | undefined {
   return (e as { data?: { error?: { code?: string } } })?.data?.error?.code
 }
 
@@ -41,6 +41,23 @@ export interface GenerationProgress {
 
 function idleProgress(): GenerationProgress {
   return { total: 0, index: 0, current: null, succeeded: [], failed: [], notGenerated: [], state: 'idle' }
+}
+
+type Speech = Pick<QueueItem, 'text' | 'voiceId' | 'model' | 'format' | 'speed' | 'instructions'>
+/** What the Gateway is asked for: the part of a Queue item that decides how it sounds. */
+export type SpeechRequest = Omit<Speech, 'speed'> & { speed?: number }
+
+export function speechRequest(item: Speech): SpeechRequest {
+  const speed = effectiveSpeed(item.model, item.speed)
+  return {
+    text: item.text,
+    voiceId: item.voiceId,
+    model: item.model,
+    format: item.format,
+    // 1× is the model's own pace: the request then carries no speed.
+    speed: speed === 1 ? undefined : speed,
+    instructions: item.instructions,
+  }
 }
 
 /** Today as a local calendar date for metadata written by a successful generation. */
@@ -91,22 +108,12 @@ export function useGeneration() {
     if (stampedRecordingDate) {
       item.metadata = { ...originalMetadata, recordedAt: todayIso() }
     }
-    const speed = effectiveSpeed(item.model, item.speed)
     try {
       const entry = await $fetch<{ id: string; audioUrl?: string; skippedTags?: string[] }>(
         '/api/generations',
         {
           method: 'POST',
-          body: {
-            text: item.text,
-            voiceId: item.voiceId,
-            model: item.model,
-            format: item.format,
-            // 1× is the model's own pace: the request then carries no speed.
-            speed: speed === 1 ? undefined : speed,
-            instructions: item.instructions,
-            metadata: item.metadata,
-          },
+          body: { ...speechRequest(item), metadata: item.metadata },
         },
       )
       item.status = 'done'

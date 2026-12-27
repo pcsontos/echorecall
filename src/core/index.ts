@@ -13,6 +13,7 @@ export type {
 // Domain orchestration: needs a server-provided TtsProvider and the audio
 // encoders, so it lives in the server entry only.
 export { generateSpeech } from './tts/generate'
+export type { GenerationInput } from './tts/generate'
 
 // Server-only adapters — these pull in Node built-ins, better-sqlite3, openai,
 // and the filesystem, so they must never be imported from '#core/client'.

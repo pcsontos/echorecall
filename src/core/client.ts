@@ -43,6 +43,7 @@ export {
 } from './tts/identifiers'
 export { parseBaseUrl } from './settings/base-url'
 export { MAX_INPUT_LENGTH, MAX_SPEED, MIN_SPEED, effectiveSpeed, isValidSpeed, normalizeSpeed, takesTempo } from './tts/limits'
+export { wavHeader } from './audio/pcm'
 export { REACTIONS, takesReactions } from './tts/reactions'
 export { findWarnings, stripMarkers, validateItemText } from './tts/speech-plan'
 export type { TextRejection } from './tts/speech-plan'

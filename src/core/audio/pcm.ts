@@ -40,20 +40,30 @@ function trimSilence(pcm: Buffer, cutStart: boolean, cutEnd: boolean): Buffer {
   return pcm.subarray(start * BYTES_PER_SAMPLE, end * BYTES_PER_SAMPLE)
 }
 
+/**
+ * The WAV header for this many bytes of raw speech audio (24 kHz, 16-bit, mono). Without Node's
+ * Buffer, as the browser puts it before a PCM Preview.
+ */
+export function wavHeader(pcmLength: number): Uint8Array<ArrayBuffer> {
+  const header = new Uint8Array(44)
+  const view = new DataView(header.buffer)
+  const ascii = (at: number, text: string) => header.set([...text].map((c) => c.charCodeAt(0)), at)
+  ascii(0, 'RIFF')
+  view.setUint32(4, 36 + pcmLength, true)
+  ascii(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true) // size of the format block
+  view.setUint16(20, 1, true) // uncompressed
+  view.setUint16(22, 1, true) // mono
+  view.setUint32(24, SAMPLE_RATE, true)
+  view.setUint32(28, SAMPLE_RATE * BYTES_PER_SAMPLE, true)
+  view.setUint16(32, BYTES_PER_SAMPLE, true)
+  view.setUint16(34, BYTES_PER_SAMPLE * 8, true)
+  ascii(36, 'data')
+  view.setUint32(40, pcmLength, true)
+  return header
+}
+
 /** Put raw speech audio (24 kHz, 16-bit, mono) into a WAV file. */
 export function encodeWav(pcm: Buffer): Buffer {
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0)
-  header.writeUInt32LE(36 + pcm.length, 4)
-  header.write('WAVEfmt ', 8)
-  header.writeUInt32LE(16, 16) // size of the format block
-  header.writeUInt16LE(1, 20) // uncompressed
-  header.writeUInt16LE(1, 22) // mono
-  header.writeUInt32LE(SAMPLE_RATE, 24)
-  header.writeUInt32LE(SAMPLE_RATE * BYTES_PER_SAMPLE, 28)
-  header.writeUInt16LE(BYTES_PER_SAMPLE, 32)
-  header.writeUInt16LE(BYTES_PER_SAMPLE * 8, 34)
-  header.write('data', 36)
-  header.writeUInt32LE(pcm.length, 40)
-  return Buffer.concat([header, pcm])
+  return Buffer.concat([wavHeader(pcm.length), pcm])
 }
