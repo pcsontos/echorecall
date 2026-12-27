@@ -39,7 +39,7 @@ const tagFields = computed(() =>
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // The Composer shows the voice settings, or those of the Queue item loaded into it (#234).
 const unsentText = ref('')
-const { draft, editedId, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, takeShownTags, result: editResult } = useItemEdit(items)
+const { draft, editedId, editedItem, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, takeShownTags, result: editResult } = useItemEdit(items)
 const shown = computed<VoiceSettings>(() => draft.value ?? {
   voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
 })
@@ -167,14 +167,15 @@ const runItems = ref<QueueItem[]>([])
 
 // --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
 const previewPlayer = ref<HTMLAudioElement | null>(null)
-const { state: previewState, error: previewError, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+const { state: previewState, error: previewError, audio: previewAudio, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
   request: computed(() => speechRequest({
     ...shown.value,
     text: composerText.value.trim(),
     // An imported item can have them; the Composer does not show them.
-    instructions: items.value.find((i) => i.clientId === editedId.value)?.instructions,
+    instructions: editedItem.value?.instructions,
   })),
   editedId,
+  editedAudio: () => editedItem.value?.audio,
   player: previewPlayer,
   quiet: () => away.value || dialogOpen.value,
 })
@@ -249,6 +250,8 @@ function onDialogDone() {
 // apart, as the dialog still shows it while it closes.
 const afterDiscard = shallowRef<(() => void) | null>(null)
 const discardPosition = ref(0)
+/** A Preview made for the loaded item that Save has not given it yet: it was paid for (pcsontos/issue-tracker#262). */
+const previewUnsaved = () => previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
  * changes, else only after the user agreed to lose them.
@@ -259,7 +262,7 @@ function confirmLeavingEdit(touches: boolean, action: () => void) {
     endEdit()
     action()
   }
-  if (!editChanged.value) return proceed()
+  if (!editChanged.value && !previewUnsaved()) return proceed()
   discardPosition.value = editedPosition.value
   afterDiscard.value = proceed
 }
@@ -282,15 +285,15 @@ function closeEdit() {
   nextTick(() => document.querySelectorAll<HTMLElement>('[data-test="queue-row-text"]')[index]?.focus())
 }
 function onSaveItem(text: string) {
-  saveItem(editedId.value!, editResult(text))
+  saveItem(editedId.value!, { ...editResult(text), audio: previewAudio.value })
   closeEdit()
 }
 function onAddItem(text: string) {
   if (!editedId.value) {
-    addItem(text)
+    addItem(text, previewAudio.value)
     return
   }
-  addEditedItem(editedId.value, editResult(text))
+  addEditedItem(editedId.value, { ...editResult(text), audio: previewAudio.value })
   closeEdit()
 }
 function onApplyFields(fields: MetadataFieldPref[]) {

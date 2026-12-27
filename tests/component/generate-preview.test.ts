@@ -30,6 +30,8 @@ registerEndpoint('/api/settings/generation-defaults', () => ({
 }))
 
 let requested: Record<string, unknown>[]
+/** The audio the Gateway makes. */
+let audio: string
 /** When set, a Preview's request waits until the test releases it. */
 let gate: Promise<void> | undefined
 /** When set, the Gateway refuses the Preview with this message. */
@@ -39,17 +41,28 @@ registerEndpoint('/api/previews', {
   handler: defineEventHandler(async (event) => {
     requested.push(await readBody(event))
     await gate
-    if (refusal === undefined) return 'the-audio'
+    if (refusal === undefined) return audio
     setResponseStatus(event, 502)
     return { error: { code: 'PROVIDER_UNAVAILABLE', message: refusal } }
   }),
 })
+/** The requests to save a Recording; `audio` is the text of the audio that came along, if any. */
 let generated: Record<string, unknown>[]
+/** When set, saving fails with this message. */
+let saveRefusal: string | undefined
 registerEndpoint('/api/generations', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
-    generated.push(await readBody(event))
-    return { id: `gen-${generated.length}` }
+    // The test's fetch hands a form over as it is, instead of sending it as multipart.
+    const form = (event.node.req as unknown as { body: unknown }).body
+    if (form instanceof FormData) {
+      generated.push({ ...JSON.parse(form.get('request') as string), audio: await (form.get('audio') as File).text() })
+    } else {
+      generated.push(await readBody(event))
+    }
+    if (saveRefusal === undefined) return { id: `gen-${generated.length}` }
+    setResponseStatus(event, 502)
+    return { error: { code: 'TAGGING_FAILED', message: saveRefusal } }
   }),
 })
 registerEndpoint('/api/generations', {
@@ -72,9 +85,11 @@ beforeEach(async () => {
   catalog = fullCatalog()
   catalogGate = undefined
   requested = []
+  audio = 'the-audio'
   generated = []
   gate = undefined
   refusal = undefined
+  saveRefusal = undefined
   playRefused = false
   starts = 0
   blobs = []
@@ -459,5 +474,202 @@ describe('Generate: Preview (pcsontos/issue-tracker#261)', () => {
     expect(all('queue-row')).toHaveLength(1)
     expect(sounding.size).toBe(0)
     expect(button()).toBe('generate')
+  })
+})
+
+describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-tracker#262)', () => {
+  async function run() {
+    await click('action-generate')
+    document.body.querySelector<HTMLElement>('[data-test="progress-close"]')!.click()
+    await settle()
+  }
+
+  it('saves the audio heard, with the Tags, without asking the Gateway again', async () => {
+    await type(' Jó napot! ')
+    await get('meta-artist').setValue('Me')
+    await press()
+    await click('add-text-submit')
+    expect((get('add-text-input').element as HTMLTextAreaElement).value).toBe('')
+    expect(sounding.size).toBe(0)
+
+    await run()
+    expect(requested).toHaveLength(1)
+    expect(generated).toEqual([{
+      text: 'Jó napot!', voiceId: 'nova', model: 'tts-1', format: 'mp3', audio: 'the-audio',
+      metadata: expect.objectContaining({ artist: 'Me', title: 'Jó napot!', track: '1' }),
+    }])
+    expect(all('queue-row')).toHaveLength(0)
+  })
+
+  /** Add a text with its Preview to the Queue. */
+  async function addPreviewed(text: string) {
+    await type(text)
+    await press()
+    await click('add-text-submit')
+  }
+  const audios = () => generated.map((g) => g.audio)
+  const costs = () => all('queue-row-cost').map((c) => c.text())
+  const marks = () => all('queue-row').map((row) => row.find('[data-test="queue-row-audio"]').exists())
+
+  it('generates an item whose values differ from the Preview, in one run with one that has audio', async () => {
+    await addPreviewed('első')
+    await type('második')
+    await press()
+    await pick('voice', 'coral')
+    await click('add-text-submit')
+    expect(marks()).toEqual([true, false])
+
+    await run()
+    expect(generated).toMatchObject([{ text: 'első' }, { text: 'második', voiceId: 'coral' }])
+    expect(audios()).toEqual(['the-audio', undefined])
+  })
+
+  it('marks the item, for screen readers too, and counts it as 0', async () => {
+    await type('fizetős szöveg')
+    await click('add-text-submit')
+    const paid = costs()[0]!
+    await addPreviewed('kész szöveg')
+    expect(costs()).toEqual([paid, '$0.00'])
+    expect(all('queue-row')[1]!.find('[data-test="queue-row-audio"][role="img"]').attributes('aria-label')).toBe('Kész hanggal')
+    expect(get('queue-total-cost').text()).toBe(paid)
+
+    await click('queue-row-checkbox', 1)
+    expect(get('queue-total-cost').text()).toBe('$0.00')
+  })
+
+  it('counts an item with audio as 0 even if its Model has no known price', async () => {
+    w.findComponent({ name: 'Composer' }).vm.$emit('update:model', 'unpriced')
+    await settle()
+    await addPreviewed('Jó napot!')
+    expect(costs()).toEqual(['$0.00'])
+    expect(get('queue-unavailable-note').exists()).toBe(false)
+  })
+
+  it('keeps the audio when saving fails, for a Retry without the Gateway', async () => {
+    saveRefusal = 'disk full'
+    await addPreviewed('Jó napot!')
+    await run()
+    expect(get('queue-row-error').text()).toBe('disk full')
+    expect(marks()).toEqual([true])
+
+    saveRefusal = undefined
+    await click('queue-row-retry')
+    expect(audios()).toEqual(['the-audio', 'the-audio'])
+    expect(requested).toHaveLength(1)
+  })
+
+  it('sends PCM as the Gateway gave it, without the WAV header it is played with', async () => {
+    await pick('format', 'pcm')
+    await addPreviewed('Jó napot!')
+    await run()
+    expect(audios()).toEqual(['the-audio'])
+  })
+
+  it('plays the audio of the item loaded into the Composer', async () => {
+    await addPreviewed('Jó napot!')
+    await click('queue-row-text')
+    expect(button()).toBe('play')
+    expect(sounding.size).toBe(0)
+    await press()
+    expect(button()).toBe('stop')
+    expect(await blobs.at(-1)!.text()).toBe('the-audio')
+    expect(requested).toHaveLength(1)
+  })
+
+  describe('while editing', () => {
+    beforeEach(async () => {
+      await addPreviewed('Jó napot!')
+      await click('queue-row-text')
+      audio = 'new-audio'
+    })
+
+    it.each(['edit-save', 'edit-add-new'])('%s takes a new Preview', async (button) => {
+      await type('Jó estét!')
+      await press()
+      await click(button)
+      await run()
+      expect(audios()).toEqual(button === 'edit-save' ? ['new-audio'] : ['the-audio', 'new-audio'])
+    })
+
+    it.each<[string, () => Promise<void>]>([
+      ['text', () => type('Jó estét!')],
+      ['Voice', () => pick('voice', 'coral')],
+      ['Model', () => pick('model', 'gpt-4o-mini-tts')],
+      ['Format', () => pick('format', 'wav')],
+      ['Tempo', () => setTempo(1.25)],
+    ])('a changed %s without a new Preview drops the audio, and only that of the item saved', async (_name, change) => {
+      await change()
+      await click('edit-add-new')
+      expect(marks()).toEqual([true, false])
+
+      await click('queue-row-text')
+      await change()
+      await click('edit-save')
+      expect(marks()).toEqual([false, false])
+    })
+
+    it('changed Tags alone keep the audio, also for a new item', async () => {
+      await get('meta-artist').setValue('Me')
+      await click('edit-add-new')
+      await click('queue-row-text')
+      await get('meta-artist').setValue('You')
+      await click('edit-save')
+      await run()
+      expect(audios()).toEqual(['the-audio', 'the-audio'])
+      expect(generated).toMatchObject([{ metadata: { artist: 'You' } }, { metadata: { artist: 'Me' } }])
+    })
+
+    it('Cancel changes nothing, even after a new Preview', async () => {
+      await type('Jó estét!')
+      await press()
+      await click('edit-cancel')
+      await run()
+      expect(generated).toMatchObject([{ text: 'Jó napot!', audio: 'the-audio' }])
+    })
+  })
+
+  it('asks before a new Preview of the edited item is lost with an unsaved edit', async () => {
+    const question = () => document.body.querySelector('[data-test="confirm-dialog"]')
+    await type('első')
+    await click('add-text-submit')
+    await type('második')
+    await click('add-text-submit')
+    await click('queue-row-text')
+    await click('queue-row-text', 1)
+    expect(question()).toBeNull()
+
+    await press()
+    await click('queue-row-text')
+    expect(question()).not.toBeNull()
+  })
+
+  it('"Apply voice bar" drops the audio only of the items it changes', async () => {
+    await addPreviewed('első')
+    await click('queue-row-checkbox')
+    await click('queue-apply-voice-bar')
+    expect(marks()).toEqual([true])
+    await pick('voice', 'coral')
+    await addPreviewed('második')
+    await click('queue-apply-voice-bar')
+    expect(marks()).toEqual([false, true])
+  })
+
+  it('writes no audio into a saved queue file; its items load without', async () => {
+    await addPreviewed('Jó napot!')
+    let href = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      href = this.href
+    })
+    w.findComponent({ name: 'QueuePanel' }).vm.$emit('save-queue')
+    await settle()
+    const file = decodeURIComponent(href.split(',')[1]!)
+    expect(Object.keys(JSON.parse(file).items[0]).sort()).toEqual(['format', 'metadata', 'model', 'source', 'speed', 'text', 'voiceId'])
+
+    w.findComponent({ name: 'QueuePanel' }).vm.$emit('clear')
+    await settle()
+    Object.defineProperty(get('queue-file-input').element, 'files', { configurable: true, value: [new File([file], 'queue.json')] })
+    await get('queue-file-input').trigger('change')
+    await settle()
+    expect(marks()).toEqual([false])
   })
 })

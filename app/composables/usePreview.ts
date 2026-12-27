@@ -35,16 +35,17 @@ async function requestPreview(request: SpeechRequest): Promise<Blob> {
 /**
  * The **Preview** (pcsontos/issue-tracker#203) of what the Composer shows, kept in memory only.
  * `request` is what generating the shown text would send, `editedId` the Queue item it belongs to,
- * if any, and `player` the page's audio element. While `quiet()`, a finished Preview does not start
- * by itself.
+ * if any, `editedAudio` the audio that item carries, and `player` the page's audio element. While
+ * `quiet()`, a finished Preview does not start by itself.
  */
 export function usePreview(options: {
   request: Ref<SpeechRequest>
   editedId: Ref<string | undefined>
+  editedAudio: () => Blob | undefined
   player: Ref<HTMLAudioElement | null>
   quiet: () => boolean
 }) {
-  const { request, editedId, player, quiet } = options
+  const { request, editedId, editedAudio, player, quiet } = options
   const gateway = useGatewayStatus()
 
   const unsent = emptySlot()
@@ -56,16 +57,17 @@ export function usePreview(options: {
   const state = computed<PreviewState>(() => {
     if (playing.value) return 'stop'
     if (slot.value.loading) return 'loading'
-    return slot.value.audio?.key === key.value ? 'play' : 'generate'
+    return audio.value ? 'play' : 'generate'
   })
   const error = computed(() => slot.value.error)
+  /** The Preview of exactly what is shown, if there is one: what a Queue item made of it carries. */
+  const audio = computed(() => slot.value.audio?.key === key.value ? slot.value.audio.blob : undefined)
 
   let url = ''
   async function play() {
-    const audio = slot.value.audio
-    if (!player.value || !audio) return
+    if (!player.value || !audio.value) return
     URL.revokeObjectURL(url)
-    const started = (url = URL.createObjectURL(playable(audio.blob, request.value.format)))
+    const started = (url = URL.createObjectURL(playable(audio.value, request.value.format)))
     // A new source starts from the beginning.
     player.value.src = started
     playing.value = true
@@ -112,7 +114,9 @@ export function usePreview(options: {
   }
 
   watch(editedId, () => {
-    edited.value = emptySlot()
+    const blob = editedAudio()
+    // The item is shown as it is, so its audio is the Preview of what is shown.
+    edited.value = shallowReactive({ ...emptySlot(), ...(blob && { audio: { key: key.value, blob } }) })
   }, { flush: 'sync' })
   watch([slot, key], ([now, nowKey], [before]) => {
     stop()
@@ -125,5 +129,5 @@ export function usePreview(options: {
     URL.revokeObjectURL(url)
   })
 
-  return { state, error, press, stop, onStopped }
+  return { state, error, audio, press, stop, onStopped }
 }

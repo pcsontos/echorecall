@@ -4,7 +4,7 @@ import type { ItemEdit, QueueItem, VoiceSettings } from './useQueue'
 const VOICE_FIELDS = ['voiceId', 'model', 'format', 'speed'] as const
 
 /** What the Composer and the Tags section show of the loaded Queue item. */
-type Draft = Required<ItemEdit>
+type Draft = Required<Omit<ItemEdit, 'audio'>>
 
 interface Editing {
   clientId: string
@@ -85,5 +85,5 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
     return { ...rest, text, ...(tagsChanged.value && { metadata }) }
   }
 
-  return { draft, editedId, position, changed, start, end, takeShownTags, result }
+  return { draft, editedId, editedItem, position, changed, start, end, takeShownTags, result }
 }

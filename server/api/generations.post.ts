@@ -1,4 +1,4 @@
-import { effectiveSpeed, generateSpeech } from '#core'
+import { MAX_AUDIO_BYTES, UploadTooLargeError, checkSpeech, effectiveSpeed, generateSpeech } from '#core'
 import type { Format, Metadata, Model } from '#core'
 import { getLibraryService, getTtsProvider } from '../utils/container'
 import { respondError } from '../utils/errors'
@@ -14,9 +14,31 @@ interface GenerationBody {
   metadata?: Metadata
 }
 
+/** What the values and Tags may add to the audio in one request. */
+const REQUEST_OVERHEAD_BYTES = 1024 * 1024
+
+/**
+ * The request, and the audio of a Queue item that carries its Preview's
+ * (pcsontos/issue-tracker#262): that one is a form with the JSON in `request` and the file in `audio`.
+ */
+async function readRequest(event: Parameters<typeof readFormData>[0]): Promise<{ body?: GenerationBody; audio?: Buffer }> {
+  if (!getRequestHeader(event, 'content-type')?.startsWith('multipart/form-data')) {
+    return { body: await readBody<GenerationBody>(event) }
+  }
+  if (Number(getRequestHeader(event, 'content-length')) > MAX_AUDIO_BYTES + REQUEST_OVERHEAD_BYTES) {
+    throw new UploadTooLargeError(MAX_AUDIO_BYTES)
+  }
+  const form = await readFormData(event)
+  const audio = form.get('audio')
+  return {
+    body: JSON.parse(String(form.get('request'))) as GenerationBody,
+    audio: audio instanceof Blob ? Buffer.from(await audio.arrayBuffer()) : Buffer.alloc(0),
+  }
+}
+
 export default defineEventHandler(async (event) => {
   try {
-    const body = await readBody<GenerationBody>(event)
+    const { body, audio } = await readRequest(event)
     const input = {
       text: body?.text ?? '',
       voiceId: body?.voiceId ?? '',
@@ -30,7 +52,9 @@ export default defineEventHandler(async (event) => {
     // generateSpeech before any provider call. The provider is resolved per
     // request from the required base URL + active key (UI→env); without an address
     // it refuses with NO_BASE_URL before anything is validated or sent (#238).
-    const bytes = await generateSpeech(getTtsProvider(), input)
+    // Audio that came along is held to the same rules and saved without the Gateway.
+    if (audio) checkSpeech(input, audio)
+    const bytes = audio ?? await generateSpeech(getTtsProvider(), input)
 
     // After validation the model/format are known-good; the audio is tagged with
     // the metadata (inside save) before being written under a dated, slug-named

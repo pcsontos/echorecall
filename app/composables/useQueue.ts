@@ -9,6 +9,7 @@ import type {
 } from '#core/client'
 import { estimateItemCost, stripMarkers } from '#core/client'
 import { toRaw } from 'vue'
+import { speechKey } from './useGeneration'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
 import type { QueueFileDocument, QueueFileItem } from './useQueueFile'
@@ -34,13 +35,21 @@ export interface QueueItem extends ListItem {
    * metadata survives generation instead of being overwritten by the shared form set.
    */
   metadataEdited?: boolean
+  /**
+   * The Preview of this item's values (pcsontos/issue-tracker#262), in the Gateway's own bytes: it
+   * becomes the Recording. In memory only, never in a saved queue file.
+   */
+  audio?: Blob
 }
 
 /** The voice bar's values, stored on each Queue item when it is added. */
 export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format' | 'speed'>
 
-/** A Queue item's values as edited in the Composer (#234); `metadata` only when its Tags were changed. */
-export type ItemEdit = VoiceSettings & Pick<QueueItem, 'text'> & { metadata?: Metadata }
+/**
+ * A Queue item's values as edited in the Composer (#234); `metadata` only when its Tags were changed,
+ * `audio` only when there is a Preview of these values.
+ */
+export type ItemEdit = VoiceSettings & Pick<QueueItem, 'text' | 'audio'> & { metadata?: Metadata }
 
 export interface AppendImportedOptions {
   metadataMode: 'structured' | 'text'
@@ -166,25 +175,36 @@ export function useQueue(options?: UseQueueOptions) {
     }
   }
 
-  /** Append one row from trimmed text; ignores blank input. */
-  function addItem(text: string): QueueItem | null {
+  /** Append one row from trimmed text, with its Preview if there is one; ignores blank input. */
+  function addItem(text: string, audio?: Blob): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
-    items.value.push(makeItem(trimmed))
+    items.value.push({ ...makeItem(trimmed), audio })
     const item = items.value.at(-1)!
     options?.onVoiceBarTaken?.([item])
     return item
   }
 
+  /** New values for an item, and its audio if that is right for them too. */
+  function withValues<T extends Partial<QueueItem>>(item: QueueItem, values: T) {
+    return { ...values, audio: speechKey({ ...item, ...values }) === speechKey(item) ? item.audio : undefined }
+  }
+
   /**
    * An item's values with an edit on top (#234). What the Composer does not show is kept, except a
    * title derived from the old text: the next run derives it again. The item gets Tags of its own
-   * only if they were changed, else it goes on following the shared ones.
+   * only if they were changed, else it goes on following the shared ones. Without a Preview of its
+   * own, the edit keeps the item's audio only if it is still right for the values.
    */
-  function withEdit(item: QueueItem, { metadata: tags, ...edit }: ItemEdit) {
+  function withEdit(item: QueueItem, { metadata: tags, audio, ...edit }: ItemEdit) {
     const itemMetadata = cloneMetadata(tags ?? item.metadata)
     if (itemMetadata.title === deriveTitle(item.text)) delete itemMetadata.title
-    return { ...edit, metadata: itemMetadata, metadataEdited: item.metadataEdited || tags !== undefined }
+    return {
+      ...withValues(item, edit),
+      ...(audio && { audio }),
+      metadata: itemMetadata,
+      metadataEdited: item.metadataEdited || tags !== undefined,
+    }
   }
 
   /** Save an edited Queue item in place; a failed one stays failed until it is generated again. */
@@ -206,11 +226,11 @@ export function useQueue(options?: UseQueueOptions) {
 
   /**
    * Write the Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"): those
-   * for new items, or those of the item being edited.
+   * for new items, or those of the item being edited. Audio made with other values is dropped.
    */
   function applyVoiceBar(target: QueueItem[], settings: VoiceSettings = voiceBar()): void {
     const { voiceId, model, format, speed } = settings
-    for (const item of target) Object.assign(item, { voiceId, model, format, speed })
+    for (const item of target) Object.assign(item, withValues(item, { voiceId, model, format, speed }))
     options?.onVoiceBarTaken?.(target)
   }
 
@@ -397,7 +417,10 @@ export function useQueue(options?: UseQueueOptions) {
   const queueCost = computed<QueueCost>(() => {
     const perItem = new Map<string, CostEstimate>()
     for (const item of items.value) {
-      perItem.set(item.clientId, estimateItemCost(item.model, item.text, options?.gatewayRates?.()))
+      // Audio that is already there costs nothing more.
+      perItem.set(item.clientId, item.audio
+        ? { amountUsd: 0 }
+        : estimateItemCost(item.model, item.text, options?.gatewayRates?.()))
     }
     return { perItem, ...sumEstimates(perItem.values()) }
   })
