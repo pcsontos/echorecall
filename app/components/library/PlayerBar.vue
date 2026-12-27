@@ -159,6 +159,10 @@ function toggleSection() {
 onMounted(() => build(props.src))
 watch(() => props.src, (src) => build(src))
 onBeforeUnmount(teardown)
+// The page is kept alive while another one is shown (pcsontos/issue-tracker#260): the player
+// stays, at the same position, but falls silent.
+onDeactivated(() => ws?.pause())
+const loopHintOpen = useOpenState()
 </script>
 
 <template>
@@ -189,7 +193,7 @@ onBeforeUnmount(teardown)
     </p>
     <div class="flex-1" />
     <template v-if="!unavailable">
-      <UTooltip :text="t('shell.library.player.loopHint')">
+      <UTooltip v-model:open="loopHintOpen" :text="t('shell.library.player.loopHint')">
         <UButton
           data-test="waveform-loop-toggle"
           color="neutral"

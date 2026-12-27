@@ -49,6 +49,9 @@ const { inspectorFields, setInspectorFields, libraryTableColumns, setLibraryTabl
 // The active Recording shown in the inspector; null → the inspector's empty state.
 const activeId = ref<string | null>(null)
 
+// Another page is shown while this one is kept alive (pcsontos/issue-tracker#260).
+const away = ref(false)
+
 // Until the first read settles, neither the count, the table nor its empty state shows.
 const loaded = ref(false)
 // The field choice lives in localStorage, which the server cannot read: until the page is
@@ -207,6 +210,7 @@ const dialogOpen = computed(() => [fieldsOpen, columnsOpen, deleteOpen, bulkOpen
 // (The filename field stages a name being typed before this runs, or stops the event when
 // the name is empty.)
 function onKeydown(event: KeyboardEvent) {
+  if (away.value) return
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
     if (!dialogOpen.value) save()
@@ -232,8 +236,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 // The Visible fields dialog (the inspector's gear): which fields the inspector shows, in
 // what order. The source text block and the Notes tag have their own labels.
-const fieldsOpen = ref(false)
-const columnsOpen = ref(false)
+const fieldsOpen = useOpenState()
+const columnsOpen = useOpenState()
 function fieldLabel(id: InspectorFieldId): string {
   if (id === 'sourceText') return t('shell.library.inspector.sourceText')
   return t(`library.inspector.fields.${id === 'text' ? 'notes' : id}`)
@@ -255,7 +259,7 @@ const deleteError = ref<string | null>(null)
 type PendingDelete = { kind: 'selection'; ids: string[] } | { kind: 'one'; id: string; title: string }
 // Kept after the dialog closes, so its texts do not change while it fades out.
 const pendingDelete = ref<PendingDelete | null>(null)
-const deleteOpen = ref(false)
+const deleteOpen = useOpenState()
 function askBulkDelete() {
   pendingDelete.value = { kind: 'selection', ids: [...selectedIds.value] }
   deleteOpen.value = true
@@ -322,7 +326,7 @@ function afterDelete(deleted: string[]) {
 // one, read by its id when it is not on the loaded page. Apply writes one update per
 // Recording, then reads the page again, so the table shows what was saved; the dialog stays
 // open with the succeeded / failed summary.
-const bulkOpen = ref(false)
+const bulkOpen = useOpenState()
 const bulkIds = ref<string[]>([])
 const bulkPreview = ref<LibraryItem | null>(null)
 const bulkPreviewLoading = ref(false)
@@ -375,7 +379,7 @@ async function applyBulkTag(changes: BulkChange[]) {
 // Brings the Tags of the selected Recordings in line with their files. The run belongs to the
 // app (useRereadRun) and goes on when the dialog is closed or the page is left; the page only
 // opens the dialog and follows the end of the run.
-const rereadOpen = ref(false)
+const rereadOpen = useOpenState()
 const { run: rereadRun, outcome: rereadOutcome, start: startReread } = useRereadRun()
 // What each Recording seen so far is called: a selected one may be on a page that is not loaded.
 const seenTitles = new Map<string, string>()
@@ -455,13 +459,41 @@ watch(changedAtStartup, (changed) => {
   if (changed) dueReload.value ??= reloadQuietly
 })
 
+// --- Reading the page again after a Generate run -----------------------------------------
+// A run goes on while the Library is shown (#259); its new Recordings show when it ends.
+const generateRun = useRunProgress()
+watch(() => generateRun.value.state, (_, before) => {
+  // Away, the reload on return covers it.
+  if (before === 'running' && !away.value) dueReload.value ??= reloadQuietly
+})
+
+// --- Another page is shown while this one is kept alive (pcsontos/issue-tracker#260) -----
+onDeactivated(() => { away.value = true })
+onActivated(() => {
+  if (!away.value) return // the first showing
+  away.value = false
+  for (const [el, { top, left }] of scrolled) {
+    el.scrollTop = top
+    el.scrollLeft = left
+  }
+  // The Gateway may have been changed in Settings.
+  catalogRequested = false
+  dueReload.value ??= reloadQuietly
+})
+// A detached page loses its scroll positions, before any hook could read them: note each scroll.
+const scrolled = new Map<Element, { top: number; left: number }>()
+function onScroll(event: Event) {
+  const el = event.target as Element
+  scrolled.set(el, { top: el.scrollTop, left: el.scrollLeft })
+}
+
 // --- Library cleanup (#138) ------------------------------------------------------------
 // "Könyvtár takarítása" in the header's ⋯ menu deletes every Recording that matches a voice
 // and/or creation date range. The count comes from the list API with the same filter (the
 // server builds both from one WHERE); only the latest read's answer is kept. Bulk-clean
 // reports the deleted ids, which then leave the selection, the unsaved edits and the
 // inspector as after any delete.
-const cleanOpen = ref(false)
+const cleanOpen = useOpenState()
 const cleanFilter = ref<BulkCleanFilter>({})
 const cleanCount = ref<number | null>(null)
 const cleanCountError = ref(false)
@@ -517,6 +549,7 @@ async function confirmCleanup() {
     cleaning.value = false
   }
 }
+const headerMenuOpen = useOpenState()
 const headerMenu = computed(() => [
   { label: t('shell.library.cleanup.open'), icon: 'i-lucide-trash-2', onSelect: openCleanup },
 ])
@@ -533,7 +566,7 @@ async function step(go: typeof gotoNext) {
 </script>
 
 <template>
-  <div data-test="library" class="flex min-h-0 flex-1 flex-col">
+  <div data-test="library" class="flex min-h-0 flex-1 flex-col" @scroll.capture.passive="onScroll">
     <div class="flex min-h-0 flex-1">
       <div class="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pt-9 pr-8 pb-8 pl-10">
         <header class="flex items-end justify-between gap-6">
@@ -563,7 +596,7 @@ async function step(go: typeof gotoNext) {
                 <UKbd value="/" variant="outline" />
               </template>
             </UInput>
-            <UDropdownMenu :items="headerMenu" :content="{ align: 'end' }">
+            <UDropdownMenu v-model:open="headerMenuOpen" :items="headerMenu" :content="{ align: 'end' }">
               <UButton
                 data-test="library-menu"
                 color="neutral"

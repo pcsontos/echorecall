@@ -44,6 +44,7 @@ export interface WaveSurferStub {
   load: ReturnType<typeof vi.fn>
   zoom: ReturnType<typeof vi.fn>
   playPause: ReturnType<typeof vi.fn>
+  pause: ReturnType<typeof vi.fn>
   registerPlugin: ReturnType<typeof vi.fn>
   getDuration: ReturnType<typeof vi.fn>
   isPlaying: ReturnType<typeof vi.fn>
@@ -110,6 +111,7 @@ function makeInstance(): WaveSurferStub {
     load: vi.fn(() => Promise.resolve()),
     zoom: vi.fn(),
     playPause: vi.fn(() => Promise.resolve()),
+    pause: vi.fn(),
     registerPlugin: vi.fn(<T>(plugin: T): T => plugin),
     getDuration: vi.fn(() => 10),
     isPlaying: vi.fn(() => false),

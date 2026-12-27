@@ -18,6 +18,12 @@ function patch(part: Partial<LibraryQuery>) {
 }
 
 type ValueKey = 'format' | 'genre' | 'language'
+const menuOpen = reactive({
+  format: useOpenState(),
+  genre: useOpenState(),
+  language: useOpenState(),
+  date: useOpenState(),
+})
 interface ValueChip {
   key: ValueKey
   dataTest: string
@@ -114,7 +120,7 @@ const chipButton = 'h-8 rounded-full ps-3 pe-2.5 text-[13px] font-medium'
       class="flex items-center rounded-full"
       :class="chip.active ? 'bg-inverted text-inverted' : ''"
     >
-      <UDropdownMenu :items="chip.items" :content="{ align: 'start' }" :ui="{ content: 'max-h-72 min-w-40' }">
+      <UDropdownMenu v-model:open="menuOpen[chip.key]" :items="chip.items" :content="{ align: 'start' }" :ui="{ content: 'max-h-72 min-w-40' }">
         <UButton
           :data-test="chip.dataTest"
           color="neutral"
@@ -141,7 +147,7 @@ const chipButton = 'h-8 rounded-full ps-3 pe-2.5 text-[13px] font-medium'
     </div>
 
     <div class="flex items-center rounded-full" :class="dateActive ? 'bg-inverted text-inverted' : ''">
-      <UPopover :content="{ align: 'start' }">
+      <UPopover v-model:open="menuOpen.date" :content="{ align: 'start' }">
         <UButton
           data-test="filter-recorded-date"
           color="neutral"
