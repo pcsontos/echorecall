@@ -8,6 +8,7 @@ const props = defineProps<{ model: Model }>()
 const emit = defineEmits<{ insert: [reaction: string] }>()
 const { t } = useI18n()
 
+const open = useOpenState()
 const enabled = computed(() => takesReactions(props.model))
 const count = Object.values(REACTIONS).flat().length
 
@@ -49,6 +50,7 @@ const button = 'h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted'
 <template>
   <UDropdownMenu
     v-if="enabled"
+    v-model:open="open"
     :items="items"
     :content="{ align: 'start', onCloseAutoFocus }"
     :ui="{

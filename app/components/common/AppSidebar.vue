@@ -21,8 +21,21 @@ onMounted(async () => {
 // Recording count for the Library item; a missing count is simply not shown.
 const { data: libraryTotal } = await useLibraryTotal()
 
+// A run seen from another page (#259); on Generate itself its dialog shows it.
+const { progress } = useGeneration()
+const runCount = computed(() => progress.value.state === 'running' && route.path !== '/generate'
+  ? `${progress.value.index + 1}/${progress.value.total}`
+  : undefined)
+
 const nav = computed(() => [
-  { key: 'generate', to: '/generate', icon: 'i-lucide-audio-lines', label: t('common.tabs.generate') },
+  {
+    key: 'generate',
+    to: '/generate',
+    icon: runCount.value ? 'i-lucide-loader-circle' : 'i-lucide-audio-lines',
+    label: t('common.tabs.generate'),
+    name: runCount.value && t('shell.nav.generating', { progress: runCount.value }),
+    count: runCount.value,
+  },
   { key: 'library', to: '/library', icon: 'i-lucide-library', label: t('common.tabs.library'), count: libraryTotal.value },
   { key: 'settings', to: '/settings', icon: 'i-lucide-settings', label: t('shell.settings.title') },
 ])
@@ -60,16 +73,16 @@ const themeLabel = computed(() =>
           :key="item.key"
           :to="item.to"
           :data-test="`nav-${item.key}`"
-          :aria-label="item.label"
-          :title="item.label"
+          :aria-label="item.name ?? item.label"
+          :title="item.name ?? item.label"
           :aria-current="route.path === item.to ? 'page' : undefined"
           class="flex h-9 items-center gap-3 rounded-md px-2.5 text-sm text-muted transition-colors hover:bg-muted hover:text-highlighted aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
         >
-          <UIcon :name="item.icon" class="size-4 shrink-0" />
+          <UIcon :name="item.icon" :class="['size-4 shrink-0', item.name && 'animate-spin']" />
           <span class="hidden flex-1 lg:inline">{{ item.label }}</span>
           <span
             v-if="item.count != null"
-            data-test="nav-library-count"
+            :data-test="`nav-${item.key}-count`"
             class="hidden font-mono text-xs text-muted tabular-nums lg:inline"
           >{{ item.count }}</span>
         </NuxtLink>

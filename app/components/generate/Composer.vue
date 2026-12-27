@@ -78,7 +78,7 @@ const modelItems = computed(() => props.modelWithdrawn
   : retained(props.models, props.model))
 // #229: any valid voice id can be typed in, so a voice that no list knows can be tried. Not offered
 // for a listed voice's id or name in other case: "Coral" would not be the voice coral.
-const voiceOpen = ref(false)
+const voiceOpen = useOpenState()
 const voiceSearch = ref('')
 const typedVoice = computed(() => voiceSearch.value.trim())
 const canUseTypedVoice = computed(() => {
@@ -91,6 +91,8 @@ function useTypedVoice() {
   emit('update:voiceId', typedVoice.value)
   voiceOpen.value = false
 }
+const modelOpen = useOpenState()
+const formatOpen = useOpenState()
 const formatItems = FORMATS.map((f) => ({ id: f.id, label: f.ext.toUpperCase() }))
 
 const voiceLabel = computed(() => props.noGateway ? '–' : voiceItems.value.find((v) => v.id === props.voiceId)?.label ?? props.voiceId)
@@ -287,6 +289,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         </template>
       </USelectMenu>
       <USelectMenu
+        v-model:open="modelOpen"
         data-test="model"
         :aria-label="`${t('generateNext.settings.model')}: ${modelLabel}`"
         :model-value="model"
@@ -310,6 +313,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         </template>
       </USelectMenu>
       <USelectMenu
+        v-model:open="formatOpen"
         data-test="format"
         :aria-label="`${t('generateNext.settings.format')}: ${formatLabel}`"
         :model-value="format"

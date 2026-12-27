@@ -23,6 +23,8 @@ const isRunning = computed(() => props.progress.state === 'running')
 watch(isRunning, (running) => {
   if (!running) showConfirm.value = false
 })
+// Nor may it come back with it after a visit to another page (#259).
+watch(() => props.open, () => { showConfirm.value = false })
 
 const title = computed(() => {
   if (isRunning.value) return t('shell.generate.run.title.running')

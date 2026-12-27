@@ -12,7 +12,8 @@ function copyField<K extends Field>(field: K, from: VoiceSettings, to: Pick<Voic
 }
 
 /**
- * Voice / Model / Format / Tempo for the Composer (#120). Each resolves on mount as
+ * Voice / Model / Format / Tempo for the Composer (#120). Each resolves on page load, and again
+ * on every return to the page (#259), as
  * last-selected (`genSettings`) → configured default (GET /api/settings/generation-defaults)
  * → the catalog's first entry (the Tempo has no configured default). A choice the user makes while the
  * defaults request is pending is never overwritten by that resolution, and every explicit
@@ -38,21 +39,27 @@ export function useComposerSettings(
   /**
    * `reconcileVoice` (#230) may swap the resolved voice for one the model offers, before the Queue
    * items that took placeholders get it. A voice the user chose during the load stays.
+   *
+   * Called again (#259), it reads the last-selected values anew, and where neither those nor the
+   * configured defaults say anything, the voice bar keeps what it has.
    */
   async function resolve(reconcileVoice?: (settings: VoiceSettings) => string) {
-    let configured: ConfiguredDefaults = {}
+    const again = ready.value
+    const current: Partial<VoiceSettings> = again ? { ...voiceBar } : {}
+    let configured: ConfiguredDefaults = current
     try {
       const res = await $fetch<{ generationDefaults: ConfiguredDefaults }>('/api/settings/generation-defaults')
       configured = res.generationDefaults ?? {}
     } catch {
       // configured defaults are optional
     }
+    const selected = again ? genSettings.value : last
     const resolved: VoiceSettings = {
-      voiceId: last.voiceId ?? configured.voiceId ?? refs.catalog.value.voices[0]?.id ?? '',
+      voiceId: selected.voiceId ?? configured.voiceId ?? (current.voiceId || undefined) ?? refs.catalog.value.voices[0]?.id ?? '',
       // #240: no fixed fallback model; without a Gateway model none is selected.
-      model: last.model ?? configured.model ?? refs.catalog.value.models[0]?.id ?? '',
-      format: (last.format ?? configured.format ?? 'mp3') as Format,
-      speed: last.speed ?? 1,
+      model: selected.model ?? configured.model ?? (current.model || undefined) ?? refs.catalog.value.models[0]?.id ?? '',
+      format: (selected.format ?? configured.format ?? 'mp3') as Format,
+      speed: selected.speed ?? 1,
     }
     for (const field of unchosenFields()) copyField(field, resolved, voiceBar)
     if (reconcileVoice && !changedDuringLoad.has('voiceId')) {
@@ -66,6 +73,7 @@ export function useComposerSettings(
       for (const field of fields) copyField(field, resolved, item)
     }
     unresolvedItems.clear()
+    changedDuringLoad.clear()
     ready.value = true
   }
 

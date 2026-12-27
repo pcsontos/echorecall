@@ -138,6 +138,8 @@ const moreItems = computed(() => [
   }],
 ])
 
+const moreOpen = useOpenState()
+
 // --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
 const announcement = ref('')
 async function move(index: number, delta: -1 | 1) {
@@ -181,7 +183,7 @@ async function move(index: number, delta: -1 | 1) {
       >
         {{ t('shell.generate.queue.import') }}
       </UButton>
-      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
+      <UDropdownMenu v-model:open="moreOpen" :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
         <UButton
           data-test="queue-more"
           color="neutral"

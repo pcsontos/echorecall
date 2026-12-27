@@ -271,7 +271,8 @@
       "toLight": "Váltás világos módra"
     },
     "nav": {
-      "label": "Fő navigáció"
+      "label": "Fő navigáció",
+      "generating": "Létrehozás, generálás folyamatban: {progress}"
     },
     "gateway": {
       "ok": "Átjáró csatlakoztatva",
@@ -423,6 +424,7 @@
           "failed": "{count} sikertelen",
           "skipped": "{count} kimaradt"
         },
+        "open": "Megnyitás",
         "retryFailed": "Újrapróbálás",
         "done": "Kész"
       },

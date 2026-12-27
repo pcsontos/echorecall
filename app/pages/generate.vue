@@ -20,14 +20,14 @@ const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCa
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
-  addItem, applyVoiceBar, removeItem, reorder, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+  addItem, applyVoiceBar, removeItem, reorder, editTags, setDefaults, toggleChecked, toggleAll, removeMany, clear,
   applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
   gatewayRates: () => catalog.value.rates,
   onVoiceBarTaken: (taken) => settings.fillWhenResolved(taken),
 })
-const fieldsOpen = ref(false)
+const fieldsOpen = useOpenState()
 // The field choice lives in localStorage, which the server cannot read: until the page is
 // mounted, render the default field set the server rendered, or hydration keeps the
 // server's fields and order.
@@ -114,8 +114,13 @@ async function retryCatalog() {
   if (model.value || !first) return
   model.value = first
   voiceId.value = reconcileVoice({ voiceId: voiceId.value, model: first })
+  fillItemsWithoutModel()
+}
+/** Queue items added before any model was known take the voice bar's. */
+function fillItemsWithoutModel() {
+  if (!model.value) return
   for (const item of items.value) {
-    if (!item.model) Object.assign(item, { model: first, voiceId: voiceId.value })
+    if (!item.model) Object.assign(item, { model: model.value, voiceId: voiceId.value })
   }
 }
 const {
@@ -129,6 +134,8 @@ const startTrack = ref(1)
 // The generation dialog shows the run's items and stays open on the summary until the
 // user dismisses it.
 const dialogOpen = ref(false)
+// Another page is shown while this one is kept alive (#259).
+const away = ref(false)
 const runItems = ref<QueueItem[]>([])
 
 /** Generate the given Queue items: each success leaves the Queue, failures stay. */
@@ -147,12 +154,32 @@ async function run(target: QueueItem[]) {
   runItems.value = [...target]
   dialogOpen.value = true
   await generateAll(target, removeItem)
+  if (away.value) announceRunEnd()
   // #124: the run's new Recordings join "Recently generated" (a stopped run included),
   // and the sidebar's Library count follows (#152).
   if (progress.value.succeeded.length > 0) {
     void refreshLibraryTotal()
     await loadRecent()
   }
+}
+
+const RUN_TOAST = 'generation-run-ended'
+/** Say on the page now shown that the run has ended (#259); with failures it waits for the user. */
+function announceRunEnd() {
+  const { succeeded, failed, state } = progress.value
+  toast.add({
+    id: RUN_TOAST,
+    title: t(`shell.generate.run.title.${state}`),
+    description: [
+      t('shell.generate.run.summary.succeeded', { count: succeeded.length }),
+      t('shell.generate.run.summary.failed', { count: failed.length }),
+    ].join(' · '),
+    color: failed.length > 0 ? 'error' : 'success',
+    icon: failed.length > 0 ? 'i-lucide-circle-alert' : 'i-lucide-check',
+    // 0: until closed.
+    ...(failed.length > 0 && { duration: 0 }),
+    actions: [{ label: t('shell.generate.run.open'), to: '/generate', color: 'neutral', variant: 'outline' }],
+  })
 }
 
 /** Generate the Queue items with these ids, in Queue order (row Retry, done dialog Retry). */
@@ -285,31 +312,69 @@ function onConfirmBatchImport() {
     icon: 'i-lucide-check',
   })
 }
+/** Close the dialogs a picked file opened, as if cancelled. */
+function closeFileDialogs() {
+  pendingDoc.value = null
+  if (batchPreview.value) cancelBatchImport()
+}
 function onCancelBatchImport() {
   cancelBatchImport()
   nextTick(() => document.querySelector<HTMLElement>('[data-test="action-import-batch"]')?.focus())
 }
 
-onMounted(async () => {
-  hydrated.value = true
+// --- Loading, on page load and again on every return (#259) ------------------------
+const savedDefaultTags = shallowRef<Metadata>()
+// Not during a run: its Queue items already carry their Tags, Title and Track.
+watch([savedDefaultTags, generating], () => {
+  if (savedDefaultTags.value && !generating.value) setDefaults(savedDefaultTags.value)
+})
+
+async function loadPage() {
   void loadRecent()
+  await loadCatalog()
   try {
-    await loadCatalog()
+    savedDefaultTags.value = (await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')).defaultTags ?? {}
   } catch {
-    // useSpeechCatalog already falls back to the built-in catalog
-  }
-  try {
-    const { defaultTags } = await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')
-    if (defaultTags && Object.keys(defaultTags).length > 0) setDefaults(defaultTags)
-  } catch {
-    // Defaults are optional: the Tags then start empty
+    // Defaults are optional: the Tags stay as they are
   }
   await settings.resolve(reconcileVoice)
+  fillItemsWithoutModel()
+}
+// One after the other: a quick leave and return must not resolve from a half-loaded page.
+let loading = Promise.resolve()
+function load() {
+  loading = loading.then(loadPage)
+}
+
+onMounted(() => {
+  hydrated.value = true
+  load()
 })
+
+// --- Another page is shown while this one is kept alive (#259) -----------------------
+onDeactivated(() => {
+  away.value = true
+  closeFileDialogs()
+})
+onActivated(() => {
+  if (!away.value) return // the first showing
+  // A file still being read on leaving may have asked its question meanwhile.
+  closeFileDialogs()
+  away.value = false
+  toast.remove(RUN_TOAST)
+  for (const [el, top] of scrollTops) el.scrollTop = top
+  load()
+})
+// A detached page loses its scroll positions, before any hook could read them: note each scroll.
+const scrollTops = new Map<Element, number>()
+function onScroll(event: Event) {
+  const el = event.target as Element
+  scrollTops.set(el, el.scrollTop)
+}
 </script>
 
 <template>
-  <div data-test="generate" class="flex min-h-0 flex-1" :inert="generating">
+  <div data-test="generate" class="flex min-h-0 flex-1" :inert="generating" @scroll.capture.passive="onScroll">
     <div class="flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto px-10 pt-9 pb-8">
       <header class="flex flex-col gap-1.5">
         <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.generate') }}</p>
@@ -372,7 +437,12 @@ onMounted(async () => {
         @add="addItem"
       />
 
-      <TagsSection v-model="metadata" :fields="tagFields" @configure="fieldsOpen = true" />
+      <TagsSection
+        :model-value="metadata"
+        :fields="tagFields"
+        @update:model-value="editTags"
+        @configure="fieldsOpen = true"
+      />
 
       <RecentSection :recordings="recentRecordings" :loaded="recentLoaded" :failed="recentFailed" />
     </div>
@@ -391,7 +461,7 @@ onMounted(async () => {
 
     <!-- Teleports to <body>, so the page's inert never reaches it. -->
     <GenerationDialog
-      :open="dialogOpen"
+      :open="dialogOpen && !away"
       :progress="progress"
       :items="runItems"
       @confirm-cancel="requestCancel"
@@ -451,7 +521,7 @@ onMounted(async () => {
     <p data-test="batch-import-status" role="status" aria-live="polite" class="sr-only">{{ batchStatus }}</p>
 
     <BatchImportPreviewDialog
-      v-if="batchPreview"
+      v-if="batchPreview && !away"
       :open="true"
       :preview="batchPreview"
       :voice-label="voiceLabel"
@@ -460,7 +530,7 @@ onMounted(async () => {
     />
 
     <ConfirmDialog
-      :open="pendingDoc !== null"
+      :open="pendingDoc !== null && !away"
       :title="t('shell.generate.replaceQueue.title')"
       :message="t('shell.generate.replaceQueue.message', items.length)"
       :confirm-label="t('shell.generate.replaceQueue.confirm')"
