@@ -7,7 +7,8 @@ import type { MetadataFieldId, MetadataFieldPref } from '../../composables/useVi
 // carries, pre-filled from the Defaults by the page. Only the visible fields render, in
 // the order the Visible fields dialog set; "Fields" opens that dialog. Controlled via
 // v-model: every edit emits a fresh Metadata, and clearing a field drops its key.
-const props = defineProps<{ fields: MetadataFieldPref[] }>()
+// `editing` (#234): they are the Tags of the Queue item loaded into the Composer.
+const props = defineProps<{ fields: MetadataFieldPref[]; editing?: boolean }>()
 const emit = defineEmits<{ configure: [] }>()
 const model = defineModel<Metadata>({ required: true })
 const { t } = useI18n()
@@ -135,7 +136,7 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
   <section data-test="tags" class="@container flex flex-col gap-4.5" :aria-labelledby="titleId">
     <header class="flex items-center gap-2.5">
       <h2 :id="titleId" class="text-[15px] leading-4.5 font-semibold text-highlighted">{{ t('shell.generate.tags.title') }}</h2>
-      <p class="min-w-0 truncate text-[13px] text-muted">{{ t('shell.generate.tags.hint') }}</p>
+      <p class="min-w-0 truncate text-[13px] text-muted">{{ t(`shell.generate.tags.${editing ? 'hintEditing' : 'hint'}`) }}</p>
       <UButton
         data-test="metadata-configure-fields"
         color="neutral"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
-import type { QueueItem } from '../composables/useQueue'
+import type { QueueItem, VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields } from '../composables/useViewPreferences'
 
@@ -20,7 +20,7 @@ const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCa
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
   items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
-  addItem, applyVoiceBar, removeItem, reorder, editTags, setDefaults, toggleChecked, toggleAll, removeMany, clear,
+  addItem, saveItem, addEditedItem, applyVoiceBar, removeItem, reorder, editTags, setDefaults, toggleChecked, toggleAll, removeMany, clear,
   applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
   visibleMetadataFields: () => metadataFields.value.filter((f) => f.visible).map((f) => f.id),
@@ -36,12 +36,30 @@ const tagFields = computed(() =>
   hydrated.value ? metadataFields.value : defaultMetadataFields(),
 )
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
+// The Composer shows the voice settings, or those of the Queue item loaded into it (#234).
+const unsentText = ref('')
+const { draft, editedId, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, result: editResult } = useItemEdit(items)
+const shown = computed<VoiceSettings>(() => draft.value ?? {
+  voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
+})
+const composerText = computed({
+  get: () => draft.value?.text ?? unsentText.value,
+  set: (text) => {
+    if (draft.value) draft.value.text = text
+    else unsentText.value = text
+  },
+})
+/** Take a voice setting chosen in the Composer; one chosen for a loaded item is not the last used. */
+function choose<K extends keyof VoiceSettings>(field: K, next: VoiceSettings[K]) {
+  if (draft.value) Object.assign(draft.value, { [field]: next })
+  else settings.set(field, next)
+}
 // #228: the Voice menu offers the selected model's own voices, else the built-in ones.
-const modelVoices = computed(() => voicesForModel(catalog.value, model.value))
+const modelVoices = computed(() => voicesForModel(catalog.value, shown.value.model))
 /** #230: a voice replaced on page load, shown as a warning line until the next voice or model choice. */
 const replacedVoice = ref<{ voice: string; replacement: string } | null>(null)
 const voiceLabel = (id: string) => catalog.value.voices.find((v) => v.id === id)?.label ?? id
-const voiceWarning = computed(() => replacedVoice.value
+const voiceWarning = computed(() => replacedVoice.value && !draft.value
   ? t('shell.generate.composer.warnings.voiceReplaced', {
       voice: voiceLabel(replacedVoice.value.voice), replacement: voiceLabel(replacedVoice.value.replacement),
     })
@@ -51,17 +69,24 @@ const voiceWarning = computed(() => replacedVoice.value
  * Gateway's lists are in (still loading, or it could not be reached) the voice is kept.
  */
 function chooseModel(next: Model) {
-  replacedVoice.value = null
-  settings.set('model', next)
+  if (!draft.value) replacedVoice.value = null
+  choose('model', next)
   if (!catalogLoaded.value || catalog.value.catalogError) return
   const offered = modelVoices.value
   const first = offered[0]
-  if (first && !offered.some((v) => v.id === voiceId.value)) settings.set('voiceId', first.id)
+  if (first && !offered.some((v) => v.id === shown.value.voiceId)) choose('voiceId', first.id)
 }
 function chooseVoice(next: string) {
-  replacedVoice.value = null
-  settings.set('voiceId', next)
+  if (!draft.value) replacedVoice.value = null
+  choose('voiceId', next)
 }
+/** The Voice of the loaded item is not in its Model's own list (#234); without a list nobody knows. */
+const voiceNotOffered = computed(() => {
+  if (!draft.value || catalog.value.catalogError) return undefined
+  const { voiceId: id, model: itemModel } = draft.value
+  const own = catalog.value.voicesByModel[itemModel]
+  return own?.length && !own.some((v) => v.id === id) ? voiceLabel(id) : undefined
+})
 /**
  * On page load, a known voice (built-in, or listed for another model) that the model's own list
  * lacks gives way to the list's first voice. A typed-in id, a model without a list, and an
@@ -141,9 +166,13 @@ const dialogOpen = ref(false)
 const away = ref(false)
 const runItems = ref<QueueItem[]>([])
 
-/** Generate the given Queue items: each success leaves the Queue, failures stay. */
-async function run(target: QueueItem[]) {
+/** Generate the given Queue items, unless there is nothing to generate or to generate with. */
+function run(target: QueueItem[]) {
   if (target.length === 0 || generating.value || blocked.value) return
+  leavingEdit(target.some((i) => i.clientId === editedId.value), () => startRun(target))
+}
+/** Each success leaves the Queue, failures stay. */
+async function startRun(target: QueueItem[]) {
   // Stamp the Tags onto un-edited items, then derive Title + Track.
   // A failed item keeps the Track of its first attempt: earlier items may have left the
   // Queue since, and renumbering it by its new position would repeat a used number.
@@ -195,6 +224,59 @@ function onDialogDone() {
   reset()
 }
 
+// --- Editing a Queue item in the Composer (#234) -------------------------------------
+// The question "Discard changes?": what goes on once it is confirmed. The item's number is kept
+// apart, as the dialog still shows it while it closes.
+const afterDiscard = shallowRef<(() => void) | null>(null)
+const discardPosition = ref(0)
+/**
+ * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
+ * changes, else only after the user agreed to lose them.
+ */
+function leavingEdit(touches: boolean, action: () => void) {
+  if (!draft.value || !touches) return action()
+  const proceed = () => {
+    endEdit()
+    action()
+  }
+  if (!editChanged.value) return proceed()
+  discardPosition.value = editedPosition.value
+  afterDiscard.value = proceed
+}
+function onConfirmDiscard() {
+  const proceed = afterDiscard.value
+  afterDiscard.value = null
+  proceed?.()
+}
+/** Load a Queue item into the Composer; during the page load, once the item has its voice settings. */
+async function onEditItem(id: string) {
+  await settings.whenResolved
+  const item = items.value.find((i) => i.clientId === id)
+  if (!item || generating.value || id === editedId.value) return
+  leavingEdit(true, () => startEdit(item))
+}
+/** Put the loaded item away; the focus goes back to it in the Queue. */
+function closeEdit() {
+  const index = editedPosition.value - 1
+  endEdit()
+  nextTick(() => document.querySelectorAll<HTMLElement>('[data-test="queue-row-text"]')[index]?.focus())
+}
+function onSaveItem(text: string) {
+  saveItem(editedId.value!, editResult(text))
+  closeEdit()
+}
+function onAddItem(text: string) {
+  if (!editedId.value) {
+    addItem(text)
+    return
+  }
+  addEditedItem(editedId.value, editResult(text))
+  closeEdit()
+}
+function onEditTags(next: Metadata) {
+  if (draft.value) draft.value.metadata = next
+}
+
 // --- Queue files and batch import (#125) -------------------------------------------
 const { exportQueue, importQueue } = useQueueFile()
 const {
@@ -242,8 +324,9 @@ async function onQueueFileChosen(event: Event) {
   else loadDocument(result.doc)
 }
 function onConfirmReplace() {
-  if (pendingDoc.value) loadDocument(pendingDoc.value)
+  const doc = pendingDoc.value
   pendingDoc.value = null
+  if (doc) leavingEdit(true, () => loadDocument(doc))
 }
 
 /** A batch file that cannot be used: the reason, then where in the file, if known. */
@@ -315,8 +398,9 @@ function onConfirmBatchImport() {
     icon: 'i-lucide-check',
   })
 }
-/** Close the dialogs a picked file opened, as if cancelled. */
-function closeFileDialogs() {
+/** Close the questions and the dialogs a picked file opened, as if cancelled. */
+function closeDialogs() {
+  afterDiscard.value = null
   pendingDoc.value = null
   if (batchPreview.value) cancelBatchImport()
 }
@@ -360,12 +444,12 @@ onMounted(() => {
 // --- Another page is shown while this one is kept alive (#259) -----------------------
 onDeactivated(() => {
   away.value = true
-  closeFileDialogs()
+  closeDialogs()
 })
 onActivated(() => {
   if (!away.value) return // the first showing
   // A file still being read on leaving may have asked its question meanwhile.
-  closeFileDialogs()
+  closeDialogs()
   away.value = false
   toast.remove(RUN_TOAST)
   for (const [el, top] of scrollTops) el.scrollTop = top
@@ -425,28 +509,48 @@ function onScroll(event: Event) {
         </template>
       </UAlert>
 
+      <!-- One of its own for each loaded item: a menu or an error never carries over. -->
       <Composer
-        :voice-id="voiceId"
-        :model="model"
-        :format="format"
-        :speed="speed"
+        :key="editedId ?? 'new'"
+        v-model:text="composerText"
+        :edited-position="draft ? editedPosition : undefined"
+        :voice-id="shown.voiceId"
+        :model="shown.model"
+        :format="shown.format"
+        :speed="shown.speed"
         :voices="modelVoices"
         :models="catalog.models"
         :rates="catalog.rates"
         :voice-warning="voiceWarning"
         :no-gateway="blocked"
-        :model-withdrawn="!blocked && isWithdrawn(model)"
+        :voice-not-offered="voiceNotOffered"
+        :model-withdrawn="!blocked && isWithdrawn(shown.model)"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
-        @update:format="(v: Format) => settings.set('format', v)"
-        @update:speed="(v: number) => settings.set('speed', v)"
-        @add="addItem"
+        @update:format="(v: Format) => choose('format', v)"
+        @update:speed="(v: number) => choose('speed', v)"
+        @add="onAddItem"
+        @save="onSaveItem"
+        @cancel="closeEdit"
       />
 
+      <!-- Kept aside while an item is edited, with the custom fields still being filled in. -->
+      <KeepAlive>
+        <TagsSection
+          v-if="!draft"
+          :model-value="metadata"
+          :fields="tagFields"
+          @update:model-value="editTags"
+          @configure="fieldsOpen = true"
+        />
+      </KeepAlive>
       <TagsSection
-        :model-value="metadata"
+        v-if="draft"
+        :key="editedId"
+        editing
+        :model-value="draft.metadata"
         :fields="tagFields"
-        @update:model-value="editTags"
+        @update:model-value="onEditTags"
         @configure="fieldsOpen = true"
       />
 
@@ -482,6 +586,7 @@ function onScroll(event: Event) {
       :cost="queueCost"
       :target-cost="targetCost"
       :selected-ids="checkedIds"
+      :edited-id="editedId"
       :file-error="fileError"
       :importing="batchImporting"
       :voice-label="voiceLabel"
@@ -489,13 +594,14 @@ function onScroll(event: Event) {
       :blocked-reason="blockedReason"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
-      @remove="removeItem"
+      @edit="onEditItem"
+      @remove="(id: string) => leavingEdit(id === editedId, () => removeItem(id))"
       @reorder="reorder"
       @toggle="toggleChecked"
       @toggle-all="toggleAll(items)"
-      @apply-voice-bar="applyVoiceBar(items.filter((i) => checkedIds.has(i.clientId)))"
-      @delete-selected="removeMany([...checkedIds])"
-      @clear="clear"
+      @apply-voice-bar="applyVoiceBar(items.filter((i) => checkedIds.has(i.clientId)), shown)"
+      @delete-selected="leavingEdit(checkedIds.has(editedId ?? ''), () => removeMany([...checkedIds]))"
+      @clear="leavingEdit(true, clear)"
       @save-queue="onSaveQueue"
       @load-queue="queueFileInput?.click()"
       @download-batch-example="downloadBatchExample"
@@ -545,6 +651,17 @@ function onScroll(event: Event) {
       icon="i-lucide-repeat"
       @confirm="onConfirmReplace"
       @cancel="pendingDoc = null"
+    />
+
+    <ConfirmDialog
+      :open="afterDiscard !== null && !away"
+      :title="t('shell.generate.discardEdit.title')"
+      :message="t('shell.generate.discardEdit.message', { position: discardPosition })"
+      :confirm-label="t('shell.generate.discardEdit.confirm')"
+      :cancel-label="t('shell.generate.discardEdit.cancel')"
+      icon="i-lucide-pencil"
+      @confirm="onConfirmDiscard"
+      @cancel="afterDiscard = null"
     />
   </div>
 </template>

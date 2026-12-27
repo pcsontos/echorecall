@@ -1,0 +1,75 @@
+import type { Ref } from 'vue'
+import type { ItemEdit, QueueItem, VoiceSettings } from './useQueue'
+
+const VOICE_FIELDS = ['voiceId', 'model', 'format', 'speed'] as const
+
+/** What the Composer and the Tags section show of the loaded Queue item. */
+type Draft = Required<ItemEdit>
+
+interface Editing {
+  clientId: string
+  /** The item's own values, to tell what the user changed. */
+  base: Draft
+  draft: Draft
+}
+
+const snapshot = (item: QueueItem): Draft => JSON.parse(JSON.stringify({
+  text: item.text, voiceId: item.voiceId, model: item.model, format: item.format, speed: item.speed, metadata: item.metadata,
+}))
+/** Compared as JSON: a Tag cleared to `undefined` equals one that was never there. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * The Queue item loaded into the Composer (#234). Its values are a draft of their own: the page's
+ * voice settings and Tags, and the unsent text, stay untouched beside it, so whatever reaches those
+ * meanwhile (a page load, a Batch import) never reaches the item, and they are back when it ends.
+ */
+export function useItemEdit(items: Ref<QueueItem[]>) {
+  const editing = ref<Editing | null>(null)
+  const draft = computed(() => editing.value?.draft ?? null)
+  const editedId = computed(() => editing.value?.clientId)
+  const editedItem = computed(() => items.value.find((i) => i.clientId === editedId.value))
+  /** The item's number in the Queue; it follows a reorder. */
+  const position = computed(() => items.value.findIndex((i) => i.clientId === editedId.value) + 1)
+
+  const tagsChanged = computed(() =>
+    editing.value !== null && !same(editing.value.draft.metadata, editing.value.base.metadata),
+  )
+  const changed = computed(() => {
+    if (!editing.value) return false
+    const { base, draft } = editing.value
+    return tagsChanged.value
+      || draft.text.trim() !== base.text
+      || VOICE_FIELDS.some((field) => draft[field] !== base[field])
+  })
+
+  function start(item: QueueItem) {
+    editing.value = { clientId: item.clientId, base: snapshot(item), draft: snapshot(item) }
+  }
+  function end() {
+    editing.value = null
+  }
+
+  // "Apply voice bar", or a first Model for an item without one, can change the loaded item: the
+  // draft follows, except in the fields the user has changed.
+  watch(
+    () => VOICE_FIELDS.map((field) => editedItem.value?.[field]),
+    () => {
+      if (!editing.value || !editedItem.value) return
+      const { base, draft } = editing.value
+      const { voiceId, model, format, speed } = editedItem.value
+      const now: VoiceSettings = { voiceId, model, format, speed }
+      const untouched = VOICE_FIELDS.filter((field) => draft[field] === base[field])
+      Object.assign(draft, Object.fromEntries(untouched.map((field) => [field, now[field]])))
+      Object.assign(base, now)
+    },
+  )
+
+  /** The draft as it is to be stored, with the text as the Composer validated it. */
+  function result(text: string): ItemEdit {
+    const { metadata, ...rest } = editing.value!.draft
+    return { ...rest, text, ...(tagsChanged.value && { metadata }) }
+  }
+
+  return { draft, editedId, position, changed, start, end, result }
+}

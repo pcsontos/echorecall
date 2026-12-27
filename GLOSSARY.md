@@ -18,6 +18,10 @@ _Avoid_: Batch, job list
 One entry in the **Queue**: text plus voice settings and **Tags**, not yet a **Recording**.
 _Avoid_: Recording, clip, row
 
+**Composer** _(Magyar UI: no name of its own)_:
+The place on Generate where the text, voice settings and **Tags** of one **Queue item** are written or edited.
+_Avoid_: Editor, form, script box; the `composer` tag (Zeneszerző) is unrelated
+
 **Gateway** _(Magyar UI: Átjáró)_:
 The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
 _Avoid_: Provider, proxy, backend

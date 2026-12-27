@@ -310,6 +310,12 @@
       "gatewayRetry": "Try again",
       "composer": {
         "label": "Text to record",
+        "edit": {
+          "title": "Editing item {position}",
+          "cancel": "Cancel",
+          "save": "Save",
+          "addNew": "Add as new item"
+        },
         "preview": "Preview voices on openai.fm (opens a new tab)",
         "voiceSearch": "Search, or type a voice id",
         "voiceUse": "Use voice id “{id}”",
@@ -352,11 +358,13 @@
           "tempo": "has no effect with this model and is left out of the text.",
           "narrator": "{voice} – OmniVoice has no fixed narrator for this voice; the Markup needs several requests, so the narrator may change within the recording.",
           "voiceReplaced": "{voice} – not available with this model; using {replacement} instead",
+          "voiceNotOffered": "{voice} – this model does not offer the item’s voice, so generating may fail. Choose another voice.",
           "modelWithdrawn": "the Gateway no longer offers it, so generating may fail. Choose another model."
         },
         "tempo": {
           "label": "Tempo",
           "hint": "Applies to new items",
+          "hintEditing": "Applies to the edited item only",
           "reset": "Back to 1×",
           "disabled": "gpt-4o-mini-tts takes its Tempo from the instructions, e.g. “Speak slowly and clearly.”"
         }
@@ -387,6 +395,7 @@
       "tags": {
         "title": "Tags",
         "hint": "Filled from the defaults — applies to every new recording",
+        "hintEditing": "Apply to the edited item only",
         "fields": "Fields",
         "languagePlaceholder": "ISO code, Enter…",
         "addCustomText": "Custom text field",
@@ -442,6 +451,12 @@
         "message": "The loaded file takes the place of the {count} item in the queue. To keep it, save the queue first. | The loaded file takes the place of the {count} items in the queue. To keep them, save the queue first.",
         "confirm": "Replace queue",
         "cancel": "Cancel"
+      },
+      "discardEdit": {
+        "title": "Discard changes?",
+        "message": "You have not saved the changes to item {position}. If you go on, they are lost.",
+        "confirm": "Discard",
+        "cancel": "Keep editing"
       },
       "batchImport": {
         "title": "Import batch",

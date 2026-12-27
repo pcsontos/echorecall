@@ -39,6 +39,9 @@ export interface QueueItem extends ListItem {
 /** The voice bar's values, stored on each Queue item when it is added. */
 export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format' | 'speed'>
 
+/** A Queue item's values as edited in the Composer (#234); `metadata` only when its Tags were changed. */
+export type ItemEdit = VoiceSettings & Pick<QueueItem, 'text'> & { metadata?: Metadata }
+
 export interface AppendImportedOptions {
   metadataMode: 'structured' | 'text'
 }
@@ -173,9 +176,41 @@ export function useQueue(options?: UseQueueOptions) {
     return item
   }
 
-  /** Write the form-level Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"). */
-  function applyVoiceBar(target: QueueItem[]): void {
-    for (const item of target) Object.assign(item, voiceBar())
+  /**
+   * An item's values with an edit on top (#234). What the Composer does not show is kept, except a
+   * title derived from the old text: the next run derives it again. The item gets Tags of its own
+   * only if they were changed, else it goes on following the form's.
+   */
+  function withEdit(item: QueueItem, { metadata: tags, ...edit }: ItemEdit) {
+    const itemMetadata = cloneMetadata(tags ?? item.metadata)
+    if (itemMetadata.title === deriveTitle(item.text)) delete itemMetadata.title
+    return { ...edit, metadata: itemMetadata, metadataEdited: item.metadataEdited || tags !== undefined }
+  }
+
+  /** Save an edited Queue item in place; a failed one stays failed until it is generated again. */
+  function saveItem(clientId: string, edit: ItemEdit): void {
+    const item = items.value.find((i) => i.clientId === clientId)
+    if (item) Object.assign(item, withEdit(item, edit))
+  }
+
+  /** Append an edited Queue item as a new, queued one; the original stays as it is. */
+  function addEditedItem(clientId: string, edit: ItemEdit): void {
+    const original = items.value.find((i) => i.clientId === clientId)
+    if (!original) return
+    const { error: _error, result: _result, ...kept } = original
+    const added: QueueItem = { ...kept, ...withEdit(original, edit), clientId: newClientId(), status: 'queued' }
+    // A failed item holds the track number of its own run.
+    if (original.status === 'failed') delete added.metadata.track
+    items.value.push(added)
+  }
+
+  /**
+   * Write the Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"): the
+   * form-level ones, or those of the item being edited.
+   */
+  function applyVoiceBar(target: QueueItem[], settings: VoiceSettings = voiceBar()): void {
+    const { voiceId, model, format, speed } = settings
+    for (const item of target) Object.assign(item, { voiceId, model, format, speed })
     options?.onVoiceBarTaken?.(target)
   }
 
@@ -432,6 +467,8 @@ export function useQueue(options?: UseQueueOptions) {
     loadDocument,
     projectMetadata,
     addItem,
+    saveItem,
+    addEditedItem,
     applyVoiceBar,
     appendImported,
     removeItem,
