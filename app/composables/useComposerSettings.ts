@@ -41,7 +41,8 @@ export function useComposerSettings(
    * items that took placeholders get it. A voice the user chose during the load stays.
    *
    * Called again (#259), it reads the last-selected values anew, and where neither those nor the
-   * configured defaults say anything, the voice bar keeps what it has.
+   * configured defaults say anything, the voice bar keeps what it has. A choice made during such
+   * a later load is a last-selected value by then, but its voice too gives way if not offered.
    */
   async function resolve(reconcileVoice?: (settings: VoiceSettings) => string) {
     const again = ready.value

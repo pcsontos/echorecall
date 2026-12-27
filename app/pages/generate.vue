@@ -104,6 +104,9 @@ const noticeDescription = computed(() => gatewayNotice.value
 const catalogNotice = computed(() => gatewayNotice.value ? `${noticeTitle.value} ${noticeDescription.value}` : '')
 /** Voice, Model, preview, adding, Import and generating wait: there is nothing to generate with. */
 const blocked = computed(() => Boolean(gatewayNotice.value?.blocked))
+const blockedReason = computed(() =>
+  gatewayNotice.value?.blocked ? t(`shell.generate.queue.${gatewayNotice.value.blocked}`) : undefined,
+)
 /**
  * "Újrapróbálás": ask the Gateway again. A page without a model takes its first one, as on page
  * load, without keeping it as the last used one; so do Queue items added before any model was known.
@@ -329,14 +332,17 @@ watch([savedDefaultTags, generating], () => {
   if (savedDefaultTags.value && !generating.value) setDefaults(savedDefaultTags.value)
 })
 
-async function loadPage() {
-  void loadRecent()
-  await loadCatalog()
+async function loadDefaultTags() {
   try {
     savedDefaultTags.value = (await $fetch<{ defaultTags: Metadata }>('/api/settings/defaults')).defaultTags ?? {}
   } catch {
     // Defaults are optional: the Tags stay as they are
   }
+}
+async function loadPage() {
+  void loadRecent()
+  // Beside the catalog, not after it: a slow Gateway must not hold back the Tags.
+  await Promise.all([loadCatalog(), loadDefaultTags()])
   await settings.resolve(reconcileVoice)
   fillItemsWithoutModel()
 }
@@ -464,6 +470,7 @@ function onScroll(event: Event) {
       :open="dialogOpen && !away"
       :progress="progress"
       :items="runItems"
+      :blocked-reason="blockedReason"
       @confirm-cancel="requestCancel"
       @retry-failed="runByIds(progress.failed.map((f) => f.clientId))"
       @done="onDialogDone"
@@ -479,7 +486,7 @@ function onScroll(event: Event) {
       :importing="batchImporting"
       :voice-label="voiceLabel"
       :model-withdrawn="blocked ? undefined : isWithdrawn"
-      :blocked-reason="gatewayNotice?.blocked ? t(`shell.generate.queue.${gatewayNotice.blocked}`) : undefined"
+      :blocked-reason="blockedReason"
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @remove="removeItem"

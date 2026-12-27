@@ -22,7 +22,12 @@ let catalog: ReturnType<typeof fullCatalog>
 let defaultTags: Metadata
 let generationDefaults: Record<string, string>
 let recordings: { id: string; filename: string }[]
-registerEndpoint('/api/tts/catalog', () => catalog)
+// When set, the Gateway's lists wait until the test releases them.
+let catalogGate: Promise<void> | undefined
+registerEndpoint('/api/tts/catalog', async () => {
+  await catalogGate
+  return catalog
+})
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags }))
 registerEndpoint('/api/settings/generation-defaults', () => ({ generationDefaults }))
 
@@ -48,6 +53,7 @@ registerEndpoint('/api/generations', {
 let w: VueWrapper
 beforeEach(async () => {
   catalog = fullCatalog()
+  catalogGate = undefined
   defaultTags = {}
   generationDefaults = { voiceId: 'nova', model: 'tts-1', format: 'mp3' }
   recordings = []
@@ -68,6 +74,16 @@ async function settle() {
   for (let i = 0; i < 8; i++) {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 2))
+  }
+}
+/** Hold the Gateway's answer; the returned function lets it through. */
+function holdCatalog() {
+  let release!: () => void
+  catalogGate = new Promise((resolve) => { release = resolve })
+  return async () => {
+    catalogGate = undefined
+    release()
+    await settle()
   }
 }
 async function goTo(path: string) {
@@ -167,6 +183,32 @@ describe('Generate: a run goes on while another page is shown (#259)', () => {
   })
 })
 
+describe('Generate: a run and what changed while away (#259)', () => {
+  it('the Stop question does not come back with the dialog', async () => {
+    await addText('first')
+    await click('action-generate')
+    await clickInDialog('progress-close')
+    expect(inRunDialog('progress-cancel-confirm')).toBeDefined()
+    await goTo('/library')
+    await goTo('/generate')
+    expect(runDialog()).toBeDefined()
+    expect(inRunDialog('progress-cancel-confirm')).toBeUndefined()
+  })
+
+  it('without a Gateway address on return, Retry is disabled and the dialog says why', async () => {
+    await addText('first')
+    await click('action-generate')
+    await goTo('/settings')
+    await answer({ ok: false, message: 'Gateway down' })
+    catalog = { ...catalog, models: [], catalogError: 'NO_BASE_URL' } as typeof catalog
+    await goTo('/generate')
+    expect(runDialog()!.querySelector('[data-test="progress-retry-failed"]')!.hasAttribute('disabled')).toBe(true)
+    expect(inRunDialog('progress-blocked')).toBe('Generálni az átjáró megadása után lehet.')
+    await clickInDialog('progress-close')
+    expect(get('queue-row-retry').attributes('disabled')).toBeDefined()
+  })
+})
+
 describe('Generate: open dialogs close on leaving (#259)', () => {
   const pick = async (input: string, name: string, content: string) => {
     const el = get(input).element as HTMLInputElement
@@ -195,6 +237,31 @@ describe('Generate: open dialogs close on leaving (#259)', () => {
     await goTo('/generate')
     expect(openDialogs()).toEqual([])
     expect(rowTexts()).toEqual(['first'])
+  })
+
+  it('a batch file still being read on leaving asks nothing on the other page', async () => {
+    const release = holdCatalog()
+    w.unmount()
+    w = await mountSuspended(App, { route: '/generate' })
+    await settle()
+    await pick('batch-file-input', 'batch.txt', 'one\ntwo')
+    await goTo('/library')
+    await release()
+    expect(openDialogs()).toEqual([])
+    await goTo('/generate')
+    expect(openDialogs()).toEqual([])
+  })
+
+  it('the Reactions menu closes too', async () => {
+    catalog = { ...catalog, models: [{ ...builtin('voicestudio-omnivoice'), provider: 'openai' }] }
+    generationDefaults = { model: 'voicestudio-omnivoice' }
+    w.unmount()
+    w = await mountSuspended(App, { route: '/generate' })
+    await settle()
+    await click('reactions')
+    expect(onScreen('[role="menu"]')).toHaveLength(1)
+    await goTo('/library')
+    expect(onScreen('[role="menu"]')).toEqual([])
   })
 
   it.each([['queue-more', '[role="menu"]'], ['voice', '[role="listbox"]'], ['model', '[role="listbox"]'], ['format', '[role="listbox"]']])('the %s menu closes too', async (trigger, menu) => {
@@ -315,6 +382,45 @@ describe('Generate: what changed meanwhile is read again on return (#259)', () =
     await click('action-generate')
     expect(posted[0]!.metadata).toMatchObject({ artist: 'New artist', album: 'Mine' })
     expect(posted[0]!.metadata).not.toHaveProperty('genre')
+  })
+
+  it('a changed default Tag does not wait for the Gateway', async () => {
+    await addText('first')
+    await goTo('/settings')
+    defaultTags = { artist: 'New artist' }
+    const release = holdCatalog()
+    await goTo('/generate')
+    await click('action-generate')
+    expect(posted[0]!.metadata).toMatchObject({ artist: 'New artist' })
+    await release()
+  })
+
+  it('leaving and returning during the first load ends with the same voice settings', async () => {
+    generationDefaults = {}
+    const release = holdCatalog()
+    await remount()
+    await goTo('/library')
+    await goTo('/generate')
+    catalog = { ...catalog, voicesByModel: { 'tts-1': VOICES } }
+    await release()
+    expect(get('model').text()).toContain('tts-1')
+    expect(get('voice').text()).toContain('Nova')
+    expect(get('voice-warning').exists()).toBe(false)
+  })
+
+  it('a Queue item without a Model takes the first one when an address was set meanwhile', async () => {
+    generationDefaults = {}
+    const { models } = catalog
+    catalog = { ...catalog, models: [], catalogError: 'NO_BASE_URL' } as typeof catalog
+    const release = holdCatalog()
+    await remount()
+    await addText('first')
+    await release()
+    await goTo('/settings')
+    catalog = { ...fullCatalog(), models }
+    await goTo('/generate')
+    await click('action-generate')
+    expect(posted[0]).toMatchObject({ model: 'tts-1', voiceId: 'nova' })
   })
 
   it('an edit back to the default is still an edit', async () => {

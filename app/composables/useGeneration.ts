@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { readonly, ref } from 'vue'
 import { effectiveSpeed } from '#core/client'
 import type { QueueItem } from './useQueue'
 import { useGatewayStatus } from './useGatewayStatus'
@@ -59,6 +59,9 @@ function itemLabel(item: QueueItem): string {
  * page is open (#259). A module-level ref for the reasons given at useGatewayStatus.
  */
 const progress = ref<GenerationProgress>(idleProgress())
+
+/** The run as seen from outside Generate: its state only, nothing to start or stop it with. */
+export const useRunProgress = () => readonly(progress)
 
 /**
  * Drives batch generation: one request per queue row with per-item progress and
