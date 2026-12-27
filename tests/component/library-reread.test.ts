@@ -529,12 +529,11 @@ describe('a Re-read in the background', () => {
 
   it('reads the Library again when the run ends during its first read', async () => {
     outcomes = { r3: 'updated' }
-    const w = await startRunInApp()
-    await goTo('/')
+    ;(await startRun()).unmount()
     let answer = () => {}
     listGate = new Promise((resolve) => { answer = resolve })
     listReads = 0
-    await goTo('/library')
+    const w = await mountPage()
     release()
     await settle()
     expect(listReads).toBe(1)

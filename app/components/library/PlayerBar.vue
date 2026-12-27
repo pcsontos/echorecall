@@ -36,6 +36,8 @@ const RUN_OUT_S = 0.5
 let ws: WaveSurfer | null = null
 let regions: RegionsPlugin | null = null
 let section: Region | null = null
+// Where a zoomed waveform is scrolled to.
+let scrollLeft = 0
 
 function teardown() {
   ws?.destroy()
@@ -53,6 +55,7 @@ function build(src: string) {
   unavailable.value = false
   sectionOn.value = false
   zoom.value = 0
+  scrollLeft = 0
   const container = waveformEl.value
   if (!container) return
   // The canvas cannot read CSS variables: take the theme's accent as a colour value.
@@ -99,6 +102,9 @@ function build(src: string) {
   })
   instance.on('timeupdate', (at: number) => {
     currentTime.value = at
+  })
+  instance.on('scroll', (_start, _end, left) => {
+    if (container.isConnected) scrollLeft = left
   })
   instance.on('error', () => {
     // Destroying a player aborts its load, which wavesurfer reports as an error on the
@@ -159,6 +165,14 @@ function toggleSection() {
 onMounted(() => build(props.src))
 watch(() => props.src, (src) => build(src))
 onBeforeUnmount(teardown)
+// The page is kept alive while another one is shown (pcsontos/issue-tracker#260): the player
+// stays, at the same position, but falls silent.
+onDeactivated(() => ws?.pause())
+// The waveform scrolls in a shadow root, which the page's own scroll restoring does not see.
+onActivated(() => {
+  if (scrollLeft) ws?.setScroll(scrollLeft)
+})
+const loopHintOpen = useOpenState()
 </script>
 
 <template>
@@ -189,7 +203,7 @@ onBeforeUnmount(teardown)
     </p>
     <div class="flex-1" />
     <template v-if="!unavailable">
-      <UTooltip :text="t('shell.library.player.loopHint')">
+      <UTooltip v-model:open="loopHintOpen" :text="t('shell.library.player.loopHint')">
         <UButton
           data-test="waveform-loop-toggle"
           color="neutral"
