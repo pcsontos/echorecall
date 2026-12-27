@@ -29,8 +29,8 @@ export class DomainError extends Error {
 }
 
 export class EmptyInputError extends DomainError {
-  constructor() {
-    super('EMPTY_INPUT', 'Text must not be empty.')
+  constructor(message = 'Text must not be empty.') {
+    super('EMPTY_INPUT', message)
   }
 }
 

@@ -12,7 +12,8 @@ export type {
 
 // Domain orchestration: needs a server-provided TtsProvider and the audio
 // encoders, so it lives in the server entry only.
-export { generateSpeech } from './tts/generate'
+export { checkSpeech, generateSpeech } from './tts/generate'
+export { MAX_AUDIO_BYTES } from './tts/limits'
 export type { GenerationInput } from './tts/generate'
 
 // Server-only adapters — these pull in Node built-ins, better-sqlite3, openai,

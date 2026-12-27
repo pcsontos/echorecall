@@ -4,6 +4,12 @@ export const MAX_INPUT_LENGTH = 4096
 /** Markup instructions in one text; every one can be a request of its own. Reactions do not count. */
 export const MAX_MARKUP = 50
 
+/**
+ * The largest audio accepted for a Queue item. Above the longest EchoRecall can make itself: a full
+ * text at the slowest Tempo with 50 pauses of a minute is about 200 MB as WAV.
+ */
+export const MAX_AUDIO_BYTES = 256 * 1024 * 1024
+
 export const MIN_SPEED = 0.25
 export const MAX_SPEED = 4.0
 const DEFAULT_SPEED = 1.0

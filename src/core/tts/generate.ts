@@ -9,10 +9,11 @@ import {
   InvalidVoiceError,
   ProviderUnavailableError,
   TooMuchMarkupError,
+  UploadTooLargeError,
 } from '../shared/errors'
 import type { Format, Model } from '../shared/types'
 import { isAcceptableModel, isAcceptableVoice } from './identifiers'
-import { MAX_INPUT_LENGTH, MAX_MARKUP } from './limits'
+import { MAX_AUDIO_BYTES, MAX_INPUT_LENGTH, MAX_MARKUP } from './limits'
 import {
   INSTRUCTIONS_MODEL,
   isKnownFormat,
@@ -43,6 +44,42 @@ export interface GenerationInput {
   instructions?: string
 }
 
+/** Check the values of a request (text, voice, model, format) and plan its parts, or throw. */
+function checkInput(input: GenerationInput) {
+  const checked = validateItemText(input.text ?? '')
+  if (!checked.ok) throw TEXT_ERRORS[checked.reason]()
+  const voiceId = (input.voiceId ?? '').trim()
+  if (!isAcceptableVoice(voiceId)) throw new InvalidVoiceError(input.voiceId)
+
+  const model = (input.model ?? '').trim() as Model
+  if (!isAcceptableModel(model)) throw new InvalidModelError(input.model ?? '')
+
+  const format = (input.format ?? 'mp3') as Format
+  if (!isKnownFormat(format)) throw new InvalidFormatError(input.format ?? '')
+
+  const { leadingPauseMs, parts } = planSpeech(checked.text, { model, speed: input.speed })
+  const joins = parts.length > 1 || leadingPauseMs > 0 || parts[0]!.pauseAfterMs > 0
+  const encodeJoined = JOINED_ENCODERS[format]
+  if (joins && !encodeJoined) {
+    throw new InvalidFormatError(
+      format,
+      `Text with pauses or a change of Tempo can be generated as MP3, WAV or PCM, not as ${format.toUpperCase()}.`,
+    )
+  }
+  return { voiceId, model, format, leadingPauseMs, parts, encodeJoined: joins ? encodeJoined : undefined }
+}
+
+/**
+ * Check audio that was already made for this input, a Preview's (pcsontos/issue-tracker#262), in
+ * place of {@link generateSpeech}. The input is held to the same rules; that the audio belongs to
+ * it is taken on trust.
+ */
+export function checkSpeech(input: GenerationInput, audio: Uint8Array): void {
+  checkInput(input)
+  if (audio.length === 0) throw new EmptyInputError('Audio must not be empty.')
+  if (audio.length > MAX_AUDIO_BYTES) throw new UploadTooLargeError(MAX_AUDIO_BYTES)
+}
+
 /**
  * Validate input and synthesize speech. Validation (text, voice, model,
  * format) runs before the provider is contacted, so invalid requests never hit
@@ -59,18 +96,7 @@ export async function generateSpeech(
   provider: TtsProvider,
   input: GenerationInput,
 ): Promise<Buffer> {
-  const checked = validateItemText(input.text ?? '')
-  if (!checked.ok) throw TEXT_ERRORS[checked.reason]()
-  const voiceId = (input.voiceId ?? '').trim()
-  if (!isAcceptableVoice(voiceId)) throw new InvalidVoiceError(input.voiceId)
-
-  const model = (input.model ?? '').trim() as Model
-  if (!isAcceptableModel(model)) throw new InvalidModelError(input.model ?? '')
-
-  const format = (input.format ?? 'mp3') as Format
-  if (!isKnownFormat(format)) throw new InvalidFormatError(input.format ?? '')
-
-  const { leadingPauseMs, parts } = planSpeech(checked.text, { model, speed: input.speed })
+  const { voiceId, model, format, leadingPauseMs, parts, encodeJoined } = checkInput(input)
 
   const instructions = model === INSTRUCTIONS_MODEL ? input.instructions : undefined
 
@@ -84,16 +110,7 @@ export async function generateSpeech(
     }
   }
 
-  const joins = parts.length > 1 || leadingPauseMs > 0 || parts[0]!.pauseAfterMs > 0
-  if (!joins) return request(parts[0]!, format)
-
-  const encodeJoined = JOINED_ENCODERS[format]
-  if (!encodeJoined) {
-    throw new InvalidFormatError(
-      format,
-      `Text with pauses or a change of Tempo can be generated as MP3, WAV or PCM, not as ${format.toUpperCase()}.`,
-    )
-  }
+  if (!encodeJoined) return request(parts[0]!, format)
 
   const spoken = []
   for (const part of parts) {

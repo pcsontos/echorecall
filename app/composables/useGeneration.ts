@@ -60,6 +60,19 @@ export function speechRequest(item: Speech): SpeechRequest {
   }
 }
 
+/** Tells whether audio made for one request is right for another: equal for equal requests. */
+export const speechKey = (request: SpeechRequest): string => JSON.stringify(request)
+
+/** The body that saves an item as a Recording: with the audio it carries, a form (pcsontos/issue-tracker#262). */
+function generationBody(item: QueueItem) {
+  const request = { ...speechRequest(item), metadata: item.metadata }
+  if (!item.audio) return request
+  const form = new FormData()
+  form.set('request', JSON.stringify(request))
+  form.set('audio', item.audio)
+  return form
+}
+
 /** Today as a local calendar date for metadata written by a successful generation. */
 function todayIso(): string {
   const date = new Date()
@@ -113,11 +126,11 @@ export function useGeneration() {
         '/api/generations',
         {
           method: 'POST',
-          body: { ...speechRequest(item), metadata: item.metadata },
+          body: generationBody(item),
         },
       )
       item.status = 'done'
-      gateway.reportGeneration({ ok: true })
+      if (!item.audio) gateway.reportGeneration({ ok: true })
       item.result = {
         id: entry.id,
         audioUrl: entry.audioUrl ?? `/api/generations/${entry.id}/audio`,
@@ -127,7 +140,7 @@ export function useGeneration() {
       if (stampedRecordingDate) item.metadata = originalMetadata
       item.status = 'failed'
       item.error = extractApiError(e)
-      gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
+      if (!item.audio) gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     }
   }
 

@@ -379,6 +379,7 @@
         "title": "Queue",
         "handle": "Item {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
         "moved": "Moved to position {position} of {total}.",
+        "hasAudio": "Audio ready",
         "status": {
           "queued": "Queued",
           "failed": "Failed"

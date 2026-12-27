@@ -8,7 +8,8 @@ import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
 // numbered Queue items with their voice · format · Tempo (unless 1×) · cost line, a Status dot and ✕
-// remove, and an empty state. Items reorder by drag and drop on the number (the
+// remove, and an empty state. Headphones before the cost mark an item that carries the audio of its
+// Preview (pcsontos/issue-tracker#262). Items reorder by drag and drop on the number (the
 // handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. #122 adds a
 // selection checkbox per item and the Selection bar (shown only while ≥1 item is
 // selected). The panel holds no queue state: the selection is the page's useQueue
@@ -326,7 +327,7 @@ async function move(index: number, delta: -1 | 1) {
           <!-- On a failed item too, so "Apply voice bar" visibly changes it. A click loads the item as
                the text does; the text is the one for the keyboard. -->
           <p data-test="queue-row-meta" class="cursor-pointer font-mono text-xs text-muted" @click="emit('edit', item.clientId)">
-            {{ voiceLabel?.(item.voiceId) ?? item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
+            {{ voiceLabel?.(item.voiceId) ?? item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span class="whitespace-nowrap"><UTooltip v-if="item.audio" :text="t('shell.generate.queue.hasAudio')"><span data-test="queue-row-audio" role="img" :aria-label="t('shell.generate.queue.hasAudio')" class="me-1.5 inline-flex align-[-2px] text-highlighted"><UIcon name="i-lucide-headphones" class="size-[13px]" /></span></UTooltip><span data-test="queue-row-cost" :class="item.audio && 'font-semibold text-highlighted'">{{ costLabel(item.clientId) }}</span></span>
             <template v-if="modelWithdrawn?.(item.model)">
               <br><span data-test="queue-row-model-gone" class="font-semibold text-primary">{{ item.model }} {{ t('generateNext.settings.withdrawn') }}</span>
             </template>
