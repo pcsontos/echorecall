@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
+import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
 import type { QueueItem, VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
-import { defaultMetadataFields } from '../composables/useViewPreferences'
+import { defaultMetadataFields, type MetadataFieldPref } from '../composables/useViewPreferences'
 
 // The Generate screen (#115, at /generate since the cutover #152; #120 was the tracer
 // bullet): the Composer on the left and the Queue panel on the right, wired to a
@@ -38,7 +38,7 @@ const tagFields = computed(() =>
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // The Composer shows the voice settings, or those of the Queue item loaded into it (#234).
 const unsentText = ref('')
-const { draft, editedId, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, result: editResult } = useItemEdit(items)
+const { draft, editedId, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, takeShownTags, result: editResult } = useItemEdit(items)
 const shown = computed<VoiceSettings>(() => draft.value ?? {
   voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
 })
@@ -80,12 +80,11 @@ function chooseVoice(next: string) {
   if (!draft.value) replacedVoice.value = null
   choose('voiceId', next)
 }
-/** The Voice of the loaded item is not in its Model's own list (#234); without a list nobody knows. */
-const voiceNotOffered = computed(() => {
-  if (!draft.value || catalog.value.catalogError) return undefined
+/** The name of the loaded item's Voice, if its Model does not offer it (#234). */
+const unofferedVoice = computed(() => {
+  if (!draft.value) return undefined
   const { voiceId: id, model: itemModel } = draft.value
-  const own = catalog.value.voicesByModel[itemModel]
-  return own?.length && !own.some((v) => v.id === id) ? voiceLabel(id) : undefined
+  return modelLacksVoice(catalog.value, itemModel, id) ? voiceLabel(id) : undefined
 })
 /**
  * On page load, a known voice (built-in, or listed for another model) that the model's own list
@@ -94,9 +93,8 @@ const voiceNotOffered = computed(() => {
  * defaults keep theirs.
  */
 function reconcileVoice(bar: { voiceId: string; model: string }): string {
-  const own = catalog.value.catalogError ? undefined : catalog.value.voicesByModel[bar.model]
-  const first = own?.[0]
-  if (!first || own.some((v) => v.id === bar.voiceId)) return bar.voiceId
+  const first = catalog.value.voicesByModel[bar.model]?.[0]
+  if (!first || !modelLacksVoice(catalog.value, bar.model, bar.voiceId)) return bar.voiceId
   if (!catalog.value.voices.some((v) => v.id === bar.voiceId)) return bar.voiceId
   replacedVoice.value = { voice: bar.voiceId, replacement: first.id }
   return first.id
@@ -169,7 +167,7 @@ const runItems = ref<QueueItem[]>([])
 /** Generate the given Queue items, unless there is nothing to generate or to generate with. */
 function run(target: QueueItem[]) {
   if (target.length === 0 || generating.value || blocked.value) return
-  leavingEdit(target.some((i) => i.clientId === editedId.value), () => startRun(target))
+  confirmLeavingEdit(target.some((i) => i.clientId === editedId.value), () => startRun(target))
 }
 /** Each success leaves the Queue, failures stay. */
 async function startRun(target: QueueItem[]) {
@@ -233,7 +231,7 @@ const discardPosition = ref(0)
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
  * changes, else only after the user agreed to lose them.
  */
-function leavingEdit(touches: boolean, action: () => void) {
+function confirmLeavingEdit(touches: boolean, action: () => void) {
   if (!draft.value || !touches) return action()
   const proceed = () => {
     endEdit()
@@ -253,7 +251,7 @@ async function onEditItem(id: string) {
   await settings.whenResolved
   const item = items.value.find((i) => i.clientId === id)
   if (!item || generating.value || id === editedId.value) return
-  leavingEdit(true, () => startEdit(item))
+  confirmLeavingEdit(true, () => startEdit(item))
 }
 /** Put the loaded item away; the focus goes back to it in the Queue. */
 function closeEdit() {
@@ -272,6 +270,11 @@ function onAddItem(text: string) {
   }
   addEditedItem(editedId.value, editResult(text))
   closeEdit()
+}
+function onApplyFields(fields: MetadataFieldPref[]) {
+  setMetadataFields(fields)
+  // Once the Queue has put the newly visible Tags on its items.
+  nextTick(takeShownTags)
 }
 function onEditTags(next: Metadata) {
   if (draft.value) draft.value.metadata = next
@@ -326,7 +329,7 @@ async function onQueueFileChosen(event: Event) {
 function onConfirmReplace() {
   const doc = pendingDoc.value
   pendingDoc.value = null
-  if (doc) leavingEdit(true, () => loadDocument(doc))
+  if (doc) confirmLeavingEdit(true, () => loadDocument(doc))
 }
 
 /** A batch file that cannot be used: the reason, then where in the file, if known. */
@@ -523,7 +526,7 @@ function onScroll(event: Event) {
         :rates="catalog.rates"
         :voice-warning="voiceWarning"
         :no-gateway="blocked"
-        :voice-not-offered="voiceNotOffered"
+        :unoffered-voice="unofferedVoice"
         :model-withdrawn="!blocked && isWithdrawn(shown.model)"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
@@ -566,7 +569,7 @@ function onScroll(event: Event) {
       :description="t('shell.generate.fields.description')"
       field-test-prefix="mfield"
       dialog-test-prefix="metadata-fields"
-      @apply="setMetadataFields"
+      @apply="onApplyFields"
     />
 
     <!-- Teleports to <body>, so the page's inert never reaches it. -->
@@ -595,13 +598,13 @@ function onScroll(event: Event) {
       @generate="run(generateTarget)"
       @retry="(id: string) => runByIds([id])"
       @edit="onEditItem"
-      @remove="(id: string) => leavingEdit(id === editedId, () => removeItem(id))"
+      @remove="(id: string) => confirmLeavingEdit(id === editedId, () => removeItem(id))"
       @reorder="reorder"
       @toggle="toggleChecked"
       @toggle-all="toggleAll(items)"
       @apply-voice-bar="applyVoiceBar(items.filter((i) => checkedIds.has(i.clientId)), shown)"
-      @delete-selected="leavingEdit(checkedIds.has(editedId ?? ''), () => removeMany([...checkedIds]))"
-      @clear="leavingEdit(true, clear)"
+      @delete-selected="confirmLeavingEdit(checkedIds.has(editedId ?? ''), () => removeMany([...checkedIds]))"
+      @clear="confirmLeavingEdit(true, clear)"
       @save-queue="onSaveQueue"
       @load-queue="queueFileInput?.click()"
       @download-batch-example="downloadBatchExample"

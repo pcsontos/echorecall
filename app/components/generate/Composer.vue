@@ -44,7 +44,7 @@ const props = defineProps<{
   /** The number of the Queue item being edited (#234); none while a new one is written. */
   editedPosition?: number
   /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
-  voiceNotOffered?: string
+  unofferedVoice?: string
 }>()
 const emit = defineEmits<{
   add: [text: string]
@@ -79,7 +79,7 @@ function retained(items: ReadonlyArray<CatalogEntry>, current: string, label = t
   if (!current || items.some((i) => i.id === current)) return [...items]
   return [...items, { id: current, label, source: 'retained' }]
 }
-const voiceItems = computed(() => retained(props.voices, props.voiceId, props.voiceNotOffered))
+const voiceItems = computed(() => retained(props.voices, props.voiceId, props.unofferedVoice))
 // #241: a withdrawn model stays selectable in its own group, below the offered ones.
 const modelItems = computed(() => props.modelWithdrawn
   ? [[...props.models], [{ id: props.model, label: props.model, source: 'retained' as const }]]
@@ -269,7 +269,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
-          <ul v-if="warnings.length > 0 || voiceWarning || voiceNotOffered || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+          <ul v-if="warnings.length > 0 || voiceWarning || unofferedVoice || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
             <li v-if="modelWithdrawn" data-test="model-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span class="min-w-0 wrap-anywhere">
@@ -280,7 +280,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span>{{ voiceWarning }}</span>
             </li>
-            <li v-if="voiceNotOffered" data-test="voice-not-offered" class="flex items-start gap-2">
+            <li v-if="unofferedVoice" data-test="voice-not-offered" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span class="min-w-0 wrap-anywhere">{{ t('shell.generate.composer.warnings.voiceNotOffered', { voice: voiceLabel }) }}</span>
             </li>
@@ -319,7 +319,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
         :create-item="canUseTypedVoice ? 'always' : false"
         :disabled="noGateway"
-        :class="[pill, voiceNotOffered && warnedPill]"
+        :class="[pill, unofferedVoice && warnedPill]"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: string) => emit('update:voiceId', v)"
         @create="useTypedVoice"

@@ -254,6 +254,41 @@ describe('Generate: while a Queue item is edited (#234)', () => {
     expect((await generate()).map((b) => b.metadata.artist)).toEqual(['Mine', 'Shared, later', 'Shared, later'])
   })
 
+  it('an item loaded from a queue file without Tags shows the shared ones, and Save keeps them', async () => {
+    defaultTags = { artist: 'Shared', album: 'Album' }
+    await remount()
+    await pickFile('queue-file-input', 'queue.json', queueFile(['first']))
+    await open(0)
+    expect(value('meta-artist')).toBe('Shared')
+    await type('meta-artist', 'Mine')
+    await click('edit-save')
+    expect((await generate())[0]!.metadata).toMatchObject({ artist: 'Mine', album: 'Album' })
+  })
+
+  it('a Tag field switched on while editing shows its shared value, and Save keeps it', async () => {
+    defaultTags = { artist: 'Shared', comment: 'Comment' }
+    await remount()
+    const showComment = async (visible: boolean) => {
+      const dialog = w.findComponent({ name: 'VisibleFieldsDialog' })
+      const fields = dialog.props('fields') as { id: string; visible: boolean }[]
+      dialog.vm.$emit('apply', fields.map((f) => (f.id === 'comment' ? { ...f, visible } : f)))
+      await settle()
+    }
+    await showComment(false)
+    await addText('first')
+    await addText('second')
+    await open(0)
+    await showComment(true)
+    expect(value('meta-comment')).toBe('Comment')
+    // Not a change of the user's: leaving asks nothing.
+    await open(1)
+    expect(question()).toBeUndefined()
+    await open(0)
+    await type('meta-artist', 'Mine')
+    await click('edit-save')
+    expect((await generate())[0]!.metadata).toMatchObject({ artist: 'Mine', comment: 'Comment' })
+  })
+
   it('voice settings chosen while editing do not become the last used ones', async () => {
     await pick('voice', 'coral')
     await addText('first')

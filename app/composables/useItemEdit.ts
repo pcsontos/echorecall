@@ -65,11 +65,25 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
     },
   )
 
+  /**
+   * Call once a Tag field was switched on: the item may have just got its shared value. A Tag the
+   * draft already has stays, since a refreshed default must not reach the item being edited.
+   */
+  function takeShownTags() {
+    if (!editing.value || !editedItem.value) return
+    const { base, draft } = editing.value
+    const added = Object.entries(snapshot(editedItem.value).metadata)
+      .filter(([key]) => !(key in base.metadata) && !(key in draft.metadata))
+    if (added.length === 0) return
+    base.metadata = { ...base.metadata, ...Object.fromEntries(added) }
+    draft.metadata = { ...draft.metadata, ...Object.fromEntries(added) }
+  }
+
   /** The draft as it is to be stored, with the text as the Composer validated it. */
   function result(text: string): ItemEdit {
     const { metadata, ...rest } = editing.value!.draft
     return { ...rest, text, ...(tagsChanged.value && { metadata }) }
   }
 
-  return { draft, editedId, position, changed, start, end, result }
+  return { draft, editedId, position, changed, start, end, takeShownTags, result }
 }

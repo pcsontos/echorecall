@@ -179,7 +179,7 @@ export function useQueue(options?: UseQueueOptions) {
   /**
    * An item's values with an edit on top (#234). What the Composer does not show is kept, except a
    * title derived from the old text: the next run derives it again. The item gets Tags of its own
-   * only if they were changed, else it goes on following the form's.
+   * only if they were changed, else it goes on following the shared ones.
    */
   function withEdit(item: QueueItem, { metadata: tags, ...edit }: ItemEdit) {
     const itemMetadata = cloneMetadata(tags ?? item.metadata)
@@ -205,8 +205,8 @@ export function useQueue(options?: UseQueueOptions) {
   }
 
   /**
-   * Write the Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"): the
-   * form-level ones, or those of the item being edited.
+   * Write the Voice, Model, Format and Tempo onto the given Queue items ("Apply voice bar"): those
+   * for new items, or those of the item being edited.
    */
   function applyVoiceBar(target: QueueItem[], settings: VoiceSettings = voiceBar()): void {
     const { voiceId, model, format, speed } = settings
@@ -435,6 +435,8 @@ export function useQueue(options?: UseQueueOptions) {
 
   /** Replace the queue with the rows from an imported document (fresh ids/state). */
   function loadDocument(doc: QueueFileDocument): void {
+    // An item without Tags of its own follows the shared ones, from the start.
+    const hasOwnTags = (fileItem: QueueFileItem) => Object.keys(fileItem.metadata).length > 0
     items.value = doc.items.map((fileItem) => ({
       clientId: newClientId(),
       text: fileItem.text,
@@ -442,8 +444,8 @@ export function useQueue(options?: UseQueueOptions) {
       model: fileItem.model,
       format: fileItem.format,
       speed: fileItem.speed ?? 1,
-      metadata: cloneMetadata(fileItem.metadata),
-      metadataEdited: Object.keys(fileItem.metadata).length > 0,
+      metadata: hasOwnTags(fileItem) ? cloneMetadata(fileItem.metadata) : projectMetadata(metadata.value),
+      metadataEdited: hasOwnTags(fileItem),
       status: 'queued',
       source: fileItem.source,
       ...(fileItem.instructions !== undefined ? { instructions: fileItem.instructions } : {}),
