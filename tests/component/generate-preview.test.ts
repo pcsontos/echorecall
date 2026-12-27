@@ -619,6 +619,20 @@ describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-trac
       expect(generated).toMatchObject([{ metadata: { artist: 'You' } }, { metadata: { artist: 'Me' } }])
     })
 
+    it('plays the item\'s own audio again once its values are set back, even after a new Preview', async () => {
+      await type('Jó estét!')
+      await press()
+      await type('Jó napot!')
+      expect(button()).toBe('play')
+      await press()
+      expect(await blobs.at(-1)!.text()).toBe('the-audio')
+      expect(requested).toHaveLength(2)
+
+      await click('edit-save')
+      await run()
+      expect(audios()).toEqual(['the-audio'])
+    })
+
     it('Cancel changes nothing, even after a new Preview', async () => {
       await type('Jó estét!')
       await press()
@@ -628,7 +642,7 @@ describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-trac
     })
   })
 
-  it('asks before a new Preview of the edited item is lost with an unsaved edit', async () => {
+  it('asks before an unsaved new Preview of the edited item is lost, also while it is being made', async () => {
     const question = () => document.body.querySelector('[data-test="confirm-dialog"]')
     await type('első')
     await click('add-text-submit')
@@ -638,7 +652,15 @@ describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-trac
     await click('queue-row-text', 1)
     expect(question()).toBeNull()
 
+    const release = hold()
     await press()
+    await click('queue-row-text')
+    expect(question()).not.toBeNull()
+    document.body.querySelector<HTMLElement>('[data-test="confirm-cancel"]')!.click()
+    await settle()
+    expect(question()).toBeNull()
+
+    await release()
     await click('queue-row-text')
     expect(question()).not.toBeNull()
   })

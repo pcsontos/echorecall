@@ -60,8 +60,8 @@ export function speechRequest(item: Speech): SpeechRequest {
   }
 }
 
-/** Tells whether audio made for one item is right for another: equal for equal requests. */
-export const speechKey = (item: Speech): string => JSON.stringify(speechRequest(item))
+/** Tells whether audio made for one request is right for another: equal for equal requests. */
+export const speechKey = (request: SpeechRequest): string => JSON.stringify(request)
 
 /** The body that saves an item as a Recording: with the audio it carries, a form (pcsontos/issue-tracker#262). */
 function generationBody(item: QueueItem) {

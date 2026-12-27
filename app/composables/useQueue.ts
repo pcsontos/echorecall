@@ -9,7 +9,7 @@ import type {
 } from '#core/client'
 import { estimateItemCost, stripMarkers } from '#core/client'
 import { toRaw } from 'vue'
-import { speechKey } from './useGeneration'
+import { speechKey, speechRequest } from './useGeneration'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
 import type { QueueFileDocument, QueueFileItem } from './useQueueFile'
@@ -175,7 +175,7 @@ export function useQueue(options?: UseQueueOptions) {
     }
   }
 
-  /** Append one row from trimmed text, with its Preview if there is one; ignores blank input. */
+  /** Append one Queue item from trimmed text, with its Preview if there is one; ignores blank input. */
   function addItem(text: string, audio?: Blob): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
@@ -187,7 +187,8 @@ export function useQueue(options?: UseQueueOptions) {
 
   /** New values for an item, and its audio if that is right for them too. */
   function withValues<T extends Partial<QueueItem>>(item: QueueItem, values: T) {
-    return { ...values, audio: speechKey({ ...item, ...values }) === speechKey(item) ? item.audio : undefined }
+    const unchanged = speechKey(speechRequest({ ...item, ...values })) === speechKey(speechRequest(item))
+    return { ...values, audio: unchanged ? item.audio : undefined }
   }
 
   /**

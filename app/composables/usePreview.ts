@@ -1,7 +1,8 @@
 import type { Ref } from 'vue'
 import { wavHeader } from '#core/client'
 import { useGatewayStatus } from './useGatewayStatus'
-import { extractApiError, extractApiErrorCode, type SpeechRequest } from './useGeneration'
+import { extractApiError, extractApiErrorCode, speechKey, speechRequest, type SpeechRequest } from './useGeneration'
+import type { QueueItem } from './useQueue'
 
 /** What the Preview button does next; `loading` waits for the Gateway. */
 export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'
@@ -34,24 +35,24 @@ async function requestPreview(request: SpeechRequest): Promise<Blob> {
 
 /**
  * The **Preview** (pcsontos/issue-tracker#203) of what the Composer shows, kept in memory only.
- * `request` is what generating the shown text would send, `editedId` the Queue item it belongs to,
- * if any, `editedAudio` the audio that item carries, and `player` the page's audio element. While
- * `quiet()`, a finished Preview does not start by itself.
+ * `request` is what generating the shown text would send, `editedId` and `editedItem` the Queue item
+ * it belongs to, if any, and `player` the page's audio element. While `quiet()`, a finished Preview
+ * does not start by itself.
  */
 export function usePreview(options: {
   request: Ref<SpeechRequest>
   editedId: Ref<string | undefined>
-  editedAudio: () => Blob | undefined
+  editedItem: Ref<QueueItem | undefined>
   player: Ref<HTMLAudioElement | null>
   quiet: () => boolean
 }) {
-  const { request, editedId, editedAudio, player, quiet } = options
+  const { request, editedId, editedItem, player, quiet } = options
   const gateway = useGatewayStatus()
 
   const unsent = emptySlot()
   const edited = shallowRef(emptySlot())
   const slot = computed(() => (editedId.value === undefined ? unsent : edited.value))
-  const key = computed(() => JSON.stringify(request.value))
+  const key = computed(() => speechKey(request.value))
   const playing = ref(false)
 
   const state = computed<PreviewState>(() => {
@@ -60,8 +61,15 @@ export function usePreview(options: {
     return audio.value ? 'play' : 'generate'
   })
   const error = computed(() => slot.value.error)
-  /** The Preview of exactly what is shown, if there is one: what a Queue item made of it carries. */
-  const audio = computed(() => slot.value.audio?.key === key.value ? slot.value.audio.blob : undefined)
+  /**
+   * The Preview of exactly what is shown, if there is one: what a Queue item made of it carries. It is
+   * the last one made, or the one the edited item already has.
+   */
+  const audio = computed(() => {
+    if (slot.value.audio?.key === key.value) return slot.value.audio.blob
+    const item = editedItem.value
+    return item?.audio && speechKey(speechRequest(item)) === key.value ? item.audio : undefined
+  })
 
   let url = ''
   async function play() {
@@ -114,9 +122,7 @@ export function usePreview(options: {
   }
 
   watch(editedId, () => {
-    const blob = editedAudio()
-    // The item is shown as it is, so its audio is the Preview of what is shown.
-    edited.value = shallowReactive({ ...emptySlot(), ...(blob && { audio: { key: key.value, blob } }) })
+    edited.value = emptySlot()
   }, { flush: 'sync' })
   watch([slot, key], ([now, nowKey], [before]) => {
     stop()

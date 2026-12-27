@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { generateSpeech } from '../../src/core/tts/generate'
-import { effectiveSpeed, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/limits'
+import { checkSpeech, generateSpeech } from '../../src/core/tts/generate'
+import { effectiveSpeed, MAX_AUDIO_BYTES, MAX_INPUT_LENGTH, normalizeSpeed } from '../../src/core/tts/limits'
 import {
   EmptyInputError,
   InputTooLongError,
@@ -8,6 +8,7 @@ import {
   InvalidModelError,
   InvalidVoiceError,
   ProviderUnavailableError,
+  UploadTooLargeError,
 } from '../../src/core/shared/errors'
 import type { TtsProvider } from '../../src/core/tts/provider'
 
@@ -195,5 +196,26 @@ describe('normalizeSpeed', () => {
     expect(normalizeSpeed(0.1)).toBe(0.25)
     expect(normalizeSpeed(undefined)).toBe(1)
     expect(normalizeSpeed(Number.NaN)).toBe(1)
+  })
+})
+
+describe('checkSpeech: audio that was already made (pcsontos/issue-tracker#262)', () => {
+  const input = { text: 'hello', voiceId: 'alloy', model: 'tts-1', format: 'flac' }
+
+  it('accepts audio up to the limit, and no empty or larger one', () => {
+    expect(() => checkSpeech(input, new Uint8Array(1))).not.toThrow()
+    expect(() => checkSpeech(input, new Uint8Array(MAX_AUDIO_BYTES))).not.toThrow()
+    expect(() => checkSpeech(input, new Uint8Array(MAX_AUDIO_BYTES + 1))).toThrow(UploadTooLargeError)
+    expect(() => checkSpeech(input, new Uint8Array(0))).toThrow('Audio must not be empty.')
+  })
+
+  it.each([
+    ['text', { text: ' ' }, EmptyInputError],
+    ['voice', { voiceId: '@@@' }, InvalidVoiceError],
+    ['model', { model: undefined }, InvalidModelError],
+    ['format', { format: 'm4b' }, InvalidFormatError],
+    ['Markup for the format', { text: 'a [pause 1s] b' }, InvalidFormatError],
+  ])('holds the %s to the same rules as a new generation', (_name, change, error) => {
+    expect(() => checkSpeech({ ...input, ...change }, new Uint8Array(1))).toThrow(error)
   })
 })

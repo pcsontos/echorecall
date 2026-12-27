@@ -175,7 +175,7 @@ const { state: previewState, error: previewError, audio: previewAudio, press: pr
     instructions: editedItem.value?.instructions,
   })),
   editedId,
-  editedAudio: () => editedItem.value?.audio,
+  editedItem,
   player: previewPlayer,
   quiet: () => away.value || dialogOpen.value,
 })
@@ -250,8 +250,9 @@ function onDialogDone() {
 // apart, as the dialog still shows it while it closes.
 const afterDiscard = shallowRef<(() => void) | null>(null)
 const discardPosition = ref(0)
-/** A Preview made for the loaded item that Save has not given it yet: it was paid for (pcsontos/issue-tracker#262). */
-const previewUnsaved = () => previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio
+/** The loaded item has a Preview, made or in the making, that Save has not given it: it is paid for (pcsontos/issue-tracker#262). */
+const previewUnsaved = () => previewState.value === 'loading'
+  || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio)
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
  * changes, else only after the user agreed to lose them.
