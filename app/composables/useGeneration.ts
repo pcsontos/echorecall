@@ -1,3 +1,4 @@
+import { readonly, ref } from 'vue'
 import { effectiveSpeed } from '#core/client'
 import type { QueueItem } from './useQueue'
 import { useGatewayStatus } from './useGatewayStatus'
@@ -54,6 +55,15 @@ function itemLabel(item: QueueItem): string {
 }
 
 /**
+ * The state of the one run there can be, shared with the sidebar, which shows it while another
+ * page is open (#259). A module-level ref for the reasons given at useGatewayStatus.
+ */
+const progress = ref<GenerationProgress>(idleProgress())
+
+/** The run as seen from outside Generate: its state only, nothing to start or stop it with. */
+export const useRunProgress = () => readonly(progress)
+
+/**
  * Drives batch generation: one request per queue row with per-item progress and
  * isolated failures (a failing item never aborts the rest, FR-006/007). On the
  * 005 redesign each successfully generated row is removed from the queue while
@@ -61,11 +71,9 @@ function itemLabel(item: QueueItem): string {
  */
 export function useGeneration() {
   const generating = ref(false)
-  // 007 · US4 (G-CANCEL): live run progress for the modal, plus a cancel flag checked
-  // BETWEEN items — the in-flight file finishes, then the loop breaks before the next
-  // (graceful stop, not an AbortController). `cancelRequested` is cleared at each run's
-  // start so a stale request never leaks into a fresh run.
-  const progress = ref<GenerationProgress>(idleProgress())
+  // 007 · US4 (G-CANCEL): a cancel flag checked BETWEEN items — the in-flight file finishes,
+  // then the loop breaks before the next (graceful stop, not an AbortController). Cleared at
+  // each run's start so a stale request never leaks into a fresh run.
   const cancelRequested = ref(false)
 
   const gateway = useGatewayStatus()

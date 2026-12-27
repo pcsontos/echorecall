@@ -134,7 +134,11 @@ export function useQueue(options?: UseQueueOptions) {
     [metadata, visibleMetadataKey],
     () => {
       for (const item of items.value) {
-        if (item.status !== 'done' && !item.metadataEdited) item.metadata = projectMetadata(metadata.value)
+        if (item.status === 'done' || item.metadataEdited) continue
+        // A failed item keeps the Track of its first attempt: its retry must not lose it.
+        const { track } = item.metadata
+        item.metadata = projectMetadata(metadata.value)
+        if (item.status === 'failed' && track !== undefined) item.metadata.track = track
       }
     },
     { deep: true },
@@ -270,26 +274,32 @@ export function useQueue(options?: UseQueueOptions) {
     items.value = next
   }
 
+  // The Tags the user has edited or cleared: a default never touches these again (#259).
+  const editedTags = new Set<string>()
+  /** Take the Tags as the user edited them on the form. */
+  function editTags(next: Metadata): void {
+    const before = metadata.value as Record<string, unknown>
+    for (const [key, value] of Object.entries(next)) {
+      if (JSON.stringify(value) !== JSON.stringify(before[key])) editedTags.add(key)
+    }
+    metadata.value = next
+  }
+
+  let appliedDefaults = '{}'
   /**
-   * Seed the shared form-level metadata with deployment-provided defaults (US10 /
-   * FR-048). Title is never defaulted, so it is stripped even if present. New rows
-   * clone this metadata in {@link makeItem}, so the defaults reach both the form and
-   * every newly-added row.
-   *
-   * Defaults arrive from an async fetch on mount, so a fast user may type before they
-   * land. They are merged *behind* whatever the user already set — defaults only fill
-   * still-empty fields — so an early edit is never clobbered and every default stays
-   * overridable/clearable (FR-048).
+   * Fill the form-level metadata from the default Tags (US10 / FR-048), on page load and again
+   * when they may have changed (#259). Title is never defaulted, so it is stripped even if
+   * present. Only the fields the user has not touched follow: an edited or cleared one stays.
+   * Unchanged defaults do nothing, so the waiting rows are not rewritten.
    */
   function setDefaults(defaults: Metadata): void {
     const seeded = cloneMetadata(defaults)
     delete seeded.title
-    const userEntered = Object.fromEntries(
-      Object.entries(metadata.value).filter(
-        ([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0),
-      ),
-    )
-    metadata.value = { ...seeded, ...userEntered } as Metadata
+    const json = JSON.stringify(seeded)
+    if (json === appliedDefaults) return
+    appliedDefaults = json
+    const edited = Object.fromEntries(Object.entries(metadata.value).filter(([key]) => editedTags.has(key)))
+    metadata.value = { ...seeded, ...edited } as Metadata
   }
 
   /**
@@ -431,6 +441,7 @@ export function useQueue(options?: UseQueueOptions) {
     reorder,
     applyMetadataToPending,
     stampDerivedMetadata,
+    editTags,
     setDefaults,
     clear,
   }

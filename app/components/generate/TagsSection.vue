@@ -38,6 +38,8 @@ const recordedDate = computed<CalendarDate | undefined>({
   },
 })
 
+const calendarOpen = useOpenState()
+
 // Languages (multi-value, ID3 TLAN): UInputTags, Enter adds a code, ✕ removes one.
 const languages = computed<string[]>({
   get: () => model.value.languages ?? [],
@@ -161,7 +163,7 @@ const inputUi = { base: 'h-10 rounded-[6px] px-3 text-sm md:text-sm' }
         </UFormField>
 
         <UFormField v-else-if="id === 'recordedAt'" :label="t('generate.metadata.recordedAt')" :ui="labelUi">
-          <UPopover>
+          <UPopover v-model:open="calendarOpen">
             <UButton
               data-test="meta-recordedAt-trigger"
               color="neutral"

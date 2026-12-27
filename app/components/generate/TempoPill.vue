@@ -9,6 +9,7 @@ const props = defineProps<{ speed: number; model: Model }>()
 const emit = defineEmits<{ 'update:speed': [value: number] }>()
 const { t } = useI18n()
 
+const open = useOpenState()
 const PRESETS = [0.75, 1, 1.25, 1.5]
 
 const disabled = computed(() => !takesTempo(props.model))
@@ -57,7 +58,7 @@ const pillProps = computed(() => ({
       {{ label }}
     </UButton>
   </UTooltip>
-  <UPopover v-else :content="{ side: 'top', align: 'start', alignOffset: -16, sideOffset: 10 }">
+  <UPopover v-else v-model:open="open" :content="{ side: 'top', align: 'start', alignOffset: -16, sideOffset: 10 }">
     <UButton v-bind="pillProps" :class="pill">{{ label }}</UButton>
     <template #content>
       <div data-test="tempo-popover" class="flex w-75 flex-col gap-4 p-4">

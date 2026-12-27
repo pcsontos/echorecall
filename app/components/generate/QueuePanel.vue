@@ -27,7 +27,7 @@ const props = defineProps<{
   voiceLabel?: (id: string) => string
   /** Whether the Gateway answered without this model (#241): the item keeps it, marked. */
   modelWithdrawn?: (model: string) => boolean
-  /** Why generating cannot start (#238: no Gateway address); disables Generate, where it is shown, and Import (#242). */
+  /** Why generating cannot start (#238: no Gateway address); disables Generate, where it is shown, Retry and Import (#242). */
   blockedReason?: string
 }>()
 const emit = defineEmits<{
@@ -138,6 +138,8 @@ const moreItems = computed(() => [
   }],
 ])
 
+const moreOpen = useOpenState()
+
 // --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
 const announcement = ref('')
 async function move(index: number, delta: -1 | 1) {
@@ -181,7 +183,7 @@ async function move(index: number, delta: -1 | 1) {
       >
         {{ t('shell.generate.queue.import') }}
       </UButton>
-      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
+      <UDropdownMenu v-model:open="moreOpen" :items="moreItems" :content="{ align: 'end' }" :ui="{ content: 'w-62' }">
         <UButton
           data-test="queue-more"
           color="neutral"
@@ -322,6 +324,7 @@ async function move(index: number, delta: -1 | 1) {
             </UTooltip>
             <UButton
               data-test="queue-row-retry"
+              :disabled="!!blockedReason"
               color="neutral"
               variant="link"
               size="xs"

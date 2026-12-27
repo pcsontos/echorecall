@@ -9,7 +9,13 @@ import type { QueueItem } from '../../composables/useQueue'
 // skipped. Once the run ends the same dialog sums it up and offers "Retry" for the run's
 // failed items. Esc / backdrop while running asks the same Stop question; after the run it
 // closes the dialog. `items` is the run's target, in order, as the page started it.
-const props = defineProps<{ open: boolean; progress: GenerationProgress; items: QueueItem[] }>()
+const props = defineProps<{
+  open: boolean
+  progress: GenerationProgress
+  items: QueueItem[]
+  /** Why generating cannot start (e.g. the Gateway address was removed meanwhile); disables Retry. */
+  blockedReason?: string
+}>()
 const emit = defineEmits<{
   'confirm-cancel': []
   'retry-failed': []
@@ -23,6 +29,8 @@ const isRunning = computed(() => props.progress.state === 'running')
 watch(isRunning, (running) => {
   if (!running) showConfirm.value = false
 })
+// Nor may it come back with it after a visit to another page (#259).
+watch(() => props.open, () => { showConfirm.value = false })
 
 const title = computed(() => {
   if (isRunning.value) return t('shell.generate.run.title.running')
@@ -171,13 +179,17 @@ const contentAttrs: Record<string, string> = { 'data-test': 'progress-modal' }
           </UButton>
         </div>
       </template>
-      <div v-else class="flex items-center gap-2">
+      <p v-if="!isRunning && blockedReason && progress.failed.length > 0" data-test="progress-blocked" class="text-[13px] text-muted">
+        {{ blockedReason }}
+      </p>
+      <div v-if="!isRunning" class="flex items-center gap-2">
         <p data-test="progress-summary" class="flex-1 text-[13px] text-muted">
           <span data-test="progress-succeeded">{{ t('shell.generate.run.summary.succeeded', { count: progress.succeeded.length }) }}</span> · <span data-test="progress-failed">{{ t('shell.generate.run.summary.failed', { count: progress.failed.length }) }}</span> · <span data-test="progress-not-generated">{{ t('shell.generate.run.summary.skipped', { count: skipped }) }}</span>
         </p>
         <UButton
           v-if="progress.failed.length > 0"
           data-test="progress-retry-failed"
+          :disabled="!!blockedReason"
           color="neutral"
           variant="outline"
           size="lg"

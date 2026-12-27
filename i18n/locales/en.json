@@ -271,7 +271,8 @@
       "toLight": "Switch to light mode"
     },
     "nav": {
-      "label": "Main navigation"
+      "label": "Main navigation",
+      "generating": "Generate, run in progress: {progress}"
     },
     "gateway": {
       "ok": "Gateway connected",
@@ -423,6 +424,7 @@
           "failed": "{count} failed",
           "skipped": "{count} skipped"
         },
+        "open": "Open",
         "retryFailed": "Retry",
         "done": "Done"
       },
