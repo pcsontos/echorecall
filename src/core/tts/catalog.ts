@@ -128,6 +128,16 @@ export function voicesForModel(
   return catalog.voicesByModel[model] ?? catalog.voices.filter((voice) => voice.source === 'builtin')
 }
 
+/** Whether the model's own list lacks this voice. Without such a list nobody can tell: false. */
+export function modelLacksVoice(
+  catalog: Pick<SpeechCatalog, 'voicesByModel' | 'catalogError'>,
+  model: string,
+  voiceId: string,
+): boolean {
+  const own = catalog.catalogError ? undefined : catalog.voicesByModel[model]
+  return own !== undefined && own.length > 0 && !own.some((voice) => voice.id === voiceId)
+}
+
 /**
  * Pure Generate-catalog merge. Voices: built-in first, gateway-only append, case-sensitive
  * de-dupe (builtin wins). Models: the Gateway's speech models only (#240). Optional retained

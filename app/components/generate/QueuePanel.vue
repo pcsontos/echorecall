@@ -19,6 +19,8 @@ const props = defineProps<{
   cost: QueueCost
   targetCost: TargetCost
   selectedIds: Set<string>
+  /** The Queue item loaded into the Composer (#234), outlined and marked with a pencil. */
+  editedId?: string
   /** A queue file or batch file that could not be read (#125); `source` keeps the data-test. */
   fileError?: FileError | null
   /** A picked batch file is being read: Import shows it and takes no other file. */
@@ -45,6 +47,7 @@ const emit = defineEmits<{
   'dismiss-file-error': []
   generate: []
   retry: [clientId: string]
+  edit: [clientId: string]
 }>()
 // "Number from" (#123): the first track number of the run, owned by the page.
 const startTrack = defineModel<number>('startTrack', { default: 1 })
@@ -275,9 +278,11 @@ async function move(index: number, delta: -1 | 1) {
         v-for="(item, index) in rows"
         :key="item.clientId"
         data-test="queue-row"
+        :aria-current="item.clientId === editedId || undefined"
         :class="[
           'flex gap-3.5 rounded-[10px] px-3 py-3.5',
-          item.status === 'failed' ? 'bg-error/10' : 'hover:bg-muted/60',
+          item.status === 'failed' ? 'bg-error/10' : item.clientId !== editedId && 'hover:bg-muted',
+          item.clientId === editedId && 'ring-2 ring-inset ring-inverted',
         ]"
       >
         <UCheckbox
@@ -287,27 +292,40 @@ async function move(index: number, delta: -1 | 1) {
           class="shrink-0 pt-0.5"
           @update:model-value="emit('toggle', item.clientId)"
         />
-        <UButton
-          data-test="queue-row-handle"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          :class="[
-            'queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium',
-            item.status === 'failed' ? 'text-error' : 'text-muted',
-          ]"
-          :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length })"
-          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-          :title="t('generateNext.queue.dragHandle')"
-          @keydown.alt.up.prevent="move(index, -1)"
-          @keydown.alt.down.prevent="move(index, 1)"
-        >
-          {{ positionLabel(index) }}
-        </UButton>
+        <div class="flex shrink-0 flex-col gap-1.5">
+          <UButton
+            data-test="queue-row-handle"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            :class="[
+              'queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium',
+              item.status === 'failed' ? 'text-error' : 'text-muted',
+            ]"
+            :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length })"
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            :title="t('generateNext.queue.dragHandle')"
+            @keydown.alt.up.prevent="move(index, -1)"
+            @keydown.alt.down.prevent="move(index, 1)"
+          >
+            {{ positionLabel(index) }}
+          </UButton>
+          <UIcon v-if="item.clientId === editedId" data-test="queue-row-editing" name="i-lucide-pencil" class="size-3.5 text-highlighted" />
+        </div>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p data-test="queue-row-text" class="text-sm break-words text-highlighted">{{ item.text }}</p>
-          <!-- On a failed item too, so "Apply voice bar" visibly changes it. -->
-          <p data-test="queue-row-meta" class="font-mono text-xs text-muted">
+          <UButton
+            data-test="queue-row-text"
+            color="neutral"
+            variant="link"
+            :aria-label="`${t('shell.generate.composer.edit.title', { position: index + 1 })}: ${item.text}`"
+            class="block p-0 text-start text-sm font-normal break-words text-highlighted"
+            @click="emit('edit', item.clientId)"
+          >
+            {{ item.text }}
+          </UButton>
+          <!-- On a failed item too, so "Apply voice bar" visibly changes it. A click loads the item as
+               the text does; the text is the one for the keyboard. -->
+          <p data-test="queue-row-meta" class="cursor-pointer font-mono text-xs text-muted" @click="emit('edit', item.clientId)">
             {{ voiceLabel?.(item.voiceId) ?? item.voiceId }} · {{ item.format }} · <template v-if="effectiveSpeed(item.model, item.speed) !== 1"><span class="font-semibold text-primary">{{ formatTempo(item.speed) }}</span> · </template><span data-test="queue-row-cost">{{ costLabel(item.clientId) }}</span>
             <template v-if="modelWithdrawn?.(item.model)">
               <br><span data-test="queue-row-model-gone" class="font-semibold text-primary">{{ item.model }} {{ t('generateNext.settings.withdrawn') }}</span>

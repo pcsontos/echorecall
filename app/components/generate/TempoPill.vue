@@ -5,7 +5,7 @@ import { formatTempo } from '../../utils/formatTempo'
 // The voice bar's Tempo (Paper "Generálás — Tempó (#200)"): a pill, highlighted unless 1×,
 // that opens a slider, presets and a reset. gpt-4o-mini-tts ignores the Tempo, so the pill is
 // then disabled and says why; the chosen Tempo comes back with the next model.
-const props = defineProps<{ speed: number; model: Model }>()
+const props = defineProps<{ speed: number; model: Model; editing?: boolean }>()
 const emit = defineEmits<{ 'update:speed': [value: number] }>()
 const { t } = useI18n()
 
@@ -103,7 +103,7 @@ const pillProps = computed(() => ({
           </UButton>
         </div>
         <div class="flex items-center justify-between gap-3 border-t border-default pt-3 text-xs">
-          <span class="text-muted">{{ t('shell.generate.composer.tempo.hint') }}</span>
+          <span class="text-muted">{{ t(`shell.generate.composer.tempo.${editing ? 'hintEditing' : 'hint'}`) }}</span>
           <UButton
             data-test="tempo-reset"
             variant="link"

@@ -41,9 +41,15 @@ const props = defineProps<{
   noGateway?: boolean
   /** The Gateway answered without the selected model (#241): kept, marked, with a warning. */
   modelWithdrawn?: boolean
+  /** The number of the Queue item being edited (#234); none while a new one is written. */
+  editedPosition?: number
+  /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
+  unofferedVoice?: string
 }>()
 const emit = defineEmits<{
   add: [text: string]
+  save: [text: string]
+  cancel: []
   'update:voiceId': [value: string]
   'update:model': [value: Model]
   'update:format': [value: Format]
@@ -54,7 +60,9 @@ const { t } = useI18n()
 /** Interim voice preview until #119 decides the in-app one. */
 const PREVIEW_URL = 'https://www.openai.fm/'
 
-const text = ref('')
+const text = defineModel<string>('text', { required: true })
+const editing = computed(() => props.editedPosition !== undefined)
+const editLabel = computed(() => t('shell.generate.composer.edit.title', { position: props.editedPosition }))
 const error = ref<TextRejection | null>(null)
 const errorMessage = computed(() => {
   return error.value === null ? '' : t(`generateNext.script.${error.value}`)
@@ -67,11 +75,11 @@ const costLabel = computed(() =>
 
 const warnings = computed(() => findWarnings(text.value, props))
 
-function retained(items: ReadonlyArray<CatalogEntry>, current: string): CatalogEntry[] {
+function retained(items: ReadonlyArray<CatalogEntry>, current: string, label = t('generateNext.settings.retained', { id: current })): CatalogEntry[] {
   if (!current || items.some((i) => i.id === current)) return [...items]
-  return [...items, { id: current, label: t('generateNext.settings.retained', { id: current }), source: 'retained' }]
+  return [...items, { id: current, label, source: 'retained' }]
 }
-const voiceItems = computed(() => retained(props.voices, props.voiceId))
+const voiceItems = computed(() => retained(props.voices, props.voiceId, props.unofferedVoice))
 // #241: a withdrawn model stays selectable in its own group, below the offered ones.
 const modelItems = computed(() => props.modelWithdrawn
   ? [[...props.models], [{ id: props.model, label: props.model, source: 'retained' as const }]]
@@ -107,27 +115,38 @@ const providerLabel = computed(() => {
 })
 const formatLabel = computed(() => formatItems.find((f) => f.id === props.format)?.label ?? props.format)
 
-function onAdd() {
-  if (props.noGateway) return
+function submit(event: 'add' | 'save') {
+  if (event === 'add' && props.noGateway) return
   const result = validateItemText(text.value)
   if (!result.ok) {
     error.value = result.reason
     return
   }
   error.value = null
-  emit('add', result.text)
-  text.value = ''
+  if (event === 'save') emit('save', result.text)
+  else emit('add', result.text)
+  // The page puts the edited item away itself, and brings the unsent text back.
+  if (!editing.value) text.value = ''
 }
+/** What ⌘↵ and the main button do. */
+const onSubmit = () => submit(editing.value ? 'save' : 'add')
 
-// ⌘↵ (macOS) / Ctrl+↵ adds; a plain Enter still inserts a newline.
+// ⌘↵ (macOS) / Ctrl+↵ adds or saves; a plain Enter still inserts a newline.
 function onKeydown(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey) {
     event.preventDefault()
-    onAdd()
+    onSubmit()
   }
 }
 
 const textarea = useTemplateRef('textarea')
+// The page mounts a Composer of its own for each loaded item: go to the end of its text.
+onMounted(() => {
+  const el = textarea.value?.textareaRef
+  if (!editing.value || !el) return
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+})
 /** Insert text at the cursor (after a selection, which is kept) and go back to the text. */
 function insertAtCursor(inserted: string) {
   const el = textarea.value?.textareaRef
@@ -158,15 +177,34 @@ function wrapSelection(tag: string) {
 
 const tool = 'h-8 gap-1.5 px-2.5 text-sm font-medium text-highlighted'
 
-const withdrawnPill = 'bg-(--er-accent-soft) ring ring-inset ring-primary hover:bg-(--er-accent-soft)'
+const warnedPill = 'bg-(--er-accent-soft) ring ring-inset ring-primary hover:bg-(--er-accent-soft)'
 const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accented/60'
 </script>
 
 <template>
   <section
     data-test="composer"
-    class="flex flex-col rounded-2xl border border-default bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]"
+    :class="[
+      'flex flex-col rounded-2xl border bg-default shadow-[0_1px_2px_rgb(14_27_44/0.04)]',
+      editing ? 'border-inverted' : 'border-default',
+    ]"
   >
+    <div
+      v-if="editing"
+      data-test="edit-strip"
+      class="flex h-12 shrink-0 items-center gap-2.5 rounded-t-[15px] border-b border-default bg-muted ps-6 pe-3"
+    >
+      <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-highlighted" />
+      <p class="min-w-0 grow truncate text-sm font-semibold text-highlighted">{{ editLabel }}</p>
+      <UButton
+        data-test="edit-cancel"
+        color="neutral"
+        variant="ghost"
+        :label="t('shell.generate.composer.edit.cancel')"
+        class="h-8 px-3 text-[13px] font-medium text-highlighted"
+        @click="emit('cancel')"
+      />
+    </div>
     <div data-test="composer-toolbar" class="flex items-center justify-between border-b border-default px-3 py-2">
       <div class="flex flex-wrap items-center">
         <UButton
@@ -218,7 +256,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
             autoresize
             :maxrows="16"
             :placeholder="t('generateNext.script.placeholder')"
-            :aria-label="t('shell.generate.composer.label')"
+            :aria-label="editing ? `${editLabel}: ${t('shell.generate.composer.label')}` : t('shell.generate.composer.label')"
             class="w-full"
             :ui="{ base: 'min-h-24 resize-none -mx-2 -my-1 w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-[19px] md:text-[19px] leading-[30px] tracking-[-0.005em] text-highlighted placeholder:text-dimmed' }"
             @input="error = null"
@@ -231,7 +269,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
-          <ul v-if="warnings.length > 0 || voiceWarning || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+          <ul v-if="warnings.length > 0 || voiceWarning || unofferedVoice || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
             <li v-if="modelWithdrawn" data-test="model-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span class="min-w-0 wrap-anywhere">
@@ -241,6 +279,10 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
             <li v-if="voiceWarning" data-test="voice-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span>{{ voiceWarning }}</span>
+            </li>
+            <li v-if="unofferedVoice" data-test="voice-not-offered" class="flex items-start gap-2">
+              <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span class="min-w-0 wrap-anywhere">{{ t('shell.generate.composer.warnings.voiceNotOffered', { voice: voiceLabel }) }}</span>
             </li>
             <li
               v-for="warning in warnings"
@@ -277,7 +319,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :search-input="{ placeholder: t('shell.generate.composer.voiceSearch') }"
         :create-item="canUseTypedVoice ? 'always' : false"
         :disabled="noGateway"
-        :class="pill"
+        :class="[pill, unofferedVoice && warnedPill]"
         :ui="{ trailingIcon: 'size-3' }"
         @update:model-value="(v: string) => emit('update:voiceId', v)"
         @create="useTypedVoice"
@@ -298,7 +340,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         :items="modelItems"
         :search-input="false"
         :disabled="noGateway"
-        :class="[pill, modelWithdrawn && withdrawnPill]"
+        :class="[pill, modelWithdrawn && warnedPill]"
         :ui="{ trailingIcon: 'size-3', content: 'min-w-75' }"
         :content="{ align: 'start' }"
         @update:model-value="(v: Model) => emit('update:model', v)"
@@ -327,7 +369,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       >
         <span class="font-semibold text-highlighted">{{ formatLabel }}</span>
       </USelectMenu>
-      <TempoPill :speed="speed" :model="model" @update:speed="(v: number) => emit('update:speed', v)" />
+      <TempoPill :speed="speed" :model="model" :editing="editing" @update:speed="(v: number) => emit('update:speed', v)" />
       <UTooltip :text="t('shell.generate.composer.preview')">
         <UButton
           data-test="voice-preview"
@@ -343,14 +385,39 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
           :ui="{ leadingIcon: 'size-3.5 text-primary' }"
         />
       </UTooltip>
+      <!-- Save takes the free space; on a narrow page the two wrap and each fills its row. -->
+      <div v-if="editing" class="flex w-full flex-wrap gap-2">
+        <UButton
+          data-test="edit-save"
+          color="neutral"
+          class="h-10 grow-999 justify-center gap-2.5 rounded-[10px] px-4 text-sm font-semibold"
+          @click="onSubmit"
+        >
+          {{ t('shell.generate.composer.edit.save') }}
+          <span aria-hidden="true" class="flex">
+            <UKbd value="meta" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-inverted/75' }" />
+            <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-inverted/75' }" />
+          </span>
+        </UButton>
+        <UButton
+          data-test="edit-add-new"
+          color="neutral"
+          variant="outline"
+          :disabled="noGateway"
+          :label="t('shell.generate.composer.edit.addNew')"
+          class="h-10 grow justify-center rounded-[10px] px-4 text-sm font-semibold ring-inverted"
+          @click="submit('add')"
+        />
+      </div>
       <UButton
+        v-else
         data-test="add-text-submit"
         color="neutral"
         variant="outline"
         block
         :disabled="noGateway"
         class="h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold ring-inverted"
-        @click="onAdd"
+        @click="onSubmit"
       >
         {{ t('generateNext.script.add') }}
         <span aria-hidden="true" class="flex">

@@ -3,6 +3,7 @@ import {
   mergeSpeechCatalog,
   firstModelIdForProvider,
   listModelProviders,
+  modelLacksVoice,
   modelsForProvider,
 } from '../../src/core/tts/catalog'
 
@@ -226,5 +227,21 @@ describe('listModelProviders / modelsForProvider', () => {
   it('returns the first model id for a provider', () => {
     expect(firstModelIdForProvider(models, 'elevenlabs')).toBe('elevenlabs/eleven_multilingual_v2')
     expect(firstModelIdForProvider(models, 'missing')).toBeUndefined()
+  })
+})
+
+describe('modelLacksVoice', () => {
+  const nova = { id: 'nova', label: 'Nova', source: 'gateway' as const }
+  const voicesByModel = { own: [nova], empty: [] }
+
+  it('tells a voice missing from the model\'s own list', () => {
+    expect(modelLacksVoice({ voicesByModel }, 'own', 'onyx')).toBe(true)
+    expect(modelLacksVoice({ voicesByModel }, 'own', 'nova')).toBe(false)
+  })
+
+  it('claims nothing without a list, or when the Gateway did not answer', () => {
+    expect(modelLacksVoice({ voicesByModel }, 'other', 'onyx')).toBe(false)
+    expect(modelLacksVoice({ voicesByModel }, 'empty', 'onyx')).toBe(false)
+    expect(modelLacksVoice({ voicesByModel, catalogError: 'UNREACHABLE' }, 'own', 'onyx')).toBe(false)
   })
 })

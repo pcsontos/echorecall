@@ -30,6 +30,7 @@ export {
   firstModelIdForProvider,
   listModelProviders,
   mergeSpeechCatalog,
+  modelLacksVoice,
   modelProviderOf,
   modelsForProvider,
   voicesForModel,
