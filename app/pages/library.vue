@@ -68,8 +68,10 @@ onMounted(async () => {
 // A sort or page change from the table replaces the query and reads that page. (No
 // watcher on `query`: ↑/↓ across a page boundary bumps the page and reads it inside
 // useLibrary, and a watcher would read the same page a second time.)
+let queryChanged = false
 function onQuery(next: LibraryQuery) {
   query.value = next
+  queryChanged = true
   load()
 }
 
@@ -101,20 +103,17 @@ const filtered = computed(() => {
   return !!(q.q || q.format || q.genre || q.language || q.recordedFrom || q.recordedTo)
 })
 
-// A reload can drop the active Recording from the loaded page: the inspector then empties
-// (not after the reload that follows a Re-read, see reloadKeepingOpen).
-// Not while ↑/↓ is crossing a page boundary: the next Recording is on the page being read,
-// and the inspector should go straight to it instead of flashing its empty state.
+// A search, filter, sort or page change that drops the active Recording from the loaded page
+// empties the inspector. Any other read (on return, after a Save, a delete or a run) keeps it
+// open: it may be playing or being edited.
 const navigating = ref(false)
-// How many reloads after a Re-read are going on.
-let keepOpenReloads = 0
 watch(items, (list) => {
-  if (navigating.value || keepOpenReloads > 0) return
-  if (activeId.value && !list.some((i) => i.id === activeId.value)) activeId.value = null
+  if (!queryChanged) return
+  queryChanged = false
+  if (!list.some((i) => i.id === activeId.value)) activeId.value = null
 })
 
-// The Recording last shown: it stays in the inspector when the page no longer holds it, while
-// ↑/↓ reads the adjacent page and after the reload that follows a Re-read.
+// The Recording last shown: it stays in the inspector when the page no longer holds it.
 const heldItem = ref<LibraryItem | null>(null)
 const activeItem = computed<LibraryItem | null>(
   () => items.value.find((i) => i.id === activeId.value)
@@ -129,7 +128,14 @@ const canNext = computed(() => hasNext(activeId.value))
 // --- Editing the Tags (#133) ----------------------------------------------------------
 // Staged edits per Recording: switching Recordings keeps them, Save
 // commits the active one through useLibrary.update, Discard drops it.
-const drafts = useTagDrafts({ update })
+const drafts = useTagDrafts({
+  update: async (id, patch) => {
+    const updated = await update(id, patch)
+    // Off the page, useLibrary has no row to patch.
+    if (updated && heldItem.value?.id === id) heldItem.value = updated
+    return updated
+  },
+})
 // The staged view the inspector edits. Seeded in a watcher, not a computed, so seeding never
 // writes reactive state mid-render; draftFor returns the same object for a Recording that
 // already has edits.
@@ -163,8 +169,10 @@ async function save() {
   try {
     const { ok } = await drafts.commit(id)
     if (ok) {
+      // The view of the committed draft gives way to the saved values.
+      seedDraft()
       // A saved edit can change the sort order: read the page again.
-      await load()
+      await reloadKeepingOpen(load)
     } else {
       // useLibrary reports the failed PATCH through its shared `error`, which this page
       // shows as "the Library cannot be read" in place of the table. A failed Save is the
@@ -366,7 +374,7 @@ async function applyBulkTag(changes: BulkChange[]) {
     // A failed update is the dialog's to report: useLibrary's shared `error` (shown in place of
     // the table) is cleared as the next update or the reload starts, and the reload keeps a
     // failed read of its own.
-    await load()
+    await reloadKeepingOpen(load)
     bulkResult.value = result
     // The preview's current values are now the saved ones.
     await readBulkPreview()
@@ -430,13 +438,9 @@ watch([dueReload, loaded, navigating], () => {
   dueReload.value = null
   reloadKeepingOpen(read)
 })
-// The open Recording stays open, with its new Tags, even if they take it off the page: it may
-// be playing or being edited.
+// The open Recording gets its new Tags even if it is not on the page (any more).
 async function reloadKeepingOpen(read: () => Promise<void>) {
-  keepOpenReloads++
   await read()
-  await nextTick() // the watcher on `items` has run
-  keepOpenReloads--
   const id = activeId.value
   if (id && !items.value.some((i) => i.id === id)) await refreshShown(id)
 }
@@ -460,7 +464,8 @@ watch(changedAtStartup, (changed) => {
 })
 
 // --- Reading the page again after a Generate run -----------------------------------------
-// A run goes on while the Library is shown (#259); its new Recordings show when it ends.
+// A run goes on while the Library is shown (pcsontos/issue-tracker#259); its new Recordings
+// show when it ends.
 const generateRun = useRunProgress()
 watch(() => generateRun.value.state, (_, before) => {
   // Away, the reload on return covers it.

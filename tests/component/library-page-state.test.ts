@@ -157,7 +157,7 @@ async function search(text: string) {
   await settle()
 }
 
-describe('the Library keeps its state across page switches (#260)', () => {
+describe('the Library keeps its state across page switches (pcsontos/issue-tracker#260)', () => {
   it.each(['/generate', '/settings'])('survives a visit to %s', async (away) => {
     await search('Lesson')
     await w.findComponent({ name: 'LibraryFilters' }).vm.$emit('update:query', {
@@ -204,11 +204,79 @@ describe('what is up to date on return', () => {
     expect(value('field-title')).toBe('Lesson 20')
   })
 
+  /** Open the last row, which one new Recording moves off the page, and edit its Title. */
+  async function editLastRow() {
+    await w.findAll('[data-test="library-row"]').at(-1)!.trigger('click')
+    await get('field-title').setValue('Mine')
+    await settle()
+  }
+  function holdWrites() {
+    let release = () => {}
+    gate = new Promise((resolve) => { release = resolve })
+    return async () => {
+      release()
+      await settle()
+    }
+  }
+
+  it.each([
+    ['bulk tagging', 'open-bulk-tag-edit', 'bulk-apply', 'away'],
+    ['bulk tagging', 'open-bulk-tag-edit', 'bulk-apply', 'after the return'],
+    ['delete', 'bulk-delete', 'confirm-ok', 'away'],
+    ['delete', 'bulk-delete', 'confirm-ok', 'after the return'],
+  ])('the open Recording stays open when a %s (%s) ends %s', async (_name, opener, confirm, when) => {
+    await editLastRow()
+    await click('row-select-r1')
+    const release = holdWrites()
+    await click(opener)
+    await clickInDialog(confirm)
+    await goTo('/settings')
+    recordings = [makeRecording(100), makeRecording(101), ...recordings]
+    if (when === 'away') await release()
+    await goTo('/library')
+    await release()
+    expect(titles().join()).not.toContain('Lesson 20')
+    expect(value('field-title')).toBe('Mine')
+    expect(get('waveform-player').exists()).toBe(true)
+  })
+
+  it('saving the open Recording off the page keeps it open, with the saved values', async () => {
+    await editLastRow()
+    await goTo('/settings')
+    recordings = [makeRecording(100), ...recordings]
+    await goTo('/library')
+    await click('inspector-save')
+    expect(patched).toEqual(['r20'])
+    expect(value('field-title')).toBe('Mine')
+    // Nothing is left to save, and a further edit starts from the saved value.
+    await get('field-title').setValue('Mine too')
+    await click('inspector-save')
+    expect(patched).toEqual(['r20', 'r20'])
+    expect(recordings.find((r) => r.id === 'r20')!.metadata.title).toBe('Mine too')
+  })
+
+  it('deleting the open Recording off the page closes it', async () => {
+    await editLastRow()
+    await goTo('/settings')
+    recordings = [makeRecording(100), ...recordings]
+    await goTo('/library')
+    await click('delete-item')
+    await clickInDialog('confirm-ok')
+    expect(deleted).toEqual(['r20'])
+    expect(get('field-title').exists()).toBe(false)
+  })
+
+  it('a search still closes the open Recording that it does not find', async () => {
+    await editLastRow()
+    await search('Lesson 1')
+    expect(get('field-title').exists()).toBe(false)
+  })
+
   it('a failed read keeps the rows, without a message', async () => {
     await goTo('/settings')
     listFails = true
     await goTo('/library')
-    // $fetch tries a failed GET twice.
+    // The page load, then the read on return, which $fetch tries twice.
     expect(listReads).toHaveLength(3)
     expect(titles()).toHaveLength(20)
     expect(get('library-error').exists()).toBe(false)
@@ -281,6 +349,16 @@ it('playback stops on leaving, and the same player waits for Play on return', as
   expect(get('player-time').text()).toBe('0:21 / 0:52')
   await click('waveform-play')
   expect(player.playPause).toHaveBeenCalledTimes(1)
+})
+
+it('a zoomed waveform comes back scrolled where it was', async () => {
+  await click('library-row')
+  const player = wavesurferState.instance!
+  player.emit('ready', 52)
+  player.emit('scroll', 10, 20, 900, 1400)
+  await goTo('/settings')
+  await goTo('/library')
+  expect(player.setScroll).toHaveBeenCalledExactlyOnceWith(900)
 })
 
 it('the shortcuts work only while the Library is shown', async () => {

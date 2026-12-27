@@ -11,9 +11,10 @@ const uiLocale = computed(() => UI_LOCALES[locale.value as keyof typeof UI_LOCAL
 const { run: rereadLibrary } = useStartupReread()
 onMounted(rereadLibrary)
 
-// Pages that keep their state while another page is shown (#259, #260), by file name. Set here, not
-// with definePageMeta: the setting would then follow the page shown, and a visit to a page
-// without it (Settings) would drop the kept ones.
+// Pages that keep their state while another page is shown (pcsontos/issue-tracker#259,
+// pcsontos/issue-tracker#260), by file name. Set here, not with definePageMeta: the setting
+// would then follow the page shown, and a visit to a page without it (Settings) would drop
+// the kept ones.
 const KEPT_PAGES = { include: ['generate', 'library'] }
 </script>
 
