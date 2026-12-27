@@ -316,7 +316,12 @@
           "save": "Mentés",
           "addNew": "Hozzáadás új tételként"
         },
-        "preview": "Hangminták az openai.fm oldalon (új lapon nyílik)",
+        "preview": {
+          "generate": "Előhallgatás",
+          "loading": "Az előhallgatás készül",
+          "play": "Előhallgatás lejátszása",
+          "stop": "Előhallgatás leállítása"
+        },
         "voiceSearch": "Keresés, vagy írj be egy hang-azonosítót",
         "voiceUse": "A(z) „{id}” hang-azonosító használata",
         "pause": "Szünet",
@@ -351,6 +356,7 @@
           }
         },
         "warnings": {
+          "previewFailed": "Az előhallgatás nem sikerült:",
           "unknown": "ismeretlen jelölő, változatlanul megy a modellhez, amely felolvashatja.",
           "pauseTooLong": "legfeljebb 1 perc lehet, ezért 1 másodperc szünet lesz.",
           "pauseInvalid": "érvénytelen hossz, ezért 1 másodperc szünet lesz.",

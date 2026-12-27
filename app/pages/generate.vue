@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
+import { speechRequest } from '../composables/useGeneration'
 import type { QueueItem, VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields, type MetadataFieldPref } from '../composables/useViewPreferences'
@@ -164,6 +165,26 @@ const dialogOpen = ref(false)
 const away = ref(false)
 const runItems = ref<QueueItem[]>([])
 
+// --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
+const previewPlayer = ref<HTMLAudioElement | null>(null)
+const { state: previewState, error: previewError, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+  request: computed(() => speechRequest({
+    ...shown.value,
+    text: composerText.value.trim(),
+    // An imported item can have them; the Composer does not show them.
+    instructions: items.value.find((i) => i.clientId === editedId.value)?.instructions,
+  })),
+  editedId,
+  player: previewPlayer,
+  quiet: () => away.value || dialogOpen.value,
+})
+/** One sound at a time: whichever player of the page starts, the others stop. */
+function onPlay(event: Event) {
+  for (const other of (event.currentTarget as Element).querySelectorAll('audio')) {
+    if (other !== event.target) other.pause()
+  }
+}
+
 /** Generate the given Queue items, unless there is nothing to generate or to generate with. */
 function run(target: QueueItem[]) {
   if (target.length === 0 || generating.value || blocked.value) return
@@ -171,6 +192,7 @@ function run(target: QueueItem[]) {
 }
 /** Each success leaves the Queue, failures stay. */
 async function startRun(target: QueueItem[]) {
+  stopPreview()
   // Stamp the Tags onto un-edited items, then derive Title + Track.
   // A failed item keeps the Track of its first attempt: earlier items may have left the
   // Queue since, and renumbering it by its new position would repeat a used number.
@@ -447,6 +469,7 @@ onMounted(() => {
 // --- Another page is shown while this one is kept alive (#259) -----------------------
 onDeactivated(() => {
   away.value = true
+  stopPreview()
   closeDialogs()
 })
 onActivated(() => {
@@ -467,7 +490,7 @@ function onScroll(event: Event) {
 </script>
 
 <template>
-  <div data-test="generate" class="flex min-h-0 flex-1" :inert="generating" @scroll.capture.passive="onScroll">
+  <div data-test="generate" class="flex min-h-0 flex-1" :inert="generating" @scroll.capture.passive="onScroll" @play.capture="onPlay">
     <div class="flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto px-10 pt-9 pb-8">
       <header class="flex flex-col gap-1.5">
         <p class="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ t('common.tabs.generate') }}</p>
@@ -527,6 +550,8 @@ function onScroll(event: Event) {
         :voice-warning="voiceWarning"
         :no-gateway="blocked"
         :unoffered-voice="unofferedVoice"
+        :preview-state="previewState"
+        :preview-error="previewError"
         :model-withdrawn="!blocked && isWithdrawn(shown.model)"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"
@@ -535,6 +560,16 @@ function onScroll(event: Event) {
         @add="onAddItem"
         @save="onSaveItem"
         @cancel="closeEdit"
+        @preview="pressPreview"
+      />
+      <!-- Without controls: the Composer's button drives it. Native, as @nuxt/ui has no audio component. -->
+      <audio
+        ref="previewPlayer"
+        data-test="preview-player"
+        class="hidden"
+        @pause="onPreviewStopped"
+        @ended="onPreviewStopped"
+        @error="onPreviewStopped"
       />
 
       <!-- Kept aside while an item is edited, with the custom fields still being filled in. -->

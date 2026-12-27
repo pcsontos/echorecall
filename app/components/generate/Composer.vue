@@ -16,12 +16,13 @@ import {
   type Model,
   type TextRejection,
 } from '#core/client'
+import type { PreviewState } from '../../composables/usePreview'
 import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 
 // Composer (#120, Paper "Generálás" › Composer): the toolbar (Markup, Reactions), a large text area with the
 // warnings about what may not be spoken as it looks, the character count and cost estimate,
 // and the voice bar — Voice / Model / Format / Tempo pills,
-// the ▶ preview (interim: opens openai.fm, #119) and, on its own row, "Add to queue ⌘↵". Text is
+// the Preview button (pcsontos/issue-tracker#261) and, on its own row, "Add to queue ⌘↵". Text is
 // validated with validateItemText and emitted trimmed; the parent
 // turns it into a Queue item. The voice bar's values are owned by the page.
 const props = defineProps<{
@@ -45,20 +46,22 @@ const props = defineProps<{
   editedPosition?: number
   /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
   unofferedVoice?: string
+  previewState: PreviewState
+  /** Why the last Preview could not be made; empty when there is nothing to say. */
+  previewError?: string
 }>()
 const emit = defineEmits<{
   add: [text: string]
   save: [text: string]
   cancel: []
+  /** The Preview button was pressed; to generate, only with a text that can be. */
+  preview: []
   'update:voiceId': [value: string]
   'update:model': [value: Model]
   'update:format': [value: Format]
   'update:speed': [value: number]
 }>()
 const { t } = useI18n()
-
-/** Interim voice preview until #119 decides the in-app one. */
-const PREVIEW_URL = 'https://www.openai.fm/'
 
 const text = defineModel<string>('text', { required: true })
 const editing = computed(() => props.editedPosition !== undefined)
@@ -115,16 +118,34 @@ const providerLabel = computed(() => {
 })
 const formatLabel = computed(() => formatItems.find((f) => f.id === props.format)?.label ?? props.format)
 
+/** The text as it can be generated; if it cannot be, the reason is shown. */
+function validText(): string | undefined {
+  const result = validateItemText(text.value)
+  error.value = result.ok ? null : result.reason
+  return result.ok ? result.text : undefined
+}
+
+const PREVIEW_ICONS: Record<PreviewState, string> = {
+  generate: 'i-lucide-audio-lines',
+  loading: 'i-lucide-loader-circle',
+  play: 'i-lucide-play',
+  stop: 'i-lucide-square',
+}
+const previewLabel = computed(() => t(`shell.generate.composer.preview.${props.previewState}`))
+/** Dark, as in "Recently generated": the audio is there. */
+const previewReady = computed(() => props.previewState === 'play' || props.previewState === 'stop')
+function onPreview() {
+  if (props.previewState === 'loading') return
+  if (props.previewState === 'generate' && validText() === undefined) return
+  emit('preview')
+}
+
 function submit(event: 'add' | 'save') {
   if (event === 'add' && props.noGateway) return
-  const result = validateItemText(text.value)
-  if (!result.ok) {
-    error.value = result.reason
-    return
-  }
-  error.value = null
-  if (event === 'save') emit('save', result.text)
-  else emit('add', result.text)
+  const valid = validText()
+  if (valid === undefined) return
+  if (event === 'save') emit('save', valid)
+  else emit('add', valid)
   // The page puts the edited item away itself, and brings the unsent text back.
   if (!editing.value) text.value = ''
 }
@@ -269,7 +290,13 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
              has none, and an UAlert for each warning would be a stack of boxes. -->
         <div data-test="markup-warnings" aria-live="polite">
-          <ul v-if="warnings.length > 0 || voiceWarning || unofferedVoice || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+          <ul v-if="warnings.length > 0 || previewError || voiceWarning || unofferedVoice || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+            <li v-if="previewError" data-test="preview-error" class="flex items-start gap-2">
+              <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0 text-error" />
+              <span class="min-w-0 wrap-anywhere">
+                {{ t('shell.generate.composer.warnings.previewFailed') }} <span class="font-mono text-xs">{{ previewError }}</span>
+              </span>
+            </li>
             <li v-if="modelWithdrawn" data-test="model-warning" class="flex items-start gap-2">
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
               <span class="min-w-0 wrap-anywhere">
@@ -370,20 +397,28 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <span class="font-semibold text-highlighted">{{ formatLabel }}</span>
       </USelectMenu>
       <TempoPill :speed="speed" :model="model" :editing="editing" @update:speed="(v: number) => emit('update:speed', v)" />
-      <UTooltip :text="t('shell.generate.composer.preview')">
+      <UTooltip :text="previewLabel">
+        <!-- aria-disabled while loading, not disabled: that would drop the keyboard focus. -->
         <UButton
           data-test="voice-preview"
-          :to="noGateway ? undefined : PREVIEW_URL"
-          :disabled="noGateway"
-          target="_blank"
-          rel="noopener"
-          icon="i-lucide-play"
+          :disabled="noGateway && previewState === 'generate'"
+          :aria-disabled="previewState === 'loading' || undefined"
           color="neutral"
-          variant="outline"
-          :aria-label="t('shell.generate.composer.preview')"
-          class="size-9 justify-center rounded-full"
-          :ui="{ leadingIcon: 'size-3.5 text-primary' }"
-        />
+          :variant="previewReady ? 'solid' : 'outline'"
+          :aria-label="previewLabel"
+          :class="['size-9 justify-center rounded-full', previewState === 'loading' && 'cursor-default']"
+          @click="onPreview"
+        >
+          <!-- As an SVG: Lucide has outlines only, and an icon drawn as a mask cannot be filled. -->
+          <UIcon
+            :name="PREVIEW_ICONS[previewState]"
+            :mode="previewReady ? 'svg' : undefined"
+            :class="[
+              previewReady ? 'size-3.5 [&_*]:fill-current' : 'size-4 text-primary',
+              previewState === 'loading' && 'animate-spin',
+            ]"
+          />
+        </UButton>
       </UTooltip>
       <!-- Save takes the free space; on a narrow page the two wrap and each fills its row. -->
       <div v-if="editing" class="flex w-full flex-wrap gap-2">

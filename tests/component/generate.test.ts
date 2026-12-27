@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import Sortable from 'sortablejs'
-import { defineEventHandler } from 'h3'
 import { defineComponent, h } from 'vue'
 import { UApp } from '#components'
 import GeneratePage from '~/pages/generate.vue'
@@ -31,14 +30,6 @@ registerEndpoint('/api/settings/generation-defaults', () => ({
   generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'flac' },
 }))
 
-let postedGenerations = 0
-registerEndpoint('/api/generations', {
-  method: 'POST',
-  handler: defineEventHandler(() => {
-    postedGenerations++
-    return {}
-  }),
-})
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
@@ -125,19 +116,6 @@ describe('Generate: Composer → Queue (#120)', () => {
 
     expect(w.find('[data-test="script-charcount"]').text()).toBe('1000 / 4096')
     expect(w.find('[data-test="composer-cost"]').text()).toBe('≈ $0.015')
-  })
-
-  it('▶ opens openai.fm in a new tab and makes no API call', async () => {
-    const w = await mountPage()
-    postedGenerations = 0
-    const preview = w.find('[data-test="voice-preview"]')
-
-    expect(preview.attributes('href')).toBe('https://www.openai.fm/')
-    expect(preview.attributes('target')).toBe('_blank')
-    await preview.trigger('click')
-    await flushPromises()
-    expect(postedGenerations).toBe(0)
-    expect(w.findAll('[data-test="queue-row"]')).toHaveLength(0)
   })
 
   it('shows each Queue item with its number, cost and a queued Status dot', async () => {
