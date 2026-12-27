@@ -10,6 +10,8 @@ export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'
 interface Slot {
   /** The last audio made, and the request it answers: it is the Preview of nothing else. */
   audio?: { key: string; blob: Blob }
+  /** The request it was last shown with; it stays while the slot is set aside. */
+  key?: string
   loading: boolean
   error: string
 }
@@ -94,7 +96,8 @@ export function usePreview(options: {
       gateway.reportGeneration({ ok: true })
       if (slot.value === target && key.value === requestKey && !quiet()) void play()
     } catch (e) {
-      target.error = extractApiError(e)
+      // Not for a text that has changed since: that one was never tried.
+      if (target.key === requestKey) target.error = extractApiError(e)
       gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     } finally {
       target.loading = false
@@ -111,11 +114,12 @@ export function usePreview(options: {
   watch(editedId, () => {
     edited.value = emptySlot()
   }, { flush: 'sync' })
-  watch([slot, key], ([now], [before]) => {
+  watch([slot, key], ([now, nowKey], [before]) => {
     stop()
+    now.key = nowKey
     // The unsent text comes back from an edit with its error, if it had one.
     if (now === before) now.error = ''
-  })
+  }, { immediate: true })
   onBeforeUnmount(() => {
     stop()
     URL.revokeObjectURL(url)

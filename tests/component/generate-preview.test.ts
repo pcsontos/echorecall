@@ -18,7 +18,12 @@ const fullCatalog = () => ({
   rates: {},
 })
 let catalog: ReturnType<typeof fullCatalog> & { catalogError?: string }
-registerEndpoint('/api/tts/catalog', () => catalog)
+// When set, the Gateway's lists wait until the test releases them.
+let catalogGate: Promise<void> | undefined
+registerEndpoint('/api/tts/catalog', async () => {
+  await catalogGate
+  return catalog
+})
 registerEndpoint('/api/settings/defaults', () => ({ defaultTags: {} }))
 registerEndpoint('/api/settings/generation-defaults', () => ({
   generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'mp3' },
@@ -65,6 +70,7 @@ let blobs: Blob[]
 let w: VueWrapper
 beforeEach(async () => {
   catalog = fullCatalog()
+  catalogGate = undefined
   requested = []
   generated = []
   gate = undefined
@@ -147,7 +153,7 @@ function hold() {
   }
 }
 
-describe('Generate: Preview (#261)', () => {
+describe('Generate: Preview (pcsontos/issue-tracker#261)', () => {
   it('generates and plays with one press, stops with the next, then replays without a request', async () => {
     await type('  Jó napot!  ')
     expect(button()).toBe('generate')
@@ -279,6 +285,49 @@ describe('Generate: Preview (#261)', () => {
     await press()
     expect(get('preview-error').exists()).toBe(false)
     await release()
+    expect(button()).toBe('stop')
+  })
+
+  it('says nothing about a failure once the text has changed', async () => {
+    refusal = 'rate limit'
+    const release = hold()
+    await type('Jó napot!')
+    await press()
+    await type('Jó estét!')
+    await release()
+    expect(button()).toBe('generate')
+    expect(get('preview-error').exists()).toBe(false)
+  })
+
+  it('keeps a failure for the unsent text while a Queue item is edited', async () => {
+    await type('tétel')
+    await click('add-text-submit')
+    refusal = 'rate limit'
+    const release = hold()
+    await type('Jó napot!')
+    await press()
+    await click('queue-row-text')
+    await release()
+    expect(get('preview-error').exists()).toBe(false)
+    await click('edit-cancel')
+    expect(get('preview-error').exists()).toBe(true)
+  })
+
+  it('cannot be pressed until the voice settings are in', async () => {
+    w.unmount()
+    let release!: () => void
+    catalogGate = new Promise((resolve) => (release = resolve))
+    w = await mountSuspended(App, { route: '/generate', attachTo: document.body })
+    await settle()
+    await type('Jó napot!')
+    expect(get('voice-preview').attributes('disabled')).toBeDefined()
+    await press()
+    expect(requested).toHaveLength(0)
+
+    release()
+    await settle()
+    await press()
+    expect(requested).toMatchObject([{ voiceId: 'nova', model: 'tts-1' }])
     expect(button()).toBe('stop')
   })
 

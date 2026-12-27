@@ -126,7 +126,7 @@ const noticeDescription = computed(() => gatewayNotice.value
   ? t(`shell.generate.${gatewayNotice.value.key}.${gatewayNotice.value.description ?? 'description'}`)
   : '')
 const catalogNotice = computed(() => gatewayNotice.value ? `${noticeTitle.value} ${noticeDescription.value}` : '')
-/** Voice, Model, preview, adding, Import and generating wait: there is nothing to generate with. */
+/** Voice, Model, a new Preview, adding, Import and generating wait: there is nothing to generate with. */
 const blocked = computed(() => Boolean(gatewayNotice.value?.blocked))
 const blockedReason = computed(() =>
   gatewayNotice.value?.blocked ? t(`shell.generate.queue.${gatewayNotice.value.blocked}`) : undefined,
@@ -552,6 +552,7 @@ function onScroll(event: Event) {
         :unoffered-voice="unofferedVoice"
         :preview-state="previewState"
         :preview-error="previewError"
+        :preview-blocked="blocked || !settings.ready.value"
         :model-withdrawn="!blocked && isWithdrawn(shown.model)"
         @update:voice-id="chooseVoice"
         @update:model="chooseModel"

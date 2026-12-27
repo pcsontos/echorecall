@@ -37,7 +37,7 @@ const props = defineProps<{
   voiceWarning?: string
   /**
    * Nothing to generate with (#238, #240): no Gateway address, no key, or no speech model. Voice,
-   * Model, preview and adding are disabled, Voice and Model show "–".
+   * Model and adding are disabled, Voice and Model show "–".
    */
   noGateway?: boolean
   /** The Gateway answered without the selected model (#241): kept, marked, with a warning. */
@@ -47,6 +47,8 @@ const props = defineProps<{
   /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
   unofferedVoice?: string
   previewState: PreviewState
+  /** No new Preview can be made now; a finished one still plays. */
+  previewBlocked?: boolean
   /** Why the last Preview could not be made; empty when there is nothing to say. */
   previewError?: string
 }>()
@@ -118,8 +120,8 @@ const providerLabel = computed(() => {
 })
 const formatLabel = computed(() => formatItems.find((f) => f.id === props.format)?.label ?? props.format)
 
-/** The text as it can be generated; if it cannot be, the reason is shown. */
-function validText(): string | undefined {
+/** Check the text: gives it as it can be generated, or shows why it cannot be. */
+function checkText(): string | undefined {
   const result = validateItemText(text.value)
   error.value = result.ok ? null : result.reason
   return result.ok ? result.text : undefined
@@ -136,13 +138,13 @@ const previewLabel = computed(() => t(`shell.generate.composer.preview.${props.p
 const previewReady = computed(() => props.previewState === 'play' || props.previewState === 'stop')
 function onPreview() {
   if (props.previewState === 'loading') return
-  if (props.previewState === 'generate' && validText() === undefined) return
+  if (props.previewState === 'generate' && checkText() === undefined) return
   emit('preview')
 }
 
 function submit(event: 'add' | 'save') {
   if (event === 'add' && props.noGateway) return
-  const valid = validText()
+  const valid = checkText()
   if (valid === undefined) return
   if (event === 'save') emit('save', valid)
   else emit('add', valid)
@@ -401,7 +403,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
         <!-- aria-disabled while loading, not disabled: that would drop the keyboard focus. -->
         <UButton
           data-test="voice-preview"
-          :disabled="noGateway && previewState === 'generate'"
+          :disabled="previewBlocked && previewState === 'generate'"
           :aria-disabled="previewState === 'loading' || undefined"
           color="neutral"
           :variant="previewReady ? 'solid' : 'outline'"
