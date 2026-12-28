@@ -2,6 +2,60 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.3.0 — December 28, 2026
+
+You can now hear a text before it is generated, change items that are already in
+the Queue, and switch between Generate and the Library without losing your work.
+
+### ✨ New Features
+
+- **Preview**: The round button in the Voice bar reads the Composer's text aloud
+  with the settings shown, without saving anything. Playing it again is free. If
+  you add the text to the Queue with the same settings, the audio you heard
+  becomes the Recording and is not paid for twice. Such an item is marked with
+  headphones and counts as $0.00 in the cost estimates.
+- **Edit a Queue item**: Click an item in the Queue, or press Enter on its text,
+  to load it into the Composer. Change its text, voice settings or Tags, then save
+  it, or add it as a new item. The text you had not added yet comes back
+  afterwards.
+- **Pages keep their state**: Generate keeps the Queue, the text and the Tags while
+  you are on another page, and the Library keeps the search, the filters, the
+  selection, the open Recording and unsaved Tags. Reloading the browser still
+  starts clean.
+- **Runs you can leave**: A Generate run goes on while you are on another page. The
+  sidebar shows its progress, and a message tells you when it ends.
+- **Filter by any genre or language**: The Genre and Language filters offer the
+  values of the whole Library, not only of the pages you have seen.
+
+### 🐛 Fixes
+
+- **No audio lost to a shared file name**: Two Recordings saved or renamed to the
+  same name at the same time each get a file of their own. A new Recording also no
+  longer takes the file name of one whose file is missing; until now, deleting
+  that one deleted the new audio too.
+- **Overlapping edits**: Two edits of the same Recording at the same time, for
+  example in two browser tabs, no longer lose one of them or refuse each other.
+- **Cleared comments stay cleared**: A comment cleared in EchoRecall no longer
+  comes back on a Re-read after a tool such as ffmpeg has rewritten the FLAC or
+  Opus file. If the tool left a different description in the file, that can still
+  come in as the comment once; clear it again.
+- **Track and disc totals in MP3**: A custom field such as `TotalTracks` is written
+  as part of the track number (`2/5`), and a Re-read no longer changes the track
+  because of it. Deleting the field removes the total from the file. A track `0/5`
+  that an earlier Re-read added stays until you clear it.
+- **Track number of a failed item**: A failed Queue item keeps its track number
+  when you change a Tag before retrying it.
+
+### ⚠️ Changes
+
+- **The round button no longer opens openai.fm**: It makes a Preview instead, which
+  sends a request to the Gateway and can cost money.
+- **MP3 totals that do not fit are left out**: An MP3 has room for one total, and
+  only next to a track or disc number. Any other total stays in the Library but
+  not in the file, and EchoRecall does not show a message about it.
+- **Filtering through the API**: `GET /api/generations` now matches `genre` and
+  `language` exactly; spaces around the value are no longer removed.
+
 ## v2.2.0 — December 24, 2026
 
 The Library now follows Tags you edit in the audio files with another tool, and
