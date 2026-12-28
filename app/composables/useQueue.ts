@@ -15,7 +15,7 @@ import { speechKey, speechRequest } from './useGeneration'
 import type { QueueFileDocument, QueueFileItem } from './useQueueFile'
 import type { MetadataFieldId } from './useViewPreferences'
 
-export type ItemStatus = 'queued' | 'generating' | 'done' | 'failed'
+type ItemStatus = 'queued' | 'generating' | 'done' | 'failed'
 
 /** A queue row plus its transient per-item generation status (never persisted). */
 export interface QueueItem extends ListItem {

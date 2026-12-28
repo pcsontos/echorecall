@@ -16,7 +16,7 @@ export type BatchImportState =
   | { status: 'imported'; filename: string; added: number; rejected: number }
   | { status: 'cancelled' }
 
-export const BATCH_EXAMPLE_FILENAME = 'echorecall-batch-v1.yaml'
+const BATCH_EXAMPLE_FILENAME = 'echorecall-batch-v1.yaml'
 
 /** Browser file adapter around the pure batch parser. */
 export function useBatchImport() {

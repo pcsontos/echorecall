@@ -2,7 +2,7 @@
 // Segmented control of the redesign (#146, Paper "Segmented"): one choice out of a few,
 // applied on click. A group of toggle buttons (aria-pressed) rather than UTabs, which
 // would announce a tablist for what is a setting. Each option carries its own data-test.
-export interface SegmentedOption {
+interface SegmentedOption {
   value: string
   label: string
   dataTest?: string

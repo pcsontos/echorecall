@@ -182,7 +182,7 @@ export function ungarble(key: string, keys: string[]): string | undefined {
  * The custom entries that have both a name and a value; names are trimmed.
  * `entries` comes from an untrusted request body, so anything malformed is dropped.
  */
-export function customEntries(
+function customEntries(
   entries: unknown,
   valueKey: 'value' | 'url',
 ): { name: string; value: string }[] {

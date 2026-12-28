@@ -8,7 +8,7 @@ import type { AudioProperties } from '../shared/types'
 // file must yield an empty object — never throw — so it can't break listing.
 
 /** The subset of taglib's `AudioProperties` this reader consumes. */
-export interface RawAudioProperties {
+interface RawAudioProperties {
   duration?: number
   bitrate?: number
   sampleRate?: number
