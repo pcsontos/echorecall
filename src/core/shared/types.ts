@@ -55,8 +55,8 @@ export interface Metadata {
   customText?: CustomTextEntry[]
   customUrl?: CustomUrlEntry[]
   // --- 006 · R-TAGS: extra editable fields persisted in the existing `tags_extra`
-  // JSON column (NO new SQL column, no migration). The taglib mapping writes each as
-  // its native ID3 frame (TENC/TPE2/TCOM/TBPM/POPM; `notes` via a custom TXXX). ---
+  // JSON column (NO new SQL column, no migration). The taglib mapping writes each but
+  // `rating` as its native ID3 frame (TENC/TPE2/TCOM/TBPM; `notes` via a custom TXXX). ---
   /** Free-form text/notes (ID3 TXXX). */
   notes?: string
   /** Encoder/encoded-by (ID3 TENC). */
@@ -67,7 +67,7 @@ export interface Metadata {
   composer?: string
   /** Beats per minute, integer (ID3 TBPM). */
   bpm?: number
-  /** Star rating 0–5 (ID3 POPM, mapped 0–255). */
+  /** Star rating 0–5; kept in the database only, never written to the file. */
   rating?: number
 }
 

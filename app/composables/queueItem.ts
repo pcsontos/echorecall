@@ -16,7 +16,7 @@ export interface QueueItem extends ListItem {
   sourceName?: string
   /**
    * Set once the row's metadata is edited individually (US3). Tells
-   * {@link useQueue.applyMetadataToPending} to leave this row alone so its per-row
+   * `applyMetadataToPending` of useQueue to leave this row alone so its per-row
    * metadata survives generation instead of being overwritten by the shared form set.
    */
   metadataEdited?: boolean

@@ -6,10 +6,9 @@ import type { Metadata } from '../../src/core/shared/types'
 // 006 · R-TAGS — six extra editable tag fields (notes, encodedBy, albumArtist,
 // composer, bpm, rating) persisted in the EXISTING `tags_extra` JSON column (no SQL
 // column, no migration). This unit suite covers the SQLite serialize/hydrate
-// round-trip. The native ID3-frame
-// write/read (TENC/TPE2/TCOM/TBPM/POPM via taglib-wasm) is covered by the gated
-// adapter suite (tests/adapters/taglib-tagger.test.ts) so `npm test` stays
-// WASM-free.
+// round-trip. The native ID3-frame write/read (TENC/TPE2/TCOM/TBPM via taglib-wasm;
+// `rating` is never written to the file) is covered by the gated adapter suite
+// (tests/adapters/taglib-tagger.test.ts) so `pnpm test` stays WASM-free.
 
 function makeRepo() {
   return new SqliteGenerationRepository(':memory:')
