@@ -84,8 +84,16 @@ pnpm test            # core unit + server integration (TTS provider mocked — n
 pnpm test:component  # Vue component tests (@nuxt/test-utils)
 pnpm test:adapters   # GATED: real taglib-wasm tagger and MP3 encoder (+ optional live OpenAI if keyed)
 pnpm typecheck       # nuxt typecheck
-pnpm lint            # eslint
+pnpm lint            # eslint + check:arch + check:unused
+pnpm check:arch      # boundaries between app/, server/ and src/core/, and import cycles (dependency-cruiser)
+pnpm check:unused    # unused files, exports and dependencies (knip)
+pnpm graph           # writes graph.svg, the dependencies between the folders (gitignored)
 ```
+
+`check:arch`, `check:unused`, `graph` and `lint` need the files that `nuxt prepare` generates in
+`.nuxt/`. `pnpm install` runs it; after adding or renaming a component or composable, run `pnpm nuxt prepare` again if the dev
+server is not running. `pnpm graph` needs [Graphviz](https://graphviz.org) (`brew install graphviz`).
+The rules are in `.dependency-cruiser.mjs`, the exceptions to the dead-code check in `knip.ts`.
 
 The default suites mock the TTS provider and tagger at the core port boundary, so they
 never touch the network or a system binary. The real WASM tagger and MP3 encoder are
