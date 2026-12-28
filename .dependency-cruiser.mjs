@@ -9,8 +9,21 @@ const SOURCES = '^(app|server|src/core)/'
 const packages = (names) => `(^|node_modules/)(@types/)?(${names.join('|')})(/|$)`
 
 const SERVER_PACKAGES = packages(['better-sqlite3', 'openai', 'taglib-wasm', 'wasm-media-encoders'])
+// `#internal` is Nitro's; the constitution keeps wavesurfer.js in app/.
 const FRAMEWORK_PACKAGES = packages([
-  'vue', 'vue-[^/]+', '@vue', '@vueuse', 'nuxt', '@nuxt', '@nuxtjs', 'nitro', 'nitropack', 'h3',
+  'vue',
+  'vue-[^/]+',
+  '@vue',
+  '@vueuse',
+  '@unhead',
+  'nuxt',
+  '@nuxt',
+  '@nuxtjs',
+  'nitro',
+  'nitropack',
+  '#internal',
+  'h3',
+  'wavesurfer\\.js',
 ])
 // `reachable` rules match on the path only, so the built-ins are listed by name.
 const NODE_BUILTINS = `^(node:)?(${[...new Set(builtinModules.map((name) => name.replace('node:', '')))].join('|')})$`
@@ -40,14 +53,16 @@ export default {
     },
     {
       name: 'core-client-stays-browser-safe',
-      comment: "Nothing that '#core/client' reaches, even transitively, may need Node or a server-only package.",
+      comment:
+        "No file of ours that '#core/client' reaches, even transitively, may import Node built-ins or a " +
+        'server-only package. What third-party packages import themselves is not followed.',
       severity: 'error',
       from: { path: '^src/core/client\\.ts$' },
       to: { path: [NODE_BUILTINS, SERVER_PACKAGES], reachable: true },
     },
     {
       name: 'core-is-framework-agnostic',
-      comment: 'The core knows neither its adapters (app/, server/) nor Vue, Nuxt or Nitro.',
+      comment: 'The core knows neither its adapters (app/, server/) nor Vue, Nuxt, Nitro or wavesurfer.js.',
       severity: 'error',
       from: { path: '^src/core/' },
       to: { path: ['^(app|server|\\.nuxt)/', FRAMEWORK_PACKAGES] },

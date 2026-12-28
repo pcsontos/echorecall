@@ -94,6 +94,7 @@ pnpm graph           # writes graph.svg, the dependencies between the folders (g
 `.nuxt/`. `pnpm install` runs it; after adding or renaming a component or composable, run `pnpm nuxt prepare` again if the dev
 server is not running. `pnpm graph` needs [Graphviz](https://graphviz.org) (`brew install graphviz`).
 The rules are in `.dependency-cruiser.mjs`, the exceptions to the dead-code check in `knip.ts`.
+`check:unused` does not report unused exports of `src/core/index.ts` and `src/core/client.ts`.
 
 The default suites mock the TTS provider and tagger at the core port boundary, so they
 never touch the network or a system binary. The real WASM tagger and MP3 encoder are

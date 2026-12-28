@@ -5,9 +5,9 @@ import type { KnipConfig } from 'knip'
 export default {
   // Agent skills copied from another repository: their files are not part of the app.
   ignore: ['.agents/**'],
+  // `h3` comes with Nuxt, in the version Nitro uses; the component tests mock API routes with it.
+  ignoreIssues: { 'tests/component/**': ['unlisted'] },
   ignoreDependencies: [
-    // Comes with Nuxt, in the version Nitro uses; the component tests mock API routes with it.
-    'h3',
     // Run by the editor, with .prettierrc; the constitution names it.
     'prettier',
     // Run by `nuxt typecheck`.
