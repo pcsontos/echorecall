@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
 import { speechRequest } from '../composables/useGeneration'
-import type { QueueItem, VoiceSettings } from '../composables/useQueue'
+import type { QueueItem } from '../composables/queueItem'
+import type { VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields, type MetadataFieldPref } from '../composables/useViewPreferences'
 

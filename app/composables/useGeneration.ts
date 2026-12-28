@@ -1,6 +1,6 @@
 import { readonly, ref } from 'vue'
 import { effectiveSpeed } from '#core/client'
-import type { QueueItem } from './useQueue'
+import type { QueueItem } from './queueItem'
 import { useGatewayStatus } from './useGatewayStatus'
 
 export function extractApiError(e: unknown): string {

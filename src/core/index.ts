@@ -57,7 +57,7 @@ export { datedDir, allocateFilename } from './naming/filename'
 // precedence. Server-only (node:crypto, better-sqlite3) — never import from
 // '#core/client'.
 export type { AppConfigRepository } from './settings/app-config-repository'
-export { SqliteAppConfigRepository } from './settings/app-config-repository'
+export { SqliteAppConfigRepository } from './settings/sqlite-app-config-repository'
 export { encryptSecret, decryptSecret } from './settings/crypto'
 export {
   resolveApiKey,

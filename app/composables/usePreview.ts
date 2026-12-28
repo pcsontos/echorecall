@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import { wavHeader } from '#core/client'
 import { useGatewayStatus } from './useGatewayStatus'
 import { extractApiError, extractApiErrorCode, speechKey, speechRequest, type SpeechRequest } from './useGeneration'
-import type { QueueItem } from './useQueue'
+import type { QueueItem } from './queueItem'
 
 /** What the Preview button does next; `loading` waits for the Gateway. */
 export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'

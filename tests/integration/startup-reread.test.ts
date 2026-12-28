@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SqliteAppConfigRepository } from '../../src/core/settings/app-config-repository'
+import { SqliteAppConfigRepository } from '../../src/core/settings/sqlite-app-config-repository'
 import { getStartupReread, rereadAtStartup, setStartupReread } from '../../src/core/settings/startup-reread'
 
 // pcsontos/issue-tracker#250: the "Re-read tags at startup" switch, over a real SQLite file.

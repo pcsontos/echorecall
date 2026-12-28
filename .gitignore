@@ -19,6 +19,9 @@ data/
 # test / coverage artifacts
 coverage/
 
+# `pnpm graph`
+graph.svg
+
 # os / editor
 .DS_Store
 Thumbs.db

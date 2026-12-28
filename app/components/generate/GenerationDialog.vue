@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GenerationProgress } from '../../composables/useGeneration'
-import type { QueueItem } from '../../composables/useQueue'
+import type { QueueItem } from '../../composables/queueItem'
 
 // Generation dialog (#123, Paper "Dialógusok" › "Generálás folyamatban" / "Generálás
 // kész"): one dialog for the whole run. While running it lists every item of the run with
