@@ -2,15 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import type { NewGenerationRecord } from '../../src/core/library/repository'
 import type { Metadata } from '../../src/core/shared/types'
-import { ratingToPopm, popmToRating } from '../../src/core/tagging/rating'
 
 // 006 · R-TAGS — six extra editable tag fields (notes, encodedBy, albumArtist,
 // composer, bpm, rating) persisted in the EXISTING `tags_extra` JSON column (no SQL
 // column, no migration). This unit suite covers the SQLite serialize/hydrate
-// round-trip and the Rating 0–5 ↔ POPM 0–255 mapping. The native ID3-frame
-// write/read (TENC/TPE2/TCOM/TBPM/POPM via taglib-wasm) is covered by the gated
-// adapter suite (tests/adapters/taglib-tagger.test.ts) so `npm test` stays
-// WASM-free.
+// round-trip. The native ID3-frame write/read (TENC/TPE2/TCOM/TBPM via taglib-wasm;
+// `rating` is never written to the file) is covered by the gated adapter suite
+// (tests/adapters/taglib-tagger.test.ts) so `pnpm test` stays WASM-free.
 
 function makeRepo() {
   return new SqliteGenerationRepository(':memory:')
@@ -104,43 +102,5 @@ describe('R-TAGS — tags_extra round-trip of the six extra fields', () => {
     expect(m.languages).toEqual(['eng', 'hun'])
     expect(m.customText).toEqual([{ description: 'mood', value: 'calm' }])
     expect(m.encodedBy).toBe('kid3')
-  })
-})
-
-describe('R-TAGS — Rating 0–5 ↔ POPM 0–255', () => {
-  it('maps each star rating to the conventional POPM byte', () => {
-    expect(ratingToPopm(0)).toBe(0)
-    expect(ratingToPopm(1)).toBe(1)
-    expect(ratingToPopm(2)).toBe(64)
-    expect(ratingToPopm(3)).toBe(128)
-    expect(ratingToPopm(4)).toBe(196)
-    expect(ratingToPopm(5)).toBe(255)
-  })
-
-  it('maps a POPM byte back to the nearest star rating (round-trip stable)', () => {
-    for (const stars of [0, 1, 2, 3, 4, 5]) {
-      expect(popmToRating(ratingToPopm(stars))).toBe(stars)
-    }
-    // Representative raw POPM bytes fall into the right bucket.
-    expect(popmToRating(0)).toBe(0)
-    expect(popmToRating(1)).toBe(1)
-    expect(popmToRating(118)).toBe(3)
-    expect(popmToRating(255)).toBe(5)
-  })
-
-  it('clamps out-of-range input', () => {
-    expect(ratingToPopm(9)).toBe(255)
-    expect(ratingToPopm(-1)).toBe(0)
-    expect(popmToRating(300)).toBe(5)
-    expect(popmToRating(-5)).toBe(0)
-  })
-
-  it('treats non-finite input as unrated (0), never max', () => {
-    // NaN fails every < comparison, so without a guard it falls through to 5 —
-    // a malformed POPM frame must read as "no rating", not five stars.
-    expect(popmToRating(Number.NaN)).toBe(0)
-    expect(popmToRating(Number.POSITIVE_INFINITY)).toBe(5) // clamps like any huge byte
-    expect(popmToRating(Number.NEGATIVE_INFINITY)).toBe(0)
-    expect(ratingToPopm(Number.NaN)).toBe(0)
   })
 })

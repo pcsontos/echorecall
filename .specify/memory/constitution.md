@@ -1,18 +1,17 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 2.6.0 → 2.7.0
-Bump rationale: MINOR — the Technology Stack gains an approved entry for audio
-  processing in WebAssembly: `wasm-media-encoders` (new, pcsontos/issue-tracker#213)
-  and `taglib-wasm` (in use since feature 002, never listed). No core principle
-  changes.
+Version change: 2.7.0 → 2.8.0
+Bump rationale: MINOR — the Technology Stack gains two approved development tools:
+  `dependency-cruiser` (boundaries and import cycles) and `knip` (dead code)
+  (pcsontos/issue-tracker#257). No core principle changes.
 Modified principles: none.
 Modified sections:
-  - Technology Stack: ADDED an "Audio processing (shared core)" entry.
+  - Technology Stack: EXTENDED the "Linting/formatting" entry.
 Added sections: none. Removed sections: none.
 Templates requiring updates: none — no template hardcodes the stack list.
 Runtime docs:
-  ✅ README.md — stack, tests and the LAME licence notice updated
+  ✅ README.md — the new scripts and what they need
 Follow-up TODOs:
   - TODO(test-http-mocking): unchanged — confirm fetch interception (MSW /
     @mswjs/interceptors vs nock) before the first HTTP CLI test.
@@ -135,7 +134,10 @@ impulses. This principle keeps the build focused and the codebase auditable.
 - **Test framework**: Vitest; `@nuxt/test-utils` for web UI component/integration
   tests; nock for HTTP mocking in CLI/core tests (see Follow-up TODO in the Sync
   Impact Report — verify fetch interception)
-- **Linting/formatting**: ESLint + Prettier with project-shared config
+- **Linting/formatting**: ESLint + Prettier with project-shared config;
+  `dependency-cruiser` checks the module boundaries (Principles III and IV) and import
+  cycles, `knip` finds unused files, exports, and dependencies. All but Prettier run in
+  `pnpm lint`.
 - **Build**: Nuxt build for the web app; tsup or tsc for the shared core and CLI
 - **Packaging & deployment**: ships as a Docker image run via Docker Compose;
   persistent SQLite data and audio files MUST live on mounted volumes so they
@@ -172,4 +174,4 @@ All PRs and reviews MUST verify compliance with the five core principles. Any
 deviation requires a Complexity Tracking entry in `plan.md` with explicit
 justification.
 
-**Version**: 2.7.0 | **Ratified**: 2026-06-15 | **Last Amended**: 2026-12-19
+**Version**: 2.8.0 | **Ratified**: 2026-06-15 | **Last Amended**: 2026-12-28

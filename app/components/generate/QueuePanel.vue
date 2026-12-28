@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
-import type { QueueCost, QueueItem, TargetCost } from '../../composables/useQueue'
+import type { QueueItem } from '../../composables/queueItem'
+import type { QueueCost, TargetCost } from '../../composables/useQueue'
 import type { FileError } from '../../composables/useQueueFile'
 import { effectiveSpeed } from '#core/client'
 import { formatTempo } from '../../utils/formatTempo'

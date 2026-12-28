@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SqliteAppConfigRepository } from '../../src/core/settings/app-config-repository'
+import { SqliteAppConfigRepository } from '../../src/core/settings/sqlite-app-config-repository'
 import {
   resolveApiKey,
   getKeyStatus,

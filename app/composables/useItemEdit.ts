@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
-import type { ItemEdit, QueueItem, VoiceSettings } from './useQueue'
+import type { QueueItem } from './queueItem'
+import type { ItemEdit, VoiceSettings } from './useQueue'
 
 const VOICE_FIELDS = ['voiceId', 'model', 'format', 'speed'] as const
 

@@ -4,8 +4,6 @@
 
 import type { Format } from '#core'
 
-export const AUDIO_CONTENT_TYPE = 'audio/mpeg'
-
 const CONTENT_TYPE_BY_FORMAT: Record<Format, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',

@@ -1,6 +1,7 @@
 import type { Format, SpeechCatalog } from '#core/client'
 import type { Ref } from 'vue'
-import type { QueueItem, VoiceSettings } from './useQueue'
+import type { QueueItem } from './queueItem'
+import type { VoiceSettings } from './useQueue'
 
 type Field = keyof VoiceSettings
 type ConfiguredDefaults = Partial<Omit<VoiceSettings, 'speed'>>

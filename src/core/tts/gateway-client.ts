@@ -5,7 +5,7 @@ import { VOICES } from './provider'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 
-export interface SpeechGatewayModel {
+interface SpeechGatewayModel {
   id: string
   label?: string
   mode?: string
@@ -14,7 +14,7 @@ export interface SpeechGatewayModel {
   voices?: SpeechGatewayVoice[]
 }
 
-export interface SpeechGatewayVoice {
+interface SpeechGatewayVoice {
   id: string
   label?: string
 }
