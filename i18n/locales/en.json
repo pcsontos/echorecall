@@ -377,7 +377,9 @@
       },
       "queue": {
         "title": "Queue",
-        "handle": "Item {position} of {total}. Drag, or press Alt+Up / Alt+Down to move.",
+        "handle": "Item {position} of {total}. Drag, or press {alt}+Up / {alt}+Down to move.",
+        "up": "Move up",
+        "down": "Move down",
         "moved": "Moved to position {position} of {total}.",
         "hasAudio": "Audio ready",
         "status": {
