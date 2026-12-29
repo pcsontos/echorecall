@@ -479,7 +479,7 @@
           "blank": "blank"
         },
         "selectAll": "Select all valid items",
-        "selectOne": "Select at least one item.",
+        "noneSelected": "Select at least one item.",
         "skipped": "{count} rejected item is skipped. | {count} rejected items are skipped.",
         "confirm": "Add {count} item to queue | Add {count} items to queue",
         "line": "line {line}",

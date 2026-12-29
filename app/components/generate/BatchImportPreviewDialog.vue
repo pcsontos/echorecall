@@ -53,7 +53,7 @@ watch(() => props.preview, () => {
 /** Why the confirm is disabled, or undefined when it is not. */
 const disabledReason = computed(() => {
   if (!props.preview.canConfirm) return t('generateNext.batchImport.noValid')
-  return selected.value.size === 0 ? t('shell.generate.batchImport.selectOne') : undefined
+  return selected.value.size === 0 ? t('shell.generate.batchImport.noneSelected') : undefined
 })
 
 const chips = computed(() => [

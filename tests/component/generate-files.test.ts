@@ -542,7 +542,7 @@ items:
     format: wav
     metadata: { album: Four }
   - text: Lesson five
-`], 'lessons.yaml', { type: 'application/yaml' })
+`], 'chosen.yaml', { type: 'application/yaml' })
 
   const previewRows = () => [...document.body.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
   const rowBox = (row: HTMLElement) => row.querySelector<HTMLElement>('[role="checkbox"]')
@@ -579,7 +579,18 @@ items:
       { voiceId: 'coral', format: 'flac', metadata: { album: 'One' } },
       { voiceId: 'coral', format: 'wav', metadata: { album: 'Four' } },
     ])
-    expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: lessons.yaml.')
+    expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: chosen.yaml.')
+  })
+
+  it('adds only the selected items of a JSON batch', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File([JSON.stringify({
+      schema: 'echorecall.batch', version: 1, items: [{ text: 'JSON one' }, { text: 'JSON two' }, { text: 'JSON three' }],
+    })], 'chosen.json', { type: 'application/json' }))
+    await press(rowBox(previewRows()[1]!)!)
+    await click(w, 'batch-preview-confirm')
+
+    expect(rowTexts(w)).toEqual(['JSON one', 'JSON three'])
   })
 
   it('toggles an item once by its row or its checkbox, and leaves a rejected item alone', async () => {
