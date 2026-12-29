@@ -131,6 +131,32 @@
         "uriFormat": "http://localhost:3102",
         "action": "openExternally"
       }
+    },
+    {
+      // Mit importál az aktív fájl, és ki importálja. Csak app/, server/ és
+      // src/core/ alatti fájlra. Chrome-ban és a szerkesztőben is megnyílik.
+      "type": "node-terminal",
+      "request": "launch",
+      "name": "graph: aktív fájl kapcsolatai",
+      "cwd": "${workspaceFolder}",
+      "command": "scripts/graph.sh focus '${relativeFile}'",
+      "presentation": {
+        "group": "3_graph",
+        "order": 1
+      }
+    },
+    {
+      // Minden fájl, amely közvetve is eléri az aktív fájl mappáját. Az Explorerben
+      // kijelölt mappát a VS Code nem adja át, ezért az aktív fájlé számít.
+      "type": "node-terminal",
+      "request": "launch",
+      "name": "graph: aktív fájl mappájának hatása",
+      "cwd": "${workspaceFolder}",
+      "command": "scripts/graph.sh reaches '${relativeFileDirname}'",
+      "presentation": {
+        "group": "3_graph",
+        "order": 2
+      }
     }
   ],
   "compounds": [
