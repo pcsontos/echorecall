@@ -80,6 +80,9 @@ let playRefused: boolean
 let starts: number
 let blobs: Blob[]
 
+// Vue leaves a browser's Blob as it is; happy-dom's has no tag to be told by, and would be proxied.
+Object.defineProperty(Blob.prototype, Symbol.toStringTag, { configurable: true, value: 'Blob' })
+
 let w: VueWrapper
 beforeEach(async () => {
   catalog = fullCatalog()

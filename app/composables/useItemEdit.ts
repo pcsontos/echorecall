@@ -47,6 +47,16 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
   function start(item: QueueItem) {
     editing.value = { clientId: item.clientId, base: snapshot(item), draft: snapshot(item) }
   }
+  /** The loaded item was saved: its new values are what the next change is told from. */
+  const saved = ref(false)
+  function markSaved() {
+    if (!editedItem.value) return
+    start(editedItem.value)
+    saved.value = true
+  }
+  watch([editedId, changed], ([id, now], [before]) => {
+    if (id !== before || now) saved.value = false
+  })
   function end() {
     editing.value = null
   }
@@ -86,5 +96,5 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
     return { ...rest, text, ...(tagsChanged.value && { metadata }) }
   }
 
-  return { draft, editedId, editedItem, position, changed, start, end, takeShownTags, result }
+  return { draft, editedId, editedItem, position, changed, saved, start, markSaved, end, takeShownTags, result }
 }

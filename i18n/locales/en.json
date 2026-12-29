@@ -313,6 +313,11 @@
         "edit": {
           "title": "Editing item {position}",
           "cancel": "Cancel",
+          "close": "Close",
+          "unsaved": "Unsaved changes",
+          "saved": "Saved",
+          "previous": "Previous item",
+          "next": "Next item",
           "save": "Save",
           "addNew": "Add as new item"
         },
