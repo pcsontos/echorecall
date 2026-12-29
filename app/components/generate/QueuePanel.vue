@@ -10,8 +10,9 @@ import { formatUsdEstimate } from '../../utils/formatUsdEstimate'
 // Queue panel (#120, Paper "Generálás" › Queue panel): header with the item count,
 // numbered Queue items with their voice · format · Tempo (unless 1×) · cost line, a Status dot and ✕
 // remove, and an empty state. Headphones before the cost mark an item that carries the audio of its
-// Preview (pcsontos/issue-tracker#262). Items reorder by drag and drop on the number (the
-// handle) or, from the keyboard, Alt+↑ / Alt+↓ on that same handle. #122 adds a
+// Preview (pcsontos/issue-tracker#262). Items reorder by dragging the number or the dotted handle,
+// with the ↑ / ↓ arrows, or with Alt+↑ / Alt+↓ on the number or an arrow
+// (pcsontos/issue-tracker#271). #122 adds a
 // selection checkbox per item and the Selection bar (shown only while ≥1 item is
 // selected). The panel holds no queue state: the selection is the page's useQueue
 // `checkedIds`, and the panel only emits intents. The footer shows the estimated cost of
@@ -83,6 +84,12 @@ useSortable(list, rows, {
   animation: 150,
   handle: '.queue-drag-handle',
   watchElement: true,
+  // Sortable draws the lifted item itself: the browser's own drag image is faded and cannot be
+  // styled. On the body, since the list clips it and, as a size container, would shift it.
+  forceFallback: true,
+  fallbackOnBody: true,
+  ghostClass: 'queue-slot',
+  dragClass: 'queue-lifted',
   onUpdate: (e) => {
     const { oldIndex, newIndex } = e
     if (oldIndex === undefined || newIndex === undefined) return
@@ -145,18 +152,26 @@ const moreItems = computed(() => [
 
 const moreOpen = useOpenState()
 
-// --- Keyboard reorder: Alt+↑ / Alt+↓ on the handle ------------------------------
+// --- Reorder by one place: the arrows, and Alt+↑ / Alt+↓ ------------------------
+const ARROWS = [{ name: 'up', delta: -1 }, { name: 'down', delta: 1 }] as const
+const { getKbdKey } = useKbd()
 const announcement = ref('')
-async function move(index: number, delta: -1 | 1) {
+async function move(index: number, delta: -1 | 1, event: Event) {
   const target = index + delta
   if (target < 0 || target >= props.items.length) return
+  const pressed = (event.target as HTMLElement).closest('button')!
   const ids = props.items.map((i) => i.clientId)
   const [moved] = ids.splice(index, 1)
   ids.splice(target, 0, moved!)
   emit('reorder', ids)
-  announcement.value = t('shell.generate.queue.moved', { position: target + 1, total: ids.length })
+  // Emptied first: the same position twice in a row would not be announced again.
+  announcement.value = ''
   await nextTick()
-  list.value?.querySelectorAll<HTMLElement>('.queue-drag-handle')[target]?.focus()
+  announcement.value = t('shell.generate.queue.moved', { position: target + 1, total: ids.length })
+  // Moving the row in the page drops the focus. An arrow that is now disabled cannot take it back, so
+  // the number does; on the other arrow, Enter held down would move the item back.
+  const focusable = pressed.disabled ? pressed.closest('li')!.querySelector<HTMLElement>('button.queue-drag-handle') : pressed
+  focusable?.focus()
 }
 </script>
 
@@ -283,11 +298,22 @@ async function move(index: number, delta: -1 | 1) {
         data-test="queue-row"
         :aria-current="item.clientId === editedId || undefined"
         :class="[
-          'flex gap-3.5 rounded-[10px] px-3 py-3.5',
-          item.status === 'failed' ? 'bg-error/10' : item.clientId !== editedId && 'hover:bg-muted',
+          'relative flex gap-3.5 rounded-[10px] px-3 py-3.5',
+          item.status === 'failed' ? 'queue-failed bg-error/10' : item.clientId !== editedId && 'hover:bg-muted',
           item.clientId === editedId && 'ring-2 ring-inset ring-inverted',
         ]"
       >
+        <!-- Repeats what the number offers, so it is for the pointer only: a span, since a UButton would
+             be one more stop for the keyboard. -->
+        <span
+          v-if="rows.length > 1"
+          data-test="queue-row-grip"
+          aria-hidden="true"
+          :title="t('generateNext.queue.dragHandle')"
+          class="queue-drag-handle absolute top-3.5 left-0 flex h-5 w-3 cursor-grab items-center justify-center text-dimmed"
+        >
+          <UIcon name="i-lucide-grip-vertical" class="size-4 shrink-0" />
+        </span>
         <UCheckbox
           data-test="queue-row-checkbox"
           :model-value="selectedIds.has(item.clientId)"
@@ -305,11 +331,11 @@ async function move(index: number, delta: -1 | 1) {
               'queue-drag-handle h-5 w-6 shrink-0 cursor-grab p-0 font-mono text-xs font-medium',
               item.status === 'failed' ? 'text-error' : 'text-muted',
             ]"
-            :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length })"
+            :aria-label="t('shell.generate.queue.handle', { position: index + 1, total: rows.length, alt: getKbdKey('alt') })"
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             :title="t('generateNext.queue.dragHandle')"
-            @keydown.alt.up.prevent="move(index, -1)"
-            @keydown.alt.down.prevent="move(index, 1)"
+            @keydown.alt.up.prevent="move(index, -1, $event)"
+            @keydown.alt.down.prevent="move(index, 1, $event)"
           >
             {{ positionLabel(index) }}
           </UButton>
@@ -352,30 +378,65 @@ async function move(index: number, delta: -1 | 1) {
             </UButton>
           </div>
         </div>
-        <!-- No Nuxt UI component fits a standalone status dot (UChip marks another element). -->
-        <UTooltip :text="t(`shell.generate.queue.status.${dotState(item)}`)">
-          <span class="flex h-5 w-5 shrink-0 items-center justify-end">
-            <span
-              data-test="queue-row-status"
-              role="img"
-              :aria-label="t(`shell.generate.queue.status.${dotState(item)}`)"
-              :class="[
-                'size-2 rounded-full border-[1.5px]',
-                dotState(item) === 'failed' ? 'border-error bg-error' : 'border-(--ui-color-neutral-400)',
-              ]"
-            />
-          </span>
-        </UTooltip>
-        <UButton
-          data-test="remove-item"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          icon="i-lucide-x"
-          :aria-label="t('generateNext.queue.remove')"
-          class="size-5 shrink-0 justify-center p-0 text-muted"
-          @click="emit('remove', item.clientId)"
-        />
+        <!-- Remove keeps a column of its own: items move under the pointer while an arrow is clicked
+             repeatedly, and Remove deletes at once. -->
+        <div class="flex w-13.5 shrink-0 items-start justify-between">
+          <div
+            class="flex w-6 flex-col"
+            @keydown.alt.up.prevent="move(index, -1, $event)"
+            @keydown.alt.down.prevent="move(index, 1, $event)"
+          >
+            <!-- No Nuxt UI component fits a standalone status dot (UChip marks another element). -->
+            <UTooltip :text="t(`shell.generate.queue.status.${dotState(item)}`)">
+              <span class="flex h-5 items-center justify-center">
+                <span
+                  data-test="queue-row-status"
+                  role="img"
+                  :aria-label="t(`shell.generate.queue.status.${dotState(item)}`)"
+                  :class="[
+                    'size-2 rounded-full border-[1.5px]',
+                    dotState(item) === 'failed' ? 'border-error bg-error' : 'border-(--ui-color-neutral-400)',
+                  ]"
+                />
+              </span>
+            </UTooltip>
+            <template v-if="rows.length > 1">
+              <!-- The focus follows the moved item; after a click that alone must not open the tooltip. -->
+              <UTooltip
+                v-for="arrow in ARROWS"
+                :key="arrow.name"
+                :text="t(`shell.generate.queue.${arrow.name}`)"
+                :kbds="['alt', `arrow${arrow.name}`]"
+                :content="{ side: 'left' }"
+                ignore-non-keyboard-focus
+              >
+                <UButton
+                  :data-test="`queue-row-${arrow.name}`"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  :icon="`i-lucide-arrow-${arrow.name}`"
+                  :aria-label="t(`shell.generate.queue.${arrow.name}`)"
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  :disabled="arrow.delta < 0 ? index === 0 : index === rows.length - 1"
+                  class="size-6 justify-center p-0 text-muted enabled:hover:bg-default enabled:hover:text-highlighted enabled:hover:ring enabled:hover:ring-default disabled:opacity-40"
+                  :ui="{ leadingIcon: 'size-3.5' }"
+                  @click="move(index, arrow.delta, $event)"
+                />
+              </UTooltip>
+            </template>
+          </div>
+          <UButton
+            data-test="remove-item"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            icon="i-lucide-x"
+            :aria-label="t('generateNext.queue.remove')"
+            class="h-5 w-6 justify-center p-0 text-muted"
+            @click="emit('remove', item.clientId)"
+          />
+        </div>
       </li>
     </ol>
     <footer class="mt-auto flex shrink-0 flex-col gap-4 border-t border-default px-6 pt-5 pb-6">
@@ -424,3 +485,29 @@ async function move(index: number, delta: -1 | 1) {
     <p data-test="queue-announcement" role="status" aria-live="polite" class="sr-only">{{ announcement }}</p>
   </aside>
 </template>
+
+<style scoped>
+/* While an item is dragged: its future place in the list, and the item under the pointer. */
+.queue-slot {
+  background: var(--ui-bg-muted);
+  box-shadow: none;
+  outline: 1.5px dashed var(--ui-primary);
+  outline-offset: -1.5px;
+}
+.queue-slot > * {
+  opacity: 0;
+}
+.queue-lifted {
+  --lifted-shadow: rgb(14 27 44 / 0.2);
+  background: var(--ui-bg);
+  box-shadow: 0 0 0 2px var(--ui-bg-inverted), 0 14px 28px var(--lifted-shadow);
+  opacity: 1 !important; /* Sortable writes 0.8 into `style`. */
+}
+.dark .queue-lifted {
+  --lifted-shadow: rgb(0 0 0 / 0.5);
+}
+/* The tint of a failed item, opaque: the items below must not show through. */
+.queue-lifted.queue-failed {
+  background: color-mix(in srgb, var(--ui-error) 10%, var(--ui-bg));
+}
+</style>

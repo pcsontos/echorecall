@@ -377,7 +377,9 @@
       },
       "queue": {
         "title": "Sor",
-        "handle": "{position}. tétel a(z) {total} közül. Húzd, vagy mozgasd az Alt+Fel / Alt+Le billentyűvel.",
+        "handle": "{position}. tétel a(z) {total} közül. Húzd, vagy mozgasd az {alt}+Fel / {alt}+Le billentyűvel.",
+        "up": "Feljebb",
+        "down": "Lejjebb",
         "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
         "hasAudio": "Kész hanggal",
         "status": {
