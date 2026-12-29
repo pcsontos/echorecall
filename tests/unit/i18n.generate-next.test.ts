@@ -57,7 +57,6 @@ const BATCH_IMPORT_PATHS = [
   'generateNext.batchImport.voice',
   'generateNext.batchImport.model',
   'generateNext.batchImport.format',
-  'generateNext.batchImport.valid',
   'generateNext.batchImport.invalid',
   'generateNext.batchImport.ready',
   'generateNext.batchImport.confirm',

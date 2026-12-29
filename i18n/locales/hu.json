@@ -205,7 +205,6 @@
       "voice": "Hang",
       "model": "Modell",
       "format": "Formátum",
-      "valid": "Érvényes",
       "invalid": "Érvénytelen",
       "ready": "{valid} érvényes, {rejected} elutasított.",
       "confirm": "Hozzáadás a sorhoz",
@@ -479,6 +478,8 @@
           "rejected": "hibás",
           "blank": "üres"
         },
+        "selectAll": "Összes érvényes tétel kijelölése",
+        "selectOne": "Jelölj ki legalább egy tételt.",
         "skipped": "{count} hibás tétel kimarad.",
         "confirm": "{count} tétel a sorhoz",
         "line": "{line}. sor",

@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import type { BatchIssue, BatchPreview, ImportCandidate } from '#core/client'
+import type { BatchIssue, BatchPreview, ImportCandidate, ResolvedQueueInput } from '#core/client'
 
 // Batch import preview (#125, Paper "Dialógusok" › "Köteg importálás előnézet"): the file
 // name, valid / rejected / blank counts, and the candidates a page at a time, each with
-// its voice · model · format and, when rejected, why. Confirm appends only the valid
-// candidates (the page does it); a dismiss is a cancel.
+// its voice · model · format and, when rejected, why. Checkboxes choose which valid ones go
+// to the Queue, all of them at first (pcsontos/issue-tracker#273). Confirm hands those over
+// in the file's order (the page appends them); a dismiss is a cancel.
 const props = defineProps<{
   open: boolean
   preview: BatchPreview
   /** The name to show for a voice id (#232); the id when not given. */
   voiceLabel?: (id: string) => string
 }>()
-const emit = defineEmits<{ confirm: []; cancel: [] }>()
+const emit = defineEmits<{ confirm: [inputs: ResolvedQueueInput[]]; cancel: [] }>()
 const { t } = useI18n()
 
 const PAGE_SIZE = 100
@@ -21,7 +22,39 @@ const visibleCandidates = computed(() => {
   const start = (page.value - 1) * PAGE_SIZE
   return props.preview.candidates.slice(start, start + PAGE_SIZE)
 })
-watch(() => props.preview, () => { page.value = 1 })
+
+/** The selected items by their number in the file, on every page. */
+const selected = ref(new Set<number>())
+const validCandidates = computed(() => props.preview.candidates.filter((c) => c.valid))
+const isSelected = (candidate: ImportCandidate) => selected.value.has(candidate.location.number)
+function toggle(candidate: ImportCandidate) {
+  if (!candidate.valid) return
+  if (!selected.value.delete(candidate.location.number)) selected.value.add(candidate.location.number)
+}
+function selectAll() {
+  selected.value = new Set(validCandidates.value.map((c) => c.location.number))
+}
+/** Tri-state "select all" over the whole file; a click on the mixed state selects all. */
+const allState = computed<boolean | 'indeterminate'>(() => {
+  if (selected.value.size === validCandidates.value.length) return true
+  return selected.value.size > 0 && 'indeterminate'
+})
+function toggleAll() {
+  if (allState.value === true) selected.value.clear()
+  else selectAll()
+}
+const confirmSelected = () => emit('confirm', validCandidates.value.filter(isSelected).map((c) => c.input))
+
+watch(() => props.preview, () => {
+  page.value = 1
+  selectAll()
+}, { immediate: true })
+
+/** Why the confirm is disabled, or undefined when it is not. */
+const disabledReason = computed(() => {
+  if (!props.preview.canConfirm) return t('generateNext.batchImport.noValid')
+  return selected.value.size === 0 ? t('shell.generate.batchImport.selectOne') : undefined
+})
 
 const chips = computed(() => [
   { key: 'valid', count: props.preview.counts.valid, color: 'success' },
@@ -57,6 +90,8 @@ function settingCells(candidate: ImportCandidate) {
   }))
 }
 
+const locationLabel = ({ location }: ImportCandidate) =>
+  t(`generateNext.batchImport.${location.kind}`, { number: location.number })
 const positionLabel = (n: number) => String(n).padStart(2, '0')
 
 // The whole dialog carries the name (header with file name and counts included).
@@ -75,12 +110,14 @@ function onOpenChange(value: boolean) {
     :content="contentAttrs"
     :ui="{
       content: 'max-w-140 divide-y-0 rounded-2xl',
-      header: 'flex-col items-stretch gap-3.5 border-b border-default px-7 pt-6 pb-4.5 sm:px-7',
+      header: 'shrink-0 flex-col items-stretch gap-3.5 border-b border-default px-7 pt-6 pb-4.5 sm:px-7',
       wrapper: 'flex flex-col gap-1.5',
       title: 'text-lg leading-5.5 font-bold tracking-[-0.015em]',
       description: 'mt-0',
       close: 'top-5.5 end-5',
-      body: 'px-4 py-2 sm:px-4 sm:py-2',
+      // The selection bar sticks to the top edge, so the space above the list is not padding
+      // here; the scroll padding keeps a focused checkbox out from under the bar.
+      body: 'px-4 pt-0 pb-2 scroll-pt-14 sm:px-4 sm:pt-0 sm:pb-2',
       footer: 'flex-col items-stretch gap-3 border-t border-default px-7 pt-4 pb-6 sm:px-7',
     }"
     @update:open="onOpenChange"
@@ -108,26 +145,41 @@ function onOpenChange(value: boolean) {
 
     <template #body>
       <div class="flex flex-col">
-        <ol class="flex flex-col">
+        <div v-if="preview.canConfirm" class="sticky top-0 z-10 bg-default pt-3">
+          <div data-test="batch-preview-selection-bar" class="flex h-10 items-center gap-3.5 rounded-[10px] bg-elevated px-3">
+            <UCheckbox
+              data-test="batch-preview-select-all"
+              :model-value="allState"
+              :aria-label="t('shell.generate.batchImport.selectAll')"
+              class="w-5 shrink-0"
+              :ui="{ base: 'size-4.5' }"
+              @update:model-value="toggleAll"
+            />
+            <p class="text-[13px] font-semibold text-highlighted">
+              {{ t('generateNext.queue.selectedCount', { count: selected.size }) }}
+              <span class="font-normal text-muted">/ {{ preview.counts.valid }} {{ t('shell.generate.batchImport.counts.valid') }}</span>
+            </p>
+          </div>
+        </div>
+        <ol :class="['flex flex-col', !preview.canConfirm && 'pt-2']">
           <li
             v-for="candidate in visibleCandidates"
             :key="`${candidate.location.kind}-${candidate.location.number}`"
             data-test="batch-preview-row"
             :data-valid="String(candidate.valid)"
             :aria-describedby="issueIds(candidate)"
-            :class="['flex gap-3.5 p-3', !candidate.valid && 'rounded-[10px] bg-error/10']"
+            :class="['flex gap-3.5 p-3', candidate.valid ? 'cursor-pointer' : 'rounded-[10px] bg-error/10']"
+            @click="toggle(candidate)"
           >
-            <span class="w-5 shrink-0 pt-px">
-              <UBadge
+            <span class="flex w-5 shrink-0 items-start pt-px">
+              <UCheckbox
                 v-if="candidate.valid"
-                data-test="batch-preview-valid"
-                role="img"
-                :aria-label="t('generateNext.batchImport.valid')"
-                color="success"
-                variant="soft"
-                icon="i-lucide-check"
-                square
-                :ui="{ base: 'size-4.5 justify-center rounded-full p-0', leadingIcon: 'size-2.5' }"
+                data-test="batch-preview-select"
+                :model-value="isSelected(candidate)"
+                :aria-label="`${locationLabel(candidate)}: ${candidate.display.excerpt}`"
+                :ui="{ base: 'size-4.5' }"
+                @click.stop
+                @update:model-value="toggle(candidate)"
               />
               <UBadge
                 v-else
@@ -141,7 +193,7 @@ function onOpenChange(value: boolean) {
               />
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <p class="truncate text-sm leading-5 text-highlighted">{{ candidate.display.excerpt }}</p>
+              <p :class="['truncate text-sm leading-5', candidate.valid && !isSelected(candidate) ? 'text-muted' : 'text-highlighted']">{{ candidate.display.excerpt }}</p>
               <p class="font-mono text-xs text-muted">
                 <template v-for="(s, i) in settingCells(candidate)" :key="s.field">
                   <template v-if="i > 0"> · </template>
@@ -168,7 +220,7 @@ function onOpenChange(value: boolean) {
             </div>
             <span
               :class="['w-6 shrink-0 pt-0.5 text-right font-mono text-xs', candidate.valid ? 'text-muted' : 'text-error']"
-              :aria-label="t(`generateNext.batchImport.${candidate.location.kind}`, { number: candidate.location.number })"
+              :aria-label="locationLabel(candidate)"
             >{{ positionLabel(candidate.location.number) }}</span>
           </li>
         </ol>
@@ -206,12 +258,12 @@ function onOpenChange(value: boolean) {
     <template #footer>
       <div class="flex items-center gap-2">
         <p
-          v-if="!preview.canConfirm"
+          v-if="disabledReason"
           id="batch-preview-disabled-reason"
           data-test="batch-preview-disabled-reason"
-          class="flex-1 text-sm text-error"
+          :class="['flex-1 text-sm', preview.canConfirm ? 'text-muted' : 'text-error']"
         >
-          {{ t('generateNext.batchImport.noValid') }}
+          {{ disabledReason }}
         </p>
         <p v-else class="flex-1 text-sm text-muted">
           <template v-if="preview.counts.rejected > 0">
@@ -225,11 +277,11 @@ function onOpenChange(value: boolean) {
           data-test="batch-preview-confirm"
           color="neutral"
           size="lg"
-          :disabled="!preview.canConfirm"
-          :aria-describedby="preview.canConfirm ? undefined : 'batch-preview-disabled-reason'"
-          @click="emit('confirm')"
+          :disabled="!!disabledReason"
+          :aria-describedby="disabledReason && 'batch-preview-disabled-reason'"
+          @click="confirmSelected"
         >
-          {{ t('shell.generate.batchImport.confirm', preview.counts.valid) }}
+          {{ t('shell.generate.batchImport.confirm', selected.size) }}
         </UButton>
       </div>
     </template>
