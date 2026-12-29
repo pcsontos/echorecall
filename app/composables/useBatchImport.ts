@@ -3,7 +3,6 @@ import type {
   BatchDocumentError,
   BatchPreview,
   ParseBatchRequest,
-  ResolvedQueueInput,
 } from '#core/client'
 import { MAX_UPLOAD_BYTES, parseBatch } from '#core/client'
 
@@ -77,11 +76,6 @@ export function useBatchImport() {
     state.value = { status: 'cancelled' }
   }
 
-  function confirmedInputs(): ResolvedQueueInput[] {
-    if (state.value.status !== 'preview') return []
-    return state.value.preview.candidates.flatMap((candidate) => candidate.valid ? [candidate.input] : [])
-  }
-
   function finishBatchImport(added: number): void {
     if (state.value.status !== 'preview') return
     if (!state.value.preview.canConfirm || added === 0) return
@@ -109,7 +103,6 @@ export function useBatchImport() {
     error,
     selectBatchFile,
     cancelBatchImport,
-    confirmedInputs,
     finishBatchImport,
     downloadBatchExample,
   }

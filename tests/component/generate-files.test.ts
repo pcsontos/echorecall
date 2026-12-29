@@ -525,3 +525,173 @@ items:
     expect(panelItems(w)[1]!.metadata).toMatchObject({ artist: 'JSON artist' })
   })
 })
+
+// pcsontos/issue-tracker#273: checkboxes choose which valid items go to the Queue.
+describe('Generate: batch import, choosing items (issue-tracker#273)', () => {
+  const lessons = () => new File([`schema: echorecall.batch
+version: 1
+items:
+  - text: Lesson one
+    voiceId: coral
+    metadata: { album: One }
+  - text: Lesson two
+  - text: Broken lesson
+    format: mp4
+  - text: Lesson four
+    voiceId: coral
+    format: wav
+    metadata: { album: Four }
+  - text: Lesson five
+`], 'chosen.yaml', { type: 'application/yaml' })
+
+  const previewRows = () => [...document.body.querySelectorAll<HTMLElement>('[data-test="batch-preview-row"]')]
+  const rowBox = (row: HTMLElement) => row.querySelector<HTMLElement>('[role="checkbox"]')
+  const checkedRows = () => previewRows().map((r) => rowBox(r)?.getAttribute('aria-checked') ?? null)
+  async function press(el: HTMLElement) {
+    el.click()
+    await settle()
+  }
+
+  it('opens with every valid item selected, so confirming at once adds them all', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+
+    expect(checkedRows()).toEqual(['true', 'true', null, 'true', 'true'])
+    expect(dialog('batch-preview-confirm')!.textContent).toContain('4 tétel a sorhoz')
+    await click(w, 'batch-preview-confirm')
+    expect(rowTexts(w)).toEqual(['Lesson one', 'Lesson two', 'Lesson four', 'Lesson five'])
+  })
+
+  it('adds only the selected items, in file order, with their own settings and Tags', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+    // Cleared and selected again: the order stays the file's.
+    for (const row of [0, 1, 4, 0]) await press(rowBox(previewRows()[row]!)!)
+
+    expect(checkedRows()).toEqual(['true', 'false', null, 'true', 'false'])
+    // The chips keep describing the file.
+    expect(dialog('batch-preview-counts')!.textContent).toMatch(/4\s*érvényes.*1\s*hibás/s)
+    expect(dialog('batch-preview-confirm')!.textContent).toContain('2 tétel a sorhoz')
+    await click(w, 'batch-preview-confirm')
+
+    expect(rowTexts(w)).toEqual(['Lesson one', 'Lesson four'])
+    expect(panelItems(w)).toMatchObject([
+      { voiceId: 'coral', format: 'flac', metadata: { album: 'One' } },
+      { voiceId: 'coral', format: 'wav', metadata: { album: 'Four' } },
+    ])
+    expect(document.body.textContent).toContain('2 importálva, 1 elutasítva ebből: chosen.yaml.')
+  })
+
+  it('adds only the selected items of a JSON batch', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File([JSON.stringify({
+      schema: 'echorecall.batch', version: 1, items: [{ text: 'JSON one' }, { text: 'JSON two' }, { text: 'JSON three' }],
+    })], 'chosen.json', { type: 'application/json' }))
+    await press(rowBox(previewRows()[1]!)!)
+    await click(w, 'batch-preview-confirm')
+
+    expect(rowTexts(w)).toEqual(['JSON one', 'JSON three'])
+  })
+
+  it('toggles an item once by its row or its checkbox, and leaves a rejected item alone', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+
+    await press(previewRows()[0]!.querySelector('p')!)
+    expect(checkedRows()).toEqual(['false', 'true', null, 'true', 'true'])
+    await press(rowBox(previewRows()[0]!)!)
+    expect(checkedRows()).toEqual(['true', 'true', null, 'true', 'true'])
+
+    await press(previewRows()[2]!.querySelector('p')!)
+    expect(checkedRows()).toEqual(['true', 'true', null, 'true', 'true'])
+    expect(dialog('batch-preview-confirm')!.textContent).toContain('4 tétel a sorhoz')
+  })
+
+  it('names each checkbox after its item', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+
+    expect(rowBox(previewRows()[3]!)!.getAttribute('aria-label')).toBe('4. elem: Lesson four')
+  })
+
+  const barBox = () => dialog('batch-preview-select-all')!
+
+  it('selects or clears every valid item from the bar; the mixed state selects all', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+    const bar = () => dialog('batch-preview-selection-bar')!.textContent!.replace(/\s+/g, ' ').trim()
+    expect(barBox().getAttribute('aria-checked')).toBe('true')
+    expect(bar()).toBe('4 kijelölve / 4 érvényes')
+
+    await press(rowBox(previewRows()[1]!)!)
+    expect(barBox().getAttribute('aria-checked')).toBe('mixed')
+    expect(bar()).toBe('3 kijelölve / 4 érvényes')
+
+    await press(barBox())
+    expect(checkedRows()).toEqual(['true', 'true', null, 'true', 'true'])
+    await press(barBox())
+    expect(checkedRows()).toEqual(['false', 'false', null, 'false', 'false'])
+    expect(barBox().getAttribute('aria-checked')).toBe('false')
+    expect(bar()).toBe('0 kijelölve / 4 érvényes')
+  })
+
+  it('with nothing selected the confirm is disabled and says why', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+    expect(dialog('batch-preview-disabled-reason')).toBeNull()
+    await press(barBox())
+
+    const confirm = dialog('batch-preview-confirm')!
+    expect(confirm.textContent).toContain('0 tétel a sorhoz')
+    expect(confirm.hasAttribute('disabled')).toBe(true)
+    const reason = dialog('batch-preview-disabled-reason')!
+    expect(reason.textContent).toContain('Jelölj ki legalább egy tételt.')
+    expect(confirm.getAttribute('aria-describedby')).toBe(reason.id)
+
+    await press(rowBox(previewRows()[0]!)!)
+    expect(dialog('batch-preview-disabled-reason')).toBeNull()
+    expect(confirm.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('shows no bar for a file without a valid item', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', new File([JSON.stringify({
+      schema: 'echorecall.batch', version: 1, items: [{ text: '' }],
+    })], 'bad.json', { type: 'application/json' }))
+
+    expect(previewRows()).toHaveLength(1)
+    expect(dialog('batch-preview-selection-bar')).toBeNull()
+  })
+
+  it('keeps the selection across pages, and the bar covers the whole file', async () => {
+    const w = await mountPage()
+    const lines = Array.from({ length: 101 }, (_, i) => `Line ${i + 1}`).join('\n')
+    await pick(w, 'batch-file-input', new File([lines], 'long.txt', { type: 'text/plain' }))
+
+    await press(rowBox(previewRows()[0]!)!)
+    await click(w, 'batch-preview-next')
+    expect(checkedRows()).toEqual(['true'])
+    expect(barBox().getAttribute('aria-checked')).toBe('mixed')
+    await click(w, 'batch-preview-previous')
+    expect(checkedRows().slice(0, 2)).toEqual(['false', 'true'])
+
+    // All, then none, from page 1: page 2 follows.
+    await press(barBox())
+    await press(barBox())
+    await click(w, 'batch-preview-next')
+    expect(checkedRows()).toEqual(['false'])
+    await press(rowBox(previewRows()[0]!)!)
+    await click(w, 'batch-preview-confirm')
+    expect(rowTexts(w)).toEqual(['Line 101'])
+  })
+
+  it('starts with everything selected when the same file is picked again after a cancel', async () => {
+    const w = await mountPage()
+    await pick(w, 'batch-file-input', lessons())
+    await press(barBox())
+    await click(w, 'batch-preview-cancel')
+    await pick(w, 'batch-file-input', lessons())
+
+    expect(checkedRows()).toEqual(['true', 'true', null, 'true', 'true'])
+  })
+})

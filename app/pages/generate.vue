@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model } from '#core/client'
+import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model, type ResolvedQueueInput } from '#core/client'
 import { speechRequest } from '../composables/useGeneration'
 import type { QueueItem } from '../composables/queueItem'
 import type { VoiceSettings } from '../composables/useQueue'
@@ -15,7 +15,7 @@ import { defaultMetadataFields, type MetadataFieldPref } from '../composables/us
 // generate target (selected items, else the Queue) behind the generation dialog, with the
 // page inert meanwhile; a failed item stays queued with an inline Retry. #125 adds queue
 // files (Save / Load queue, asking before a load replaces a non-empty Queue) and batch
-// import (Import → preview → append the valid candidates).
+// import (Import → preview → append the selected candidates).
 const { t } = useI18n()
 
 const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCatalog()
@@ -326,7 +326,7 @@ function onEditTags(next: Metadata) {
 const { exportQueue, importQueue } = useQueueFile()
 const {
   state: batchState, preview: batchPreview, error: batchError, selectBatchFile, cancelBatchImport,
-  confirmedInputs, finishBatchImport, downloadBatchExample,
+  finishBatchImport, downloadBatchExample,
 } = useBatchImport()
 const toast = useToast()
 // The last queue or batch file that could not be used, shown in the Queue panel until
@@ -425,15 +425,15 @@ async function onBatchFileChosen(event: Event) {
     () => catalog.value.voicesByModel,
   )
 }
-function onConfirmBatchImport() {
-  if (!batchPreview.value?.canConfirm) return
+function onConfirmBatchImport(inputs: ResolvedQueueInput[]) {
+  if (!batchPreview.value || inputs.length === 0) return
   // The Gateway's answer to a retry can disable generating while the preview is open (#242).
   if (blocked.value) {
     cancelBatchImport()
     return
   }
   const { filename, format: batchFormat, counts } = batchPreview.value
-  const appended = appendImported(confirmedInputs(), filename, {
+  const appended = appendImported(inputs, filename, {
     metadataMode: batchFormat === 'text' ? 'text' : 'structured',
   })
   finishBatchImport(appended.length)

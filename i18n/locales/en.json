@@ -205,7 +205,6 @@
       "voice": "Voice",
       "model": "Model",
       "format": "Format",
-      "valid": "Valid",
       "invalid": "Invalid",
       "ready": "{valid} valid, {rejected} rejected.",
       "confirm": "Add to queue",
@@ -479,6 +478,8 @@
           "rejected": "rejected",
           "blank": "blank"
         },
+        "selectAll": "Select all valid items",
+        "noneSelected": "Select at least one item.",
         "skipped": "{count} rejected item is skipped. | {count} rejected items are skipped.",
         "confirm": "Add {count} item to queue | Add {count} items to queue",
         "line": "line {line}",

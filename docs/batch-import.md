@@ -83,7 +83,8 @@ names—as well as comments and trailing commas.
 
 Syntax, schema/version, document shape, file defaults, and unknown document/default fields are
 blocking errors. An invalid item stays visible with its errors while valid siblings can still be
-confirmed. Confirmation appends all and only valid candidates; cancellation changes nothing.
+confirmed. Every valid item starts selected; clear the ones you do not want. Confirmation appends
+only the selected items, in the order of the file; cancellation changes nothing.
 
 ## Track behavior
 
