@@ -13,9 +13,11 @@ const long = ref(false)
 // The height of the text inside the box, the largest the box can be resized to.
 const textHeight = ref(0)
 
+let button: HTMLElement | null = null
 function measure() {
-  const button = box.value?.querySelector('button')
-  if (!box.value || !button) return
+  // Off the page, which stays alive behind another one, there is no layout to measure; taking the
+  // text for short would lose the chosen height.
+  if (!box.value?.offsetWidth || !button) return
   // The text is narrower inside the box. Count its lines at the full width in both states, or a
   // text just at the limit would stay in the box it was put in.
   const { scrollTop } = box.value
@@ -29,9 +31,10 @@ function measure() {
 // The box changes with the width of the panel, the button with the text too.
 let observer: ResizeObserver | undefined
 onMounted(() => {
+  button = box.value!.querySelector('button')
   observer = new ResizeObserver(measure)
   observer.observe(box.value!)
-  observer.observe(box.value!.querySelector('button')!)
+  observer.observe(button!)
 })
 onBeforeUnmount(() => observer?.disconnect())
 </script>
@@ -51,7 +54,7 @@ onBeforeUnmount(() => observer?.disconnect())
       color="neutral"
       variant="link"
       :aria-label="label"
-      :class="['block p-0 text-start text-sm font-normal break-words text-highlighted', long && 'focus-visible:ring-0']"
+      :class="['block w-full p-0 text-start text-sm font-normal break-words text-highlighted', long && 'focus-visible:ring-0']"
       @click="emit('edit')"
     >
       {{ text }}
@@ -60,7 +63,8 @@ onBeforeUnmount(() => observer?.disconnect())
 </template>
 
 <style scoped>
-/* Always visible, unlike the overlay scrollbar of macOS: it shows that the text goes on. */
+/* Always visible, unlike the overlay scrollbar of macOS: it shows that the text goes on. Firefox
+   ignores these rules and draws its own scrollbar and handle. */
 .text-box::-webkit-scrollbar {
   width: 12px;
 }
