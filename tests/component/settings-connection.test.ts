@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineEventHandler, getMethod, readBody } from 'h3'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
+import { UApp } from '#components'
 import SettingsPage from '~/pages/settings.vue'
 import AppSidebar from '~/components/common/AppSidebar.vue'
 import { useGatewayStatus } from '../../app/composables/useGatewayStatus'
@@ -297,7 +298,12 @@ describe('Settings — Connection (#147)', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     vi.setSystemTime(new Date('2026-12-16T10:00:00Z'))
     const wrapper = await mountPage()
-    const sidebar = await mountSuspended(AppSidebar, { route: '/settings' })
+    // app.vue wraps everything in <UApp> (tooltip provider); mount the sidebar the same way.
+    const sidebar = await mountSuspended(
+      defineComponent({ setup: () => () => h(UApp, null, { default: () => h(AppSidebar) }) }),
+      { route: '/settings' },
+    )
+    await settle()
     const line = () => section(wrapper).find('[data-test="connection-status"]')
 
     await section(wrapper).find('[data-test="key-test"]').trigger('click')

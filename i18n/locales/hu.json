@@ -265,6 +265,11 @@
     }
   },
   "shell": {
+    "sidebar": {
+      "collapse": "Oldalsáv összecsukása",
+      "collapseShort": "Összecsukás",
+      "expand": "Oldalsáv kinyitása"
+    },
     "themeToggle": {
       "toDark": "Váltás sötét módra",
       "toLight": "Váltás világos módra"

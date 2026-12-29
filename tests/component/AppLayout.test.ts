@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { reactive } from 'vue'
+import { defineComponent, h, reactive } from 'vue'
+import { UApp } from '#components'
 import AppLayout from '~/layouts/default.vue'
 import App from '~/app.vue'
 import { useNuxtApp } from '#imports'
@@ -31,8 +32,13 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+// app.vue wraps the layout in <UApp> (tooltip provider); mount it the same way.
+const Host = defineComponent({
+  setup: () => () => h(UApp, null, { default: () => h(AppLayout, null, { default: () => 'page content' }) }),
+})
+
 async function mountLayout(route?: string) {
-  const wrapper = await mountSuspended(AppLayout, { route, slots: { default: () => 'page content' } })
+  const wrapper = await mountSuspended(Host, { route, attachTo: document.body })
   for (let i = 0; i < 5; i++) await flushPromises()
   return wrapper
 }
@@ -128,6 +134,70 @@ describe('layout shell (#114)', () => {
     colorMode.value = 'dark'
     const wrapper = await mountLayout()
     expect(wrapper.find('[data-test="theme-toggle"]').attributes('aria-label')).toBe('Váltás világos módra')
+    wrapper.unmount()
+  })
+})
+
+// pcsontos/issue-tracker#274. The widths, the first paint and the 1024 px limit are CSS and SSR:
+// happy-dom has neither, they are checked in a browser.
+describe('collapsible sidebar', () => {
+  const COOKIE = 'sidebar-collapsed'
+  const clearCookie = () => (document.cookie = `${COOKIE}=; path=/; max-age=0`)
+  beforeEach(clearCookie)
+  afterEach(clearCookie)
+
+  async function tooltipOf(wrapper: Awaited<ReturnType<typeof mountLayout>>, name: string) {
+    const el = wrapper.find(`[data-test="${name}"]`)
+    await el.trigger('focus')
+    await flushPromises()
+    const text = document.body.querySelector('[role="tooltip"]')?.textContent
+    await el.trigger('blur')
+    await flushPromises()
+    return text
+  }
+
+  it('is open at first; the button collapses it and opens it again, and keeps the focus', async () => {
+    const wrapper = await mountLayout()
+    const toggle = () => wrapper.find<HTMLButtonElement>('[data-test="sidebar-toggle"]')
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(toggle().attributes('aria-label')).toBe('Oldalsáv összecsukása')
+    expect(toggle().text()).toBe('Összecsukás')
+
+    toggle().element.focus()
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    expect(toggle().attributes('aria-label')).toBe('Oldalsáv kinyitása')
+    expect(document.activeElement).toBe(toggle().element)
+
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(toggle().element)
+    wrapper.unmount()
+  })
+
+  it('remembers the choice in a cookie, which the server can read', async () => {
+    let wrapper = await mountLayout()
+    await wrapper.find('[data-test="sidebar-toggle"]').trigger('click')
+    await flushPromises()
+    expect(document.cookie).toContain(`${COOKIE}=true`)
+    wrapper.unmount()
+
+    wrapper = await mountLayout('/settings')
+    expect(wrapper.find('[data-test="sidebar-toggle"]').attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('names every collapsed item in a tooltip, with the count where there is one', async () => {
+    document.cookie = `${COOKIE}=true; path=/`
+    const wrapper = await mountLayout()
+    useGatewayStatus().reportGeneration({ ok: true })
+    await flushPromises()
+    expect(await tooltipOf(wrapper, 'nav-generate')).toBe('Létrehozás')
+    expect(await tooltipOf(wrapper, 'nav-library')).toBe('Könyvtár · 42')
+    expect(await tooltipOf(wrapper, 'nav-settings')).toBe('Beállítások')
+    expect(await tooltipOf(wrapper, 'gateway-status')).toBe('Átjáró csatlakoztatva')
+    expect(await tooltipOf(wrapper, 'theme-toggle')).toBe('Váltás sötét módra')
+    expect(await tooltipOf(wrapper, 'sidebar-toggle')).toBe('Oldalsáv kinyitása')
     wrapper.unmount()
   })
 })

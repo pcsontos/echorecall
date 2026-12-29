@@ -293,6 +293,11 @@ describe('Generate: the run shows elsewhere (#259)', () => {
     expect(spinning()).toBe(true)
     expect(get('nav-generate-count').text()).toBe('1/2')
     expect(nav().attributes('aria-label')).toBe('Létrehozás, generálás folyamatban: 1/2')
+    // The only sign of the progress in a collapsed sidebar (pcsontos/issue-tracker#274).
+    await nav().trigger('focus')
+    await settle()
+    expect(onScreen('[role="tooltip"]').map(text)).toEqual(['Létrehozás, generálás folyamatban: 1/2'])
+    await nav().trigger('blur')
     await answer()
     expect(get('nav-generate-count').text()).toBe('2/2')
 
