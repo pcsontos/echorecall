@@ -40,7 +40,7 @@ const tagFields = computed(() =>
 const settings = useComposerSettings({ voiceId, model, format, speed, catalog })
 // The Composer shows the voice settings, or those of the Queue item loaded into it (#234).
 const unsentText = ref('')
-const { draft, editedId, editedItem, position: editedPosition, changed: editChanged, start: startEdit, end: endEdit, takeShownTags, result: editResult } = useItemEdit(items)
+const { draft, editedId, editedItem, position: editedPosition, changed: editChanged, saved: editSaved, start: startEdit, markSaved, end: endEdit, takeShownTags, result: editResult } = useItemEdit(items)
 const shown = computed<VoiceSettings>(() => draft.value ?? {
   voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
 })
@@ -252,8 +252,18 @@ function onDialogDone() {
 const afterDiscard = shallowRef<(() => void) | null>(null)
 const discardPosition = ref(0)
 /** The loaded item has a Preview, made or in the making, that Save has not given it: it is paid for (pcsontos/issue-tracker#262). */
-const previewUnsaved = () => previewState.value === 'loading'
-  || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio)
+const previewUnsaved = computed(() => previewState.value === 'loading'
+  || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio))
+const editUnsaved = computed(() => draft.value !== null && (editChanged.value || previewUnsaved.value))
+/** What the Composer's header says. A Preview still being made at the save belongs to it, and joins the item below. */
+const editStatus = computed(() => editSaved.value ? 'saved' : editUnsaved.value ? 'unsaved' : undefined)
+watch(previewState, (state) => {
+  // A Preview started after the save is a change of its own.
+  if (state === 'loading') editSaved.value = false
+})
+watch(previewAudio, (audio) => {
+  if (audio && editSaved.value && editedItem.value) editedItem.value.audio = audio
+})
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
  * changes, else only after the user agreed to lose them.
@@ -264,7 +274,7 @@ function confirmLeavingEdit(touches: boolean, action: () => void) {
     endEdit()
     action()
   }
-  if (!editChanged.value && !previewUnsaved()) return proceed()
+  if (!editUnsaved.value) return proceed()
   discardPosition.value = editedPosition.value
   afterDiscard.value = proceed
 }
@@ -280,6 +290,11 @@ async function onEditItem(id: string) {
   if (!item || generating.value || id === editedId.value) return
   confirmLeavingEdit(true, () => startEdit(item))
 }
+/** Load the previous or the next item of the Queue (pcsontos/issue-tracker#272). */
+function onStep(delta: -1 | 1) {
+  const neighbour = items.value[editedPosition.value - 1 + delta]
+  if (neighbour) onEditItem(neighbour.clientId)
+}
 /** Put the loaded item away; the focus goes back to it in the Queue. */
 function closeEdit() {
   const index = editedPosition.value - 1
@@ -288,7 +303,7 @@ function closeEdit() {
 }
 function onSaveItem(text: string) {
   saveItem(editedId.value!, { ...editResult(text), audio: previewAudio.value })
-  closeEdit()
+  markSaved()
 }
 function onAddItem(text: string) {
   if (!editedId.value) {
@@ -540,11 +555,14 @@ function onScroll(event: Event) {
         </template>
       </UAlert>
 
-      <!-- One of its own for each loaded item: a menu or an error never carries over. -->
+      <!-- Editing has one of its own: a menu or an error never carries over to the unsent text. -->
       <Composer
-        :key="editedId ?? 'new'"
+        :key="draft ? 'edit' : 'new'"
         v-model:text="composerText"
-        :edited-position="draft ? editedPosition : undefined"
+        :edited-id="editedId"
+        :edited-position="editedPosition"
+        :item-count="items.length"
+        :edit-status="editStatus"
         :voice-id="shown.voiceId"
         :model="shown.model"
         :format="shown.format"
@@ -566,6 +584,7 @@ function onScroll(event: Event) {
         @add="onAddItem"
         @save="onSaveItem"
         @cancel="closeEdit"
+        @step="onStep"
         @preview="pressPreview"
       />
       <!-- Without controls: the Composer's button drives it. Native, as @nuxt/ui has no audio component. -->

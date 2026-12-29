@@ -80,6 +80,12 @@ watch(
 )
 
 const list = ref<HTMLElement | null>(null)
+// The Composer's arrows can load an item that is out of view (pcsontos/issue-tracker#272).
+watch(
+  () => props.editedId,
+  () => list.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }),
+  { flush: 'post' },
+)
 useSortable(list, rows, {
   animation: 150,
   handle: '.queue-drag-handle',

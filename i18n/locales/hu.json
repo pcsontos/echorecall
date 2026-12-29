@@ -313,6 +313,11 @@
         "edit": {
           "title": "{position}. tétel szerkesztése",
           "cancel": "Mégse",
+          "close": "Bezárás",
+          "unsaved": "Nem mentett módosítás",
+          "saved": "Mentve",
+          "previous": "Előző tétel",
+          "next": "Következő tétel",
           "save": "Mentés",
           "addNew": "Hozzáadás új tételként"
         },

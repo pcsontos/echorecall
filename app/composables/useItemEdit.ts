@@ -44,8 +44,21 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
       || VOICE_FIELDS.some((field) => draft[field] !== base[field])
   })
 
+  /** Nothing has changed since the loaded item was saved. */
+  const saved = ref(false)
+  watch(changed, (now) => {
+    if (now) saved.value = false
+  })
+
   function start(item: QueueItem) {
+    saved.value = false
     editing.value = { clientId: item.clientId, base: snapshot(item), draft: snapshot(item) }
+  }
+  /** Call once the loaded item was saved: its new values are what the next change is told from. */
+  function markSaved() {
+    if (!editedItem.value) return
+    start(editedItem.value)
+    saved.value = true
   }
   function end() {
     editing.value = null
@@ -86,5 +99,5 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
     return { ...rest, text, ...(tagsChanged.value && { metadata }) }
   }
 
-  return { draft, editedId, editedItem, position, changed, start, end, takeShownTags, result }
+  return { draft, editedId, editedItem, position, changed, saved, start, markSaved, end, takeShownTags, result }
 }

@@ -158,7 +158,7 @@ describe('Generate: load a Queue item into the Composer (#234)', () => {
     await type('add-text-input', ' first, fixed ')
     await pick('voice', 'onyx')
     await click('edit-save')
-    expect(editing()).toBe(false)
+    expect(editing()).toBe(true)
     expect(rowTexts()).toEqual(['first, fixed', 'second'])
 
     expect(await generate()).toMatchObject([
@@ -167,7 +167,7 @@ describe('Generate: load a Queue item into the Composer (#234)', () => {
     ])
   })
 
-  it.each(['edit-save', 'edit-cancel', 'edit-add-new'])('after %s the unsent text, voice settings and Tags are back', async (end) => {
+  it.each([[['edit-save', 'edit-cancel']], [['edit-cancel']], [['edit-add-new']]])('after %s the unsent text, voice settings and Tags are back', async (end) => {
     await addText('first')
     await type('add-text-input', 'half a sentence')
     await pick('voice', 'coral')
@@ -180,7 +180,7 @@ describe('Generate: load a Queue item into the Composer (#234)', () => {
     await type('add-text-input', 'first, fixed')
     await pick('voice', 'onyx')
     await type('meta-artist', 'Mine')
-    await click(end)
+    for (const button of end) await click(button)
 
     expect(value('add-text-input')).toBe('half a sentence')
     expect(get('voice').text()).toContain('Coral')
@@ -250,6 +250,7 @@ describe('Generate: while a Queue item is edited (#234)', () => {
     await open(1)
     await type('add-text-input', 'second, fixed')
     await click('edit-save')
+    await click('edit-cancel')
     await type('meta-artist', 'Shared, later')
     expect((await generate()).map((b) => b.metadata.artist)).toEqual(['Mine', 'Shared, later', 'Shared, later'])
   })
@@ -350,6 +351,7 @@ describe('Generate: while a Queue item is edited (#234)', () => {
     expect(get('format').text()).toContain('MP3')
 
     await click('edit-save')
+    await click('edit-cancel')
     expect(value('meta-artist')).toBe('New artist')
     expect(get('voice').text()).toContain('Coral')
     expect((await generate())[0]).toMatchObject({ text: 'first, fixed', voiceId: 'nova', format: 'mp3' })
@@ -415,7 +417,7 @@ describe('Generate: Save and "Add as new item" (#234)', () => {
     await get('add-text-input').trigger('keydown', { key: 'Enter', metaKey: true })
     await settle()
     expect(rowTexts()).toEqual(['fixed'])
-    expect(editing()).toBe(false)
+    expect(editing()).toBe(true)
   })
 
   it('the cost estimate follows a saved text', async () => {
