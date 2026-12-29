@@ -48,10 +48,8 @@ const props = defineProps<{
   editedPosition?: number
   /** The number of Queue items; with more than one, the header steps between them (pcsontos/issue-tracker#272). */
   itemCount?: number
-  /** The edited item has changes, or a Preview, that Save has not stored. */
-  unsaved?: boolean
-  /** Nothing has changed since the edited item was saved. */
-  saved?: boolean
+  /** Whether the edited item has something for Save to store, or was just saved; neither when freshly loaded. */
+  editStatus?: 'unsaved' | 'saved'
   /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
   unofferedVoice?: string
   previewState: PreviewState
@@ -154,12 +152,12 @@ function onPreview() {
 
 function submit(event: 'add' | 'save') {
   if (event === 'add' && props.noGateway) return
-  if (event === 'save' && !props.unsaved) return
+  if (event === 'save' && props.editStatus !== 'unsaved') return
   const valid = checkText()
   if (valid === undefined) return
   if (event === 'save') emit('save', valid)
   else emit('add', valid)
-  // The page puts the edited item away itself, and brings the unsent text back.
+  // While editing, the text is the item's: the page keeps it, or puts it away.
   if (!editing.value) text.value = ''
 }
 /** What ⌘↵ and the main button do. */
@@ -241,7 +239,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
     ]"
   >
     <!-- The arrows and the close button keep their places whatever the texts beside them say. On a narrow
-         page the status goes below the title, then the buttons below both. -->
+         page the status goes below the title; on a narrower one the buttons go below both. -->
     <div
       v-if="editing"
       ref="editStrip"
@@ -251,13 +249,13 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
       <div class="flex flex-col gap-2 py-2 ps-6 pe-3 @lg:h-12 @lg:flex-row @lg:items-center @lg:gap-2.5 @lg:py-0">
         <div class="flex min-w-0 grow items-center gap-2.5">
           <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-highlighted" />
-          <div class="flex min-w-0 grow flex-wrap items-center justify-between gap-x-2.5 @lg:flex-col @lg:items-start @min-[40rem]:flex-row @min-[40rem]:items-center">
+          <div class="flex min-w-0 grow items-center justify-between gap-x-2.5 @lg:flex-col @lg:items-start @min-[40rem]:flex-row @min-[40rem]:items-center">
             <p data-test="edit-title" aria-live="polite" class="max-w-full truncate text-sm leading-4.5 font-semibold text-highlighted">{{ editLabel }}</p>
-            <div data-test="edit-status" class="text-[13px] leading-4 whitespace-nowrap @min-[40rem]:pe-1.5">
-              <span v-if="unsaved" class="text-muted">{{ t('shell.generate.composer.edit.unsaved') }}</span>
+            <div data-test="edit-status" class="shrink-0 text-[13px] leading-4 whitespace-nowrap @min-[40rem]:pe-1.5">
+              <span v-if="editStatus === 'unsaved'" class="text-muted">{{ t('shell.generate.composer.edit.unsaved') }}</span>
               <!-- Always on the page, so that a save is announced. -->
               <span role="status">
-                <span v-if="saved && !unsaved" class="flex items-center gap-1.5 font-medium text-success">
+                <span v-if="editStatus === 'saved'" class="flex items-center gap-1.5 font-medium text-success">
                   <UIcon name="i-lucide-check" class="size-3.5 shrink-0" />{{ t('shell.generate.composer.edit.saved') }}
                 </span>
               </span>
@@ -293,7 +291,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
             data-test="edit-cancel"
             color="neutral"
             variant="ghost"
-            :label="t(`shell.generate.composer.edit.${unsaved ? 'cancel' : 'close'}`)"
+            :label="t(`shell.generate.composer.edit.${editStatus === 'unsaved' ? 'cancel' : 'close'}`)"
             class="h-8 min-w-20 justify-center px-3 text-[13px] font-medium text-highlighted"
             @click="emit('cancel')"
           />
@@ -502,7 +500,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
           <UButton
             data-test="edit-save"
             color="neutral"
-            :aria-disabled="!unsaved || undefined"
+            :aria-disabled="editStatus !== 'unsaved' || undefined"
             class="h-10 grow-999 justify-center gap-2.5 rounded-[10px] px-4 text-sm font-semibold aria-disabled:opacity-50"
             @click="onSubmit"
           >

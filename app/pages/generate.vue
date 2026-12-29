@@ -255,6 +255,15 @@ const discardPosition = ref(0)
 const previewUnsaved = computed(() => previewState.value === 'loading'
   || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio))
 const editUnsaved = computed(() => draft.value !== null && (editChanged.value || previewUnsaved.value))
+/** What the Composer's header says. A Preview still being made at the save belongs to it, and joins the item below. */
+const editStatus = computed(() => editSaved.value ? 'saved' : editUnsaved.value ? 'unsaved' : undefined)
+watch(previewState, (state) => {
+  // A Preview started after the save is a change of its own.
+  if (state === 'loading') editSaved.value = false
+})
+watch(previewAudio, (audio) => {
+  if (audio && editSaved.value && editedItem.value) editedItem.value.audio = audio
+})
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
  * changes, else only after the user agreed to lose them.
@@ -553,8 +562,7 @@ function onScroll(event: Event) {
         :edited-id="editedId"
         :edited-position="editedPosition"
         :item-count="items.length"
-        :unsaved="editUnsaved"
-        :saved="editSaved"
+        :edit-status="editStatus"
         :voice-id="shown.voiceId"
         :model="shown.model"
         :format="shown.format"

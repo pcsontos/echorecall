@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineEventHandler, setResponseStatus } from 'h3'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import App from '~/app.vue'
-import { useToast } from '#imports'
+import { useRouter, useToast } from '#imports'
 import { pickOption } from './select-menu'
 
 // pcsontos/issue-tracker#272: while a Queue item is edited, arrows in the Composer's header load the
@@ -21,9 +22,17 @@ registerEndpoint('/api/settings/generation-defaults', () => ({
   generationDefaults: { voiceId: 'nova', model: 'tts-1', format: 'mp3' },
 }))
 registerEndpoint('/api/generations', () => ({ generations: [], total: 0, page: 1, pageSize: 5 }))
+/** When set, a Preview's request waits until the test releases it. */
+let previewGate: Promise<void> | undefined
+let previewFails: boolean
 registerEndpoint('/api/previews', {
   method: 'POST',
-  handler: () => 'the-audio',
+  handler: defineEventHandler(async (event) => {
+    await previewGate
+    if (!previewFails) return 'the-audio'
+    setResponseStatus(event, 502)
+    return { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Gateway down' } }
+  }),
 })
 
 // Vue leaves a browser's Blob as it is; happy-dom's has no tag to be told by, and would be proxied.
@@ -31,6 +40,8 @@ Object.defineProperty(Blob.prototype, Symbol.toStringTag, { configurable: true, 
 
 let w: VueWrapper
 beforeEach(async () => {
+  previewGate = undefined
+  previewFails = false
   localStorage.clear()
   useToast().clear()
   w = await mountSuspended(App, { route: '/generate', attachTo: document.body })
@@ -87,7 +98,7 @@ async function answer(test: 'confirm-ok' | 'confirm-cancel') {
   await settle()
 }
 
-describe('Generate: step to the previous or next Queue item (#272)', () => {
+describe('Generate: step to the previous or next Queue item (pcsontos/issue-tracker#272)', () => {
   it('the arrows load the neighbour: text, voice settings and Tags', async () => {
     await type('meta-artist', 'Me')
     await addTexts('first')
@@ -202,7 +213,7 @@ describe('Generate: step to the previous or next Queue item (#272)', () => {
   })
 })
 
-describe('Generate: Save keeps the Queue item open (#272)', () => {
+describe('Generate: Save keeps the Queue item open (pcsontos/issue-tracker#272)', () => {
   it('Save is inactive until something changes, and the header tells the state', async () => {
     await addTexts('first', 'second')
     await open(0)
@@ -269,11 +280,35 @@ describe('Generate: Save keeps the Queue item open (#272)', () => {
     expect(rowTexts()).toEqual(['saved'])
     expect(get('edit-strip').exists()).toBe(false)
   })
+})
 
-  it('a new Preview alone is unsaved: an arrow asks, and Save gives it to the item', async () => {
+describe('Generate: Save and the Preview of the edited item (pcsontos/issue-tracker#272)', () => {
+  beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
+  })
+  const hasAudio = () => all('queue-row')[0]!.find('[data-test="queue-row-audio"]').exists()
+  function hold() {
+    let release!: () => void
+    previewGate = new Promise((resolve) => { release = resolve })
+    return async () => {
+      release()
+      await settle()
+    }
+  }
+  /** Save the first of two items while its Preview is still being made. */
+  async function saveWhileLoading() {
+    await addTexts('first', 'second')
+    await open(0)
+    await type('add-text-input', 'fixed')
+    const release = hold()
+    await click('voice-preview')
+    await click('edit-save')
+    return release
+  }
+
+  it('a new Preview alone is unsaved: an arrow asks, and Save gives it to the item', async () => {
     await addTexts('first', 'second')
     await open(0)
     await click('voice-preview')
@@ -288,5 +323,47 @@ describe('Generate: Save keeps the Queue item open (#272)', () => {
     await click('edit-next')
     expect(question()).toBe(false)
     expect(text()).toBe('second')
+  })
+
+  it('Save while the Preview is being made is confirmed; the audio joins the item once it is there', async () => {
+    const release = await saveWhileLoading()
+    expect([status(), closeLabel(), inactive('edit-save')]).toEqual(['Mentve', 'Bezárás', true])
+    expect(rowTexts()).toEqual(['fixed', 'second'])
+    // The audio would be lost.
+    await click('edit-next')
+    expect(question()).toBe(true)
+    await answer('confirm-cancel')
+
+    await release()
+    expect([status(), hasAudio()]).toEqual(['Mentve', true])
+    await click('edit-next')
+    expect(question()).toBe(false)
+  })
+
+  it('the audio joins the saved item while another page is open too', async () => {
+    const release = await saveWhileLoading()
+    await useRouter().push('/library')
+    await settle()
+    await release()
+    await useRouter().push('/generate')
+    await settle()
+    expect([status(), hasAudio()]).toEqual(['Mentve', true])
+  })
+
+  it('the audio does not join an item changed since the save', async () => {
+    const release = await saveWhileLoading()
+    await type('add-text-input', 'fixed again')
+    await release()
+    expect([status(), hasAudio()]).toEqual(['Nem mentett módosítás', false])
+  })
+
+  it('a Preview that fails after a save does not bring "Saved" back', async () => {
+    await addTexts('first')
+    await open(0)
+    await type('add-text-input', 'fixed')
+    await click('edit-save')
+    previewFails = true
+    await click('voice-preview')
+    expect([status(), closeLabel(), inactive('edit-save')]).toEqual(['', 'Bezárás', true])
   })
 })

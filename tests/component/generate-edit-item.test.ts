@@ -167,7 +167,7 @@ describe('Generate: load a Queue item into the Composer (#234)', () => {
     ])
   })
 
-  it.each([['edit-save', 'edit-cancel'], ['edit-cancel'], ['edit-add-new']])('after %s the unsent text, voice settings and Tags are back', async (...end) => {
+  it.each([[['edit-save', 'edit-cancel']], [['edit-cancel']], [['edit-add-new']]])('after %s the unsent text, voice settings and Tags are back', async (end) => {
     await addText('first')
     await type('add-text-input', 'half a sentence')
     await pick('voice', 'coral')
