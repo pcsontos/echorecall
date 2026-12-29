@@ -25,9 +25,16 @@ const collapsed = useCookie<boolean>('sidebar-collapsed', {
   maxAge: 60 * 60 * 24 * 365,
   sameSite: 'lax',
   path: '/',
+  refresh: true,
 })
-// The open look is CSS only: the server does not know the width of the window.
-const openOnly = computed(() => (collapsed.value ? 'hidden' : 'hidden lg:inline'))
+// Every page load starts the year again. Nuxt sends the cookie only after an assignment.
+if (import.meta.server) {
+  const saved = collapsed.value
+  collapsed.value = saved
+}
+// The open look is CSS only, from `data-open` on the sidebar and the `lg` width: the server
+// does not know the width of the window.
+const OPEN_ONLY = 'hidden lg:group-data-open/sidebar:inline'
 // Open, the texts are on the sidebar itself, so the tooltips that repeat them stay hidden.
 const iconTooltip = computed(() => ({
   content: { side: 'right' as const },
@@ -78,19 +85,18 @@ const themeLabel = computed(() =>
 <template>
   <aside
     data-test="sidebar"
-    class="flex h-screen w-16 shrink-0 flex-col justify-between border-r border-default bg-default px-3 py-5"
-    :class="!collapsed && 'lg:w-58 lg:px-4'"
+    :data-open="!collapsed || undefined"
+    class="group/sidebar flex h-screen w-16 shrink-0 flex-col justify-between border-r border-default bg-default px-3 py-5 lg:data-open:w-58 lg:data-open:px-4"
   >
     <div class="flex flex-col gap-6">
       <div
-        class="flex items-center justify-center gap-2.5"
-        :class="!collapsed && 'lg:justify-start lg:px-2'"
+        class="flex items-center justify-center gap-2.5 lg:group-data-open/sidebar:justify-start lg:group-data-open/sidebar:px-2"
         data-test="wordmark"
       >
         <span class="grid size-7 shrink-0 place-items-center rounded-md bg-inverted text-inverted">
           <UIcon name="i-lucide-audio-waveform" class="size-4" />
         </span>
-        <span class="text-[15px] font-semibold tracking-tight text-highlighted" :class="openOnly">EchoRecall</span>
+        <span class="text-[15px] font-semibold tracking-tight text-highlighted" :class="OPEN_ONLY">EchoRecall</span>
       </div>
 
       <nav :aria-label="t('shell.nav.label')" class="flex flex-col gap-0.5">
@@ -103,12 +109,12 @@ const themeLabel = computed(() =>
             class="flex h-9 items-center justify-center gap-3 rounded-md px-2.5 text-sm text-muted transition-colors hover:bg-muted hover:text-highlighted aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
           >
             <UIcon :name="item.icon" :class="['size-4 shrink-0', item.running && 'animate-spin']" />
-            <span class="flex-1" :class="openOnly">{{ item.label }}</span>
+            <span class="flex-1" :class="OPEN_ONLY">{{ item.label }}</span>
             <span
               v-if="item.count != null"
               :data-test="`nav-${item.key}-count`"
               class="font-mono text-xs text-muted tabular-nums"
-              :class="openOnly"
+              :class="OPEN_ONLY"
             >{{ item.count }}</span>
           </NuxtLink>
         </UTooltip>
@@ -117,22 +123,21 @@ const themeLabel = computed(() =>
 
     <div class="flex flex-col gap-3">
       <div
-        class="flex flex-col items-center gap-2"
-        :class="!collapsed && 'lg:flex-row lg:justify-between lg:px-2'"
+        class="flex flex-col items-center gap-2 lg:group-data-open/sidebar:flex-row lg:group-data-open/sidebar:justify-between lg:group-data-open/sidebar:px-2"
       >
-        <UTooltip v-bind="iconTooltip" :text="gatewayLabel">
+        <!-- Shown in the open sidebar too: the label there can be cut off. -->
+        <UTooltip :content="{ side: 'right' }" :text="gatewayLabel">
           <!-- The padding makes the lone dot a target that can be hit. -->
           <NuxtLink
             to="/settings#connection"
             data-test="gateway-status"
             :data-state="gatewayState"
             :aria-label="gatewayLabel"
-            class="flex min-w-0 items-center gap-2 rounded-md p-2 text-xs text-muted hover:text-highlighted"
-            :class="!collapsed && 'lg:p-0'"
+            class="flex min-w-0 items-center gap-2 rounded-md p-2 text-xs text-muted hover:text-highlighted lg:group-data-open/sidebar:p-0"
           >
             <!-- Native dot: UChip marks another element, there is none here. -->
             <span data-test="gateway-dot" class="size-2 shrink-0 rounded-full" :class="dotClass" />
-            <span class="truncate" :class="openOnly">{{ gatewayLabel }}</span>
+            <span class="truncate" :class="OPEN_ONLY">{{ gatewayLabel }}</span>
           </NuxtLink>
         </UTooltip>
         <!-- An icon in both states, so its tooltip always shows. -->
@@ -144,7 +149,7 @@ const themeLabel = computed(() =>
         v-if="version"
         data-test="app-version"
         class="px-2 font-mono text-xs text-muted tabular-nums"
-        :class="openOnly"
+        :class="OPEN_ONLY"
       >v{{ version }}</span>
       <UTooltip v-bind="iconTooltip" :text="toggleLabel">
         <UButton
@@ -154,8 +159,7 @@ const themeLabel = computed(() =>
           :icon="collapsed ? 'i-lucide-panel-left-open' : 'i-lucide-panel-left-close'"
           :aria-label="toggleLabel"
           :aria-expanded="!collapsed"
-          class="hidden h-9 gap-3 px-2.5 font-normal text-muted hover:bg-muted hover:text-highlighted lg:flex"
-          :class="collapsed && 'justify-center'"
+          class="hidden h-9 justify-center gap-3 px-2.5 font-normal text-muted hover:bg-muted hover:text-highlighted lg:flex lg:group-data-open/sidebar:justify-start"
           :ui="{ leadingIcon: 'size-4' }"
           @click="collapsed = !collapsed"
         >

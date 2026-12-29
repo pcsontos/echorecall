@@ -138,8 +138,9 @@ describe('layout shell (#114)', () => {
   })
 })
 
-// pcsontos/issue-tracker#274. The widths, the first paint and the 1024 px limit are CSS and SSR:
-// happy-dom has neither, they are checked in a browser.
+// pcsontos/issue-tracker#274. The widths, the first paint, the 1024 px limit, the tooltips
+// hidden in the open sidebar and the cookie renewed on every page load are CSS and SSR:
+// happy-dom has neither, they are checked in a browser and with curl.
 describe('collapsible sidebar', () => {
   const COOKIE = 'sidebar-collapsed'
   const clearCookie = () => (document.cookie = `${COOKIE}=; path=/; max-age=0`)
