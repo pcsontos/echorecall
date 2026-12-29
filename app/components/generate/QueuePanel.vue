@@ -275,7 +275,8 @@ async function move(index: number, delta: -1 | 1) {
     <p v-if="items.length === 0" data-test="queue-empty" class="px-6 py-4 text-sm text-muted">
       {{ t('generateNext.queue.empty') }}
     </p>
-    <ol v-else ref="list" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
+    <!-- A size container: the text box of a long item is limited to a share of the visible list. -->
+    <ol v-else ref="list" class="@container-size flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
       <li
         v-for="(item, index) in rows"
         :key="item.clientId"
@@ -315,16 +316,11 @@ async function move(index: number, delta: -1 | 1) {
           <UIcon v-if="item.clientId === editedId" data-test="queue-row-editing" name="i-lucide-pencil" class="size-3.5 text-highlighted" />
         </div>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <UButton
-            data-test="queue-row-text"
-            color="neutral"
-            variant="link"
-            :aria-label="`${t('shell.generate.composer.edit.title', { position: index + 1 })}: ${item.text}`"
-            class="block p-0 text-start text-sm font-normal break-words text-highlighted"
-            @click="emit('edit', item.clientId)"
-          >
-            {{ item.text }}
-          </UButton>
+          <QueueItemText
+            :text="item.text"
+            :label="`${t('shell.generate.composer.edit.title', { position: index + 1 })}: ${item.text}`"
+            @edit="emit('edit', item.clientId)"
+          />
           <!-- On a failed item too, so "Apply voice bar" visibly changes it. A click loads the item as
                the text does; the text is the one for the keyboard. -->
           <p data-test="queue-row-meta" class="cursor-pointer font-mono text-xs text-muted" @click="emit('edit', item.clientId)">
