@@ -2,6 +2,36 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.4.0 — December 30, 2026
+
+Longer Queues are easier to work with: move items with arrows, correct them one
+after the other, and choose what a batch import adds. The sidebar can be
+collapsed to make room for the page.
+
+### ✨ New Features
+
+- **Reorder the Queue with arrows**: Every Queue item has ↑ and ↓ arrows and a
+  dotted handle to drag it by. While you drag, a dashed slot shows where the item
+  will go. Alt+↑ and Alt+↓ (⌥ on a Mac) still work.
+- **Step between items while editing**: Arrows above the Composer's text load the
+  previous or the next Queue item, so you can correct several in a row. The
+  header shows the position in the Queue and whether your changes are saved.
+- **Choose the items of a batch import**: Every valid item in the import preview
+  has a checkbox, and only the selected ones are added to the Queue. All are
+  selected at first, so importing the whole file works as before.
+- **Long texts in the Queue scroll**: A text of more than 6 lines gets a box that
+  scrolls and that you can resize by its corner, so one long item no longer fills
+  the Queue.
+- **Collapsible sidebar**: The button in the bottom left corner reduces the
+  sidebar to icons, and the page gets the space. The browser remembers your
+  choice. In a window narrower than 1024 px the sidebar shows only icons, as
+  before, and has no button.
+
+### ⚠️ Changes
+
+- **Save keeps the Queue item open**: Until now it ended the editing. Press Close
+  when you are done. Save is available only when there is something to save.
+
 ## v2.3.0 — December 28, 2026
 
 You can now hear a text before it is generated, change items that are already in
