@@ -97,27 +97,33 @@ describe('Generate: reorder the Queue with arrows (#271)', () => {
     expect(posted.map((p) => [p.text, p.metadata.track])).toEqual([['second', '1'], ['first', '2']])
   })
 
-  it('focus stays on the pressed arrow, and goes to the other one at the end of the Queue', async () => {
+  it('focus stays on the pressed arrow, and goes to the number at either end of the Queue', async () => {
     await add('first', 'second', 'third')
     await click('queue-row-down', 0)
     expect(focused()).toEqual(['queue-row-down', 'first'])
+    // Not to the other arrow: Enter held down would move the item back.
     await click('queue-row-down', 1)
-    expect(focused()).toEqual(['queue-row-up', 'first'])
+    expect(focused()).toEqual(['queue-row-handle', 'first'])
     await click('queue-row-up', 2)
+    expect(focused()).toEqual(['queue-row-up', 'first'])
     await click('queue-row-up', 1)
-    expect(focused()).toEqual(['queue-row-down', 'first'])
+    expect(focused()).toEqual(['queue-row-handle', 'first'])
   })
 
   it('announces every move, also when the position is the same as the last time', async () => {
     await add('first', 'second', 'third')
-    const heard: string[] = []
-    const region = get('queue-announcement').element
-    const observer = new MutationObserver(() => { if (region.textContent) heard.push(region.textContent) })
-    observer.observe(region, { childList: true, characterData: true, subtree: true })
     await click('queue-row-down', 0)
-    await click('queue-row-up', 2)
-    observer.disconnect()
-    expect(heard).toEqual(['Áthelyezve: 2. hely a(z) 3 közül.', 'Áthelyezve: 2. hely a(z) 3 közül.'])
+    const region = get('queue-announcement')
+    expect(region.text()).toBe('Áthelyezve: 2. hely a(z) 3 közül.')
+
+    // Read step by step: happy-dom may lose the callback of a MutationObserver to garbage collection.
+    const heard = [region.text()]
+    void all('queue-row-up')[2]!.trigger('click')
+    for (let i = 0; i < 50; i++) {
+      await Promise.resolve()
+      if (region.text() !== heard.at(-1)) heard.push(region.text())
+    }
+    expect(heard).toEqual(['Áthelyezve: 2. hely a(z) 3 közül.', '', 'Áthelyezve: 2. hely a(z) 3 közül.'])
   })
 
   it('Alt+↑ / Alt+↓ works on the arrows too, as their tooltip says', async () => {

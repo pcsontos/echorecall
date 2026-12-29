@@ -168,9 +168,9 @@ async function move(index: number, delta: -1 | 1, event: Event) {
   announcement.value = ''
   await nextTick()
   announcement.value = t('shell.generate.queue.moved', { position: target + 1, total: ids.length })
-  // Moving the row in the page drops the focus. An arrow that is now disabled cannot take it back;
-  // the other one of the same item can.
-  const focusable = pressed.disabled ? pressed.parentElement!.querySelector<HTMLElement>('button:not([disabled])') : pressed
+  // Moving the row in the page drops the focus. An arrow that is now disabled cannot take it back, so
+  // the number does; on the other arrow, Enter held down would move the item back.
+  const focusable = pressed.disabled ? pressed.closest('li')!.querySelector<HTMLElement>('button.queue-drag-handle') : pressed
   focusable?.focus()
 }
 </script>
@@ -299,11 +299,12 @@ async function move(index: number, delta: -1 | 1, event: Event) {
         :aria-current="item.clientId === editedId || undefined"
         :class="[
           'relative flex gap-3.5 rounded-[10px] px-3 py-3.5',
-          item.status === 'failed' ? 'bg-error/10' : item.clientId !== editedId && 'hover:bg-muted',
+          item.status === 'failed' ? 'queue-failed bg-error/10' : item.clientId !== editedId && 'hover:bg-muted',
           item.clientId === editedId && 'ring-2 ring-inset ring-inverted',
         ]"
       >
-        <!-- Repeats what the number offers, so it is for the pointer only. -->
+        <!-- Repeats what the number offers, so it is for the pointer only: a span, since a UButton would
+             be one more stop for the keyboard. -->
         <span
           v-if="rows.length > 1"
           data-test="queue-row-grip"
@@ -497,8 +498,16 @@ async function move(index: number, delta: -1 | 1, event: Event) {
   opacity: 0;
 }
 .queue-lifted {
+  --lifted-shadow: rgb(14 27 44 / 0.2);
   background: var(--ui-bg);
-  box-shadow: 0 0 0 2px var(--ui-bg-inverted), 0 14px 28px rgb(14 27 44 / 0.2);
+  box-shadow: 0 0 0 2px var(--ui-bg-inverted), 0 14px 28px var(--lifted-shadow);
   opacity: 1 !important; /* Sortable writes 0.8 into `style`. */
+}
+.dark .queue-lifted {
+  --lifted-shadow: rgb(0 0 0 / 0.5);
+}
+/* The tint of a failed item, opaque: the items below must not show through. */
+.queue-lifted.queue-failed {
+  background: color-mix(in srgb, var(--ui-error) 10%, var(--ui-bg));
 }
 </style>
