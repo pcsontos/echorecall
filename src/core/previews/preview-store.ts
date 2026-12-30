@@ -7,6 +7,7 @@ import { newId } from '../shared/ids'
 import type { Format, PreviewLimits, PreviewStorage } from '../shared/types'
 import { isUuid } from '../shared/uuid'
 import type { GenerationInput } from '../tts/generate'
+import { PREVIEW_MB } from './limit-value'
 
 /** A stored Preview: what it was made from, and the Queue item it was made for. */
 export interface StoredPreview extends GenerationInput {
@@ -19,7 +20,6 @@ export interface StoredPreview extends GenerationInput {
 type PreviewFile = Pick<StoredPreview, 'id' | 'format' | 'createdAt'> & { bytes: number }
 
 const DAY_MS = 86_400_000
-const MB = 1_000_000
 
 const pathOf = ({ id, format }: Pick<StoredPreview, 'id' | 'format'>) => `previews/${id}.${format}`
 
@@ -133,12 +133,12 @@ export class PreviewStore {
    */
   private over({ maxDays, maxMb }: PreviewLimits): PreviewFile[] {
     if (!maxDays && !maxMb) return []
-    const oldest = Date.now() - maxDays * DAY_MS
+    const cutoff = Date.now() - maxDays * DAY_MS
     let size = 0
     return this.files().filter(({ createdAt, bytes }, index) => {
-      if (maxDays && Date.parse(createdAt) < oldest) return true
+      if (maxDays && Date.parse(createdAt) < cutoff) return true
       size += bytes
-      return maxMb > 0 && index > 0 && size > maxMb * MB
+      return maxMb > 0 && index > 0 && size > maxMb * PREVIEW_MB
     })
   }
 

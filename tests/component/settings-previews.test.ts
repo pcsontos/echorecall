@@ -185,6 +185,17 @@ describe('Settings → Előhallgatás', () => {
     expect(saveState(w)).toBe('error')
   })
 
+  it('shows what is left when the deletion fails halfway', async () => {
+    toDelete = 40
+    const w = await openSettings()
+    await enter(w, 'days', '15')
+    saveFails = true
+    state = { ...state, count: 126 }
+    await answer('ok')
+    expect(field(w, 'days').element.value).toBe('0')
+    expect(w.find('[data-test="previews-stored"]').text()).toMatch(/^126 előhallgatás/)
+  })
+
   it('cannot be changed while the saved limits are unknown, and says why', async () => {
     loadFails = true
     const w = await openSettings()

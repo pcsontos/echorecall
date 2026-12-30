@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isPreviewLimit, type PreviewLimits, type PreviewStorage } from '#core/client'
+import { isPreviewLimit, PREVIEW_MB, type PreviewLimits, type PreviewLimitsChange, type PreviewStorage } from '#core/client'
 
 // Previews section of Settings (pcsontos/issue-tracker#277, Paper "Beállítások — Előhallgatás
 // szakasz"): how long and how much the server keeps, 0 for no limit, and what is stored now. A limit
@@ -19,9 +19,10 @@ const loadFailed = ref(false)
 const drafts = reactive<Record<Field, string>>({ maxDays: '0', maxMb: '0' })
 const invalid = reactive<Record<Field, boolean>>({ maxDays: false, maxMb: false })
 
+const load = () => $fetch<PreviewStorage>('/api/settings/previews')
 onMounted(async () => {
   try {
-    const loaded = await $fetch<PreviewStorage>('/api/settings/previews')
+    const loaded = await load()
     drafts.maxDays = String(loaded.maxDays)
     drafts.maxMb = String(loaded.maxMb)
     storage.value = loaded
@@ -33,7 +34,7 @@ onMounted(async () => {
 const storedNow = computed(() => {
   if (!storage.value) return ''
   const { count, bytes } = storage.value
-  const mb = bytes / 1_000_000
+  const mb = bytes / PREVIEW_MB
   const size = new Intl.NumberFormat(locale.value, { maximumFractionDigits: mb < 10 ? 2 : 0 }).format(mb)
   return t('shell.settings.previews.stored', { count, size }, count)
 })
@@ -52,7 +53,7 @@ function commit(field: Field) {
 async function save(field: Field, value: number) {
   // Enter and the blur after it both land here; so does a value that was changed again while waiting.
   if (value === storage.value?.[field] || drafts[field] !== String(value)) return
-  const put = (confirmed: boolean) => track(() => $fetch<PreviewStorage & { toDelete: number }>(
+  const put = (confirmed: boolean) => track(() => $fetch<PreviewLimitsChange>(
     '/api/settings/previews',
     { method: 'PUT', body: { [field]: value, confirmed } },
   ))
@@ -61,7 +62,8 @@ async function save(field: Field, value: number) {
     if (answer.toDelete && await agrees(answer.toDelete)) answer = await put(true)
     storage.value = answer
   } catch {
-    // The indicator shows it.
+    // The indicator shows it. Some Previews may be deleted already: show what is left, if it can be read.
+    storage.value = await load().catch(() => storage.value)
   }
   // Refused or not saved: the old value comes back, unless a newer one has been typed.
   if (drafts[field] === String(value)) drafts[field] = String(storage.value?.[field])

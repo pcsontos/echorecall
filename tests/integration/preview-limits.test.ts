@@ -100,6 +100,31 @@ describe('the limits in /api/settings/previews', () => {
     expect((await change({ maxDays: 15, confirmed: true })).answer).toEqual({ maxDays: 15, maxMb: 0, count: 1, bytes: 1, toDelete: 0 })
     expect(await files()).toEqual([recent])
   })
+
+  it('ask only about what the change itself deletes, not about what is already due', async () => {
+    await change({ maxDays: 30, maxMb: 500 })
+    await saved(31)
+    const [older, recent] = [await saved(20), await saved(1)]
+    expect((await change({ maxMb: 0 })).answer).toMatchObject({ maxDays: 30, maxMb: 0, toDelete: 0 })
+    expect(await files()).toEqual([older, recent].sort())
+
+    await saved(31)
+    expect((await change({ maxDays: 15 })).answer).toMatchObject({ maxDays: 30, toDelete: 1 })
+  })
+
+  it('keep both when they are changed at the same time', async () => {
+    await Promise.all([change({ maxDays: 15 }), change({ maxMb: 500 })])
+    expect(await read()).toMatchObject({ maxDays: 15, maxMb: 500 })
+  })
+
+  it.each(['{broken', 'null', '5', '{"maxDays":-1,"maxMb":"1"}'])('are 0 when the saved ones read %s, so nothing is deleted', async (row) => {
+    const id = await saved(5000, 2_000_000)
+    config.set('preview_limits', row)
+    await startServer()
+    await preview()
+    expect(await read()).toMatchObject({ maxDays: 0, maxMb: 0, count: 2 })
+    expect(store.find([id])).toHaveLength(1)
+  })
 })
 
 describe('the silent cleanup', () => {
