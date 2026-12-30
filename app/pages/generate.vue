@@ -171,7 +171,7 @@ const runItems = ref<QueueItem[]>([])
 
 // --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
 const previewPlayer = ref<HTMLAudioElement | null>(null)
-const { state: previewState, error: previewError, audio: previewAudio, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+const { state: previewState, error: previewError, awaited: previewAwaited, audio: previewAudio, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
   request: computed(() => speechRequest({
     ...shown.value,
     text: composerText.value.trim(),
@@ -362,10 +362,16 @@ function onSaveQueue() {
   })
 }
 
+/** Resolves once no run is under way and its dialog is closed. */
+async function runOver() {
+  if (dialogOpen.value) await new Promise((resolve) => watch(dialogOpen, resolve, { once: true }))
+}
+let queueFilePicks = 0
 /** Validate a picked queue file; replace the Queue at once if empty, else ask first. */
 async function onQueueFileChosen(event: Event) {
   const file = takePickedFile(event)
   if (!file) return
+  const pick = ++queueFilePicks
   const result = await importQueue(file)
   if (!result.ok) {
     fileError.value = { source: 'queue', message: t(`generate.queueFile.error.${result.reason}`) }
@@ -374,6 +380,10 @@ async function onQueueFileChosen(event: Event) {
   fileError.value = null
   const ids = result.doc.items.flatMap((i) => i.previewId ?? [])
   const loaded = { doc: result.doc, stored: await lookUpPreviews(ids) ?? [] }
+  // A run started meanwhile takes its items out of the Queue by id, and the loaded ones can have the same.
+  await runOver()
+  // Another file was picked since: that one counts.
+  if (pick !== queueFilePicks) return
   if (items.value.length > 0) pendingDoc.value = loaded
   else replaceQueue(loaded)
 }
@@ -595,6 +605,7 @@ function onScroll(event: Event) {
         :unoffered-voice="unofferedVoice"
         :preview-state="previewState"
         :preview-error="previewError"
+        :preview-awaited="previewAwaited"
         :preview-blocked="blocked || !settings.ready.value"
         :model-withdrawn="!blocked && isWithdrawn(shown.model)"
         @update:voice-id="chooseVoice"

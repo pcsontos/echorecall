@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { FileAudioStore } from '../library/audio-store'
@@ -27,7 +27,7 @@ export class PreviewStore {
   private readonly db: Database.Database
   private readonly audio: FileAudioStore
 
-  constructor(private readonly dataDir: string) {
+  constructor(dataDir: string) {
     mkdirSync(dataDir, { recursive: true })
     this.audio = new FileAudioStore(dataDir)
     this.db = new Database(join(dataDir, 'echorecall.db'))
@@ -84,7 +84,7 @@ export class PreviewStore {
       const preview = Object.fromEntries(
         Object.entries(row).filter(([, value]) => value !== null),
       ) as unknown as StoredPreview
-      return existsSync(join(this.dataDir, pathOf(preview))) ? [preview] : []
+      return this.audio.existsAtSync(pathOf(preview)) ? [preview] : []
     })
   }
 
@@ -92,6 +92,12 @@ export class PreviewStore {
   async readAudio(id: unknown): Promise<{ format: Format; bytes: Buffer }> {
     const [preview] = this.find([id])
     if (!preview) throw new PreviewNotFoundError()
-    return { format: preview.format, bytes: await this.audio.readAt(pathOf(preview)) }
+    try {
+      return { format: preview.format, bytes: await this.audio.readAt(pathOf(preview)) }
+    } catch (err) {
+      // Deleted since the check above.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new PreviewNotFoundError()
+      throw err
+    }
   }
 }

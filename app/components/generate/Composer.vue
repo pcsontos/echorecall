@@ -53,6 +53,8 @@ const props = defineProps<{
   /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
   unofferedVoice?: string
   previewState: PreviewState
+  /** The Preview of exactly this text is being made: adding waits, so that the item gets it. */
+  previewAwaited?: boolean
   /** No new Preview can be made now; a finished one still plays. */
   previewBlocked?: boolean
   /** Why the last Preview could not be made; empty when there is nothing to say. */
@@ -151,7 +153,7 @@ function onPreview() {
 }
 
 function submit(event: 'add' | 'save') {
-  if (event === 'add' && props.noGateway) return
+  if (event === 'add' && (props.noGateway || props.previewAwaited)) return
   if (event === 'save' && props.editStatus !== 'unsaved') return
   const valid = checkText()
   if (valid === undefined) return
@@ -510,32 +512,38 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
               <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-inverted/75' }" />
             </span>
           </UButton>
+          <!-- Here and below, aria-disabled while waiting: the button must take hover and focus to show the reason. -->
+          <UTooltip :disabled="!previewAwaited" :text="t('shell.generate.composer.preview.loading')">
+            <UButton
+              data-test="edit-add-new"
+              color="neutral"
+              variant="outline"
+              :disabled="noGateway"
+              :aria-disabled="previewAwaited || undefined"
+              :label="t('shell.generate.composer.edit.addNew')"
+              class="h-10 grow justify-center rounded-[10px] px-4 text-sm font-semibold ring-inverted aria-disabled:opacity-50"
+              @click="submit('add')"
+            />
+          </UTooltip>
+        </div>
+        <UTooltip v-else :disabled="!previewAwaited" :text="t('shell.generate.composer.preview.loading')">
           <UButton
-            data-test="edit-add-new"
+            data-test="add-text-submit"
             color="neutral"
             variant="outline"
+            block
             :disabled="noGateway"
-            :label="t('shell.generate.composer.edit.addNew')"
-            class="h-10 grow justify-center rounded-[10px] px-4 text-sm font-semibold ring-inverted"
-            @click="submit('add')"
-          />
-        </div>
-        <UButton
-          v-else
-          data-test="add-text-submit"
-          color="neutral"
-          variant="outline"
-          block
-          :disabled="noGateway"
-          class="h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold ring-inverted"
-          @click="onSubmit"
-        >
-          {{ t('generateNext.script.add') }}
-          <span aria-hidden="true" class="flex">
-            <UKbd value="meta" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
-            <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
-          </span>
-        </UButton>
+            :aria-disabled="previewAwaited || undefined"
+            class="h-10 gap-2.5 rounded-[10px] px-4 text-sm font-semibold ring-inverted aria-disabled:opacity-50"
+            @click="onSubmit"
+          >
+            {{ t('generateNext.script.add') }}
+            <span aria-hidden="true" class="flex">
+              <UKbd value="meta" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
+              <UKbd value="enter" variant="solid" :ui="{ base: 'bg-transparent px-0 font-mono text-xs font-normal text-muted' }" />
+            </span>
+          </UButton>
+        </UTooltip>
       </div>
     </div>
   </section>

@@ -14,10 +14,11 @@ interface Slot {
   audio?: { key: string; preview: PreviewAudio }
   /** The request it was last shown with; it stays while the slot is set aside. */
   key?: string
-  loading: boolean
+  /** The request being made into a Preview, if any. */
+  loading?: string
   error: string
 }
-const emptySlot = (): Slot => shallowReactive({ loading: false, error: '' })
+const emptySlot = (): Slot => shallowReactive({ error: '' })
 
 /** The audio as a browser can play it: raw audio needs a WAV header. */
 const playable = (blob: Blob, format: string) =>
@@ -69,6 +70,8 @@ export function usePreview(options: {
     return audio.value ? 'play' : 'generate'
   })
   const error = computed(() => slot.value.error)
+  /** The Preview of exactly what is shown is being made: an item made of it now would miss it. */
+  const awaited = computed(() => slot.value.loading === key.value)
   /**
    * The Preview of exactly what is shown, if there is one: what a Queue item made of it carries. It is
    * the last one made, or the one the edited item already has.
@@ -85,10 +88,13 @@ export function usePreview(options: {
     const preview = audio.value
     if (!player.value || !preview) return
     URL.revokeObjectURL(url)
-    url = preview.blob ? URL.createObjectURL(playable(preview.blob, request.value.format)) : ''
+    // A stored one is fetched now, playable as it comes.
+    url = preview.blob
+      ? URL.createObjectURL(playable(preview.blob, request.value.format))
+      : storedPreviewUrl(preview.id)
     const start = ++starts
-    // A new source starts from the beginning. A stored one is fetched now, playable as it comes.
-    player.value.src = url || storedPreviewUrl(preview.id!)
+    // A new source starts from the beginning.
+    player.value.src = url
     playing.value = true
     try {
       await player.value.play()
@@ -100,13 +106,15 @@ export function usePreview(options: {
     }
   }
   /** A stored Preview did not load. If the server no longer has it, the item gives it up. */
-  async function onUnplayable(preview: PreviewAudio) {
+  async function onUnplayable(preview: PreviewAudio & { blob?: undefined }) {
     const target = slot.value
+    const requestKey = key.value
     const item = editedItem.value
-    const found = await lookUpPreviews([preview.id!])
+    const found = await lookUpPreviews([preview.id])
     const lost = found?.length === 0
     if (lost && item?.audio === preview) item.audio = undefined
-    if (slot.value === target) target.error = lost ? gone() : extractApiError(undefined)
+    // Not for a text that has changed since.
+    if (slot.value === target && key.value === requestKey) target.error = lost ? gone() : extractApiError(undefined)
   }
   function stop() {
     playing.value = false
@@ -121,7 +129,7 @@ export function usePreview(options: {
   async function generate() {
     const target = slot.value
     const requestKey = key.value
-    target.loading = true
+    target.loading = requestKey
     target.error = ''
     try {
       target.audio = { key: requestKey, preview: await requestPreview(request.value, editedId.value ?? unsentId.value) }
@@ -132,7 +140,7 @@ export function usePreview(options: {
       if (target.key === requestKey) target.error = extractApiError(e)
       gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     } finally {
-      target.loading = false
+      target.loading = undefined
     }
   }
 
@@ -160,5 +168,5 @@ export function usePreview(options: {
     URL.revokeObjectURL(url)
   })
 
-  return { state, error, audio, press, stop, onStopped }
+  return { state, error, awaited, audio, press, stop, onStopped }
 }

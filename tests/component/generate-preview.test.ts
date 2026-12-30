@@ -59,12 +59,16 @@ let storing: boolean
 let stored: Record<string, unknown>[]
 let lookups: string[][]
 let lookupFails: boolean
+/** When set, the server's answer about its Previews, or its saving, waits until the test releases it. */
+let lookupGate: Promise<void> | undefined
+let saveGate: Promise<void> | undefined
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 registerEndpoint('/api/previews/lookup', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
     const { ids } = await readBody(event)
     lookups.push(ids)
+    await lookupGate
     if (lookupFails) {
       setResponseStatus(event, 500)
       return {}
@@ -91,6 +95,7 @@ registerEndpoint('/api/generations', {
         return { error: { code: 'PREVIEW_NOT_FOUND', message: 'The Preview is no longer available.' } }
       }
     }
+    await saveGate
     if (saveRefusal === undefined) return { id: `gen-${generated.length}` }
     setResponseStatus(event, 502)
     return { error: { code: 'TAGGING_FAILED', message: saveRefusal } }
@@ -125,6 +130,8 @@ beforeEach(async () => {
   stored = []
   lookups = []
   lookupFails = false
+  lookupGate = undefined
+  saveGate = undefined
   playError = undefined
   audio = 'the-audio'
   generated = []
@@ -929,5 +936,104 @@ describe('Queue file: Previews stored on the server (pcsontos/issue-tracker#276)
     expect(button()).toBe('generate')
     expect(get('preview-error').text()).toContain('Az előhallgatás már nem érhető el.')
     expect(marks()).toEqual([false])
+  })
+
+  it('replaces the Queue only after a run that started meanwhile, and only with the last file picked', async () => {
+    await add('Jó napot!')
+    const file = await save()
+    let answer!: () => void
+    lookupGate = new Promise((resolve) => (answer = resolve))
+    await load([{ ...file[0], text: 'elavult' }])
+    await load(file)
+    let finish!: () => void
+    saveGate = new Promise((resolve) => (finish = resolve))
+    await click('action-generate')
+    answer()
+    await settle()
+    expect(document.body.querySelector('[data-test="confirm-dialog"]')).toBeNull()
+    expect(generated).toHaveLength(1)
+
+    finish()
+    await settle()
+    expect(all('queue-row')).toHaveLength(0)
+    document.body.querySelector<HTMLElement>('[data-test="progress-close"]')!.click()
+    await settle()
+    expect(all('queue-row-text').map((row) => row.text())).toEqual(['Jó napot!'])
+    expect(marks()).toEqual([true])
+  })
+
+  it('says nothing about a lost Preview once the text has changed', async () => {
+    await add('Jó napot!')
+    const file = await save()
+    await emit('clear')
+    await load(file)
+    await click('queue-row-text')
+    stored = []
+    playError = 'NotSupportedError'
+    let answer!: () => void
+    lookupGate = new Promise((resolve) => (answer = resolve))
+    await press()
+    await type('Jó estét!')
+    answer()
+    await settle()
+    expect(get('preview-error').exists()).toBe(false)
+    expect(marks()).toEqual([false])
+  })
+})
+
+describe('Composer: adding waits for the Preview being made (pcsontos/issue-tracker#276)', () => {
+  const waits = (test: string) => get(test).attributes('aria-disabled') === 'true'
+  const shortcut = async () => {
+    await get('add-text-input').trigger('keydown', { key: 'Enter', metaKey: true })
+    await settle()
+  }
+
+  it('holds back the button and the shortcut, then the item takes the audio', async () => {
+    await type('Jó napot!')
+    const release = hold()
+    await press()
+    expect(waits('add-text-submit')).toBe(true)
+    await click('add-text-submit')
+    await shortcut()
+    expect(all('queue-row')).toHaveLength(0)
+    expect((get('add-text-input').element as HTMLTextAreaElement).value).toBe('Jó napot!')
+
+    await release()
+    expect(waits('add-text-submit')).toBe(false)
+    await shortcut()
+    expect(get('queue-row-audio').exists()).toBe(true)
+  })
+
+  it('does not wait for the Preview of another text, nor after a failure', async () => {
+    await type('Jó napot!')
+    const release = hold()
+    await press()
+    await type('Jó estét!')
+    expect(waits('add-text-submit')).toBe(false)
+    await type('Jó napot!')
+    expect(waits('add-text-submit')).toBe(true)
+
+    refusal = 'rate limit'
+    await release()
+    expect(waits('add-text-submit')).toBe(false)
+    await click('add-text-submit')
+    expect(all('queue-row')).toHaveLength(1)
+  })
+
+  it('holds back "Add as new item" while editing, but not Save', async () => {
+    await type('tétel')
+    await click('add-text-submit')
+    await click('queue-row-text')
+    await type('másik')
+    const release = hold()
+    await press()
+    expect(waits('edit-add-new')).toBe(true)
+    await click('edit-add-new')
+    expect(all('queue-row')).toHaveLength(1)
+
+    await shortcut()
+    await release()
+    expect(get('queue-row-text').text()).toBe('másik')
+    expect(get('queue-row-audio').exists()).toBe(true)
   })
 })

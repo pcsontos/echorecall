@@ -2,13 +2,9 @@ import type { ListItem } from '#core/client'
 
 /**
  * The audio of a Preview: `id` when the server has it (pcsontos/issue-tracker#276), `blob`, the
- * Gateway's own bytes, when this page made it. At least one is there. Always `markRaw`, as it is
- * told apart by identity.
+ * Gateway's own bytes, when this page made it. Always `markRaw`, as it is told apart by identity.
  */
-export interface PreviewAudio {
-  id?: string
-  blob?: Blob
-}
+export type PreviewAudio = { id: string; blob?: undefined } | { id?: string; blob: Blob }
 
 type ItemStatus = 'queued' | 'generating' | 'done' | 'failed'
 

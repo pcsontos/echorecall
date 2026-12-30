@@ -4,7 +4,8 @@ import { useQueueFile, type QueueFileDocument } from '../../app/composables/useQ
 // Saved-queue file format (005 · US2 / FR-013, research §R4, data-model §3). The
 // queue is exported as a versioned JSON document and re-imported after validation:
 // import reproduces the regeneratable rows (text/voice/model/format/instructions/
-// metadata/source/sourceName) and never the transient status/result/clientId. A
+// metadata/source/sourceName) and the ids of the item and its Preview, never the transient
+// status/result. A
 // malformed or incompatible file is rejected with a typed reason so the caller can
 // show a localized message and leave the current queue untouched. Pure logic, so it
 // runs in the plain-node env (the download side-effect lives in exportQueue and is

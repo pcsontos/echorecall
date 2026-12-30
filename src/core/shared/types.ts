@@ -130,7 +130,8 @@ export interface GenerationInput {
 }
 
 /**
- * An ephemeral, per-session batch queue row (never persisted).
+ * A batch queue row of this session. Only a saved queue file outlives it, `clientId` included, as
+ * stored Previews refer to it (pcsontos/issue-tracker#276).
  */
 export interface ListItem {
   clientId: string

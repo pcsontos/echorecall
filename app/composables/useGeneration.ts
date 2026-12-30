@@ -68,11 +68,13 @@ export const speechKey = (request: SpeechRequest): string => JSON.stringify(requ
  * its id (pcsontos/issue-tracker#276); one that is not stored goes along in a form.
  */
 function generationBody(item: QueueItem) {
+  const { audio } = item
   const request = { ...speechRequest(item), metadata: item.metadata }
-  if (!item.audio?.blob || item.audio.id !== undefined) return { ...request, previewId: item.audio?.id }
+  if (!audio) return request
+  if (audio.id !== undefined || !audio.blob) return { ...request, previewId: audio.id }
   const form = new FormData()
   form.set('request', JSON.stringify(request))
-  form.set('audio', item.audio.blob)
+  form.set('audio', audio.blob)
   return form
 }
 
