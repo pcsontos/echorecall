@@ -391,6 +391,7 @@
         "down": "Lejjebb",
         "moved": "Áthelyezve: {position}. hely a(z) {total} közül.",
         "hasAudio": "Kész hanggal",
+        "previewGone": "Az előhallgatás már nem érhető el.",
         "status": {
           "queued": "Sorban áll",
           "failed": "Sikertelen"
@@ -463,6 +464,10 @@
         "pause": "{name} szüneteltetése",
         "today": "ma, {time}",
         "loadError": "A legutóbbi felvételek nem tölthetők be."
+      },
+      "queueLoaded": {
+        "title": "{count} tétel betöltve",
+        "lost": "{count} tétel hangja nem érhető el. Ezek generáláskor újra elkészülnek."
       },
       "replaceQueue": {
         "title": "Lecseréled a jelenlegi sort?",

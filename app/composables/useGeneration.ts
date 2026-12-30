@@ -1,4 +1,4 @@
-import { readonly, ref } from 'vue'
+import { markRaw, readonly, ref } from 'vue'
 import { effectiveSpeed } from '#core/client'
 import type { QueueItem } from './queueItem'
 import { useGatewayStatus } from './useGatewayStatus'
@@ -63,13 +63,18 @@ export function speechRequest(item: Speech): SpeechRequest {
 /** Tells whether audio made for one request is right for another: equal for equal requests. */
 export const speechKey = (request: SpeechRequest): string => JSON.stringify(request)
 
-/** The body that saves an item as a Recording: with the audio it carries, a form (pcsontos/issue-tracker#262). */
+/**
+ * The body that saves an item as a Recording. The audio it carries is the server's own file, named by
+ * its id (pcsontos/issue-tracker#276); one that is not stored goes along in a form.
+ */
 function generationBody(item: QueueItem) {
+  const { audio } = item
   const request = { ...speechRequest(item), metadata: item.metadata }
-  if (!item.audio) return request
+  if (!audio) return request
+  if (audio.id !== undefined || !audio.blob) return { ...request, previewId: audio.id }
   const form = new FormData()
   form.set('request', JSON.stringify(request))
-  form.set('audio', item.audio)
+  form.set('audio', audio.blob)
   return form
 }
 
@@ -98,8 +103,10 @@ export const useRunProgress = () => readonly(progress)
  * isolated failures (a failing item never aborts the rest, FR-006/007). On the
  * 005 redesign each successfully generated row is removed from the queue while
  * failures remain for retry (FR-005b).
+ *
+ * `previewGone` is what a failed item says when the Preview it carried is no longer stored.
  */
-export function useGeneration() {
+export function useGeneration(options?: { previewGone?: () => string }) {
   const generating = ref(false)
   // 007 · US4 (G-CANCEL): a cancel flag checked BETWEEN items — the in-flight file finishes,
   // then the loop breaks before the next (graceful stop, not an AbortController). Cleared at
@@ -108,7 +115,25 @@ export function useGeneration() {
 
   const gateway = useGatewayStatus()
 
+  async function requestRecording(item: QueueItem) {
+    const send = () => $fetch<{ id: string; audioUrl?: string; skippedTags?: string[] }>(
+      '/api/generations',
+      { method: 'POST', body: generationBody(item) },
+    )
+    try {
+      return await send()
+    } catch (e) {
+      if (extractApiErrorCode(e) !== 'PREVIEW_NOT_FOUND') throw e
+      // Not stored any more, but this page may still hold the audio. If not, the item fails without a
+      // paid request, as it was shown as free; a retry generates it.
+      item.audio = item.audio?.blob && markRaw({ blob: item.audio.blob })
+      if (!item.audio) throw e
+      return await send()
+    }
+  }
+
   async function generateItem(item: QueueItem) {
+    const hadAudio = item.audio !== undefined
     item.status = 'generating'
     item.error = undefined
     item.result = undefined // clear any stale result so it signals only this run's success
@@ -122,15 +147,9 @@ export function useGeneration() {
       item.metadata = { ...originalMetadata, recordedAt: todayIso() }
     }
     try {
-      const entry = await $fetch<{ id: string; audioUrl?: string; skippedTags?: string[] }>(
-        '/api/generations',
-        {
-          method: 'POST',
-          body: generationBody(item),
-        },
-      )
+      const entry = await requestRecording(item)
       item.status = 'done'
-      if (!item.audio) gateway.reportGeneration({ ok: true })
+      if (!hadAudio) gateway.reportGeneration({ ok: true })
       item.result = {
         id: entry.id,
         audioUrl: entry.audioUrl ?? `/api/generations/${entry.id}/audio`,
@@ -139,8 +158,9 @@ export function useGeneration() {
     } catch (e) {
       if (stampedRecordingDate) item.metadata = originalMetadata
       item.status = 'failed'
-      item.error = extractApiError(e)
-      if (!item.audio) gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
+      const gone = extractApiErrorCode(e) === 'PREVIEW_NOT_FOUND' ? options?.previewGone?.() : undefined
+      item.error = gone ?? extractApiError(e)
+      if (!hadAudio) gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     }
   }
 

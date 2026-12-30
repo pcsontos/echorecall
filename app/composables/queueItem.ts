@@ -1,5 +1,11 @@
 import type { ListItem } from '#core/client'
 
+/**
+ * The audio of a Preview: `id` when the server has it (pcsontos/issue-tracker#276), `blob`, the
+ * Gateway's own bytes, when this page made it. Always `markRaw`, as it is told apart by identity.
+ */
+export type PreviewAudio = { id: string; blob?: undefined } | { id?: string; blob: Blob }
+
 type ItemStatus = 'queued' | 'generating' | 'done' | 'failed'
 
 /** A queue row plus its transient per-item generation status (never persisted). */
@@ -21,8 +27,8 @@ export interface QueueItem extends ListItem {
    */
   metadataEdited?: boolean
   /**
-   * The Preview of this item's values (pcsontos/issue-tracker#262), in the Gateway's own bytes: it
-   * becomes the Recording. In memory only, never in a saved queue file.
+   * The Preview of this item's values (pcsontos/issue-tracker#262): it becomes the Recording. A saved
+   * queue file holds its id only.
    */
-  audio?: Blob
+  audio?: PreviewAudio
 }

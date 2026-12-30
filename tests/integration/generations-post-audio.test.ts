@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileAudioStore } from '../../src/core/library/audio-store'
 import { LibraryService } from '../../src/core/library/library-service'
+import { PreviewStore } from '../../src/core/previews/preview-store'
 import { SqliteGenerationRepository } from '../../src/core/library/sqlite-repository'
 import type { TtsProvider } from '../../src/core/tts/provider'
 
@@ -12,6 +13,7 @@ import type { TtsProvider } from '../../src/core/tts/provider'
 
 let asked: number
 let library: LibraryService
+let previews: PreviewStore
 vi.mock('../../server/utils/container', () => ({
   getTtsProvider: (): TtsProvider => ({
     async synthesize() {
@@ -20,6 +22,7 @@ vi.mock('../../server/utils/container', () => ({
     },
   }),
   getLibraryService: async () => library,
+  getPreviewStore: () => previews,
 }))
 
 interface FakeEvent { body: unknown; headers: Record<string, string>; node: { res: { statusCode: number } } }
@@ -37,6 +40,7 @@ beforeEach(async () => {
   asked = 0
   dir = await mkdtemp(join(tmpdir(), 'echorecall-post-audio-'))
   library = new LibraryService(new SqliteGenerationRepository(join(dir, 'echorecall.db')), new FileAudioStore(dir))
+  previews = new PreviewStore(dir)
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -94,5 +98,39 @@ describe('POST /api/generations with audio', () => {
     expect(status).toBe(201)
     expect(asked).toBe(1)
     expect((await library.readAudio(answer.id as string)).toString()).toBe('from-the-gateway')
+  })
+})
+
+describe('POST /api/generations with a stored Preview (pcsontos/issue-tracker#276)', () => {
+  const json = { 'content-type': 'application/json' }
+
+  it('saves the stored bytes, PCM without a WAV header, without the Gateway, and keeps the Preview', async () => {
+    const audio = Buffer.from([0, 255, 13, 10, 0, 128])
+    const pcm = { ...request, format: 'pcm' }
+    const previewId = await previews.save(pcm, audio)
+    const { status, answer } = await send({ ...pcm, previewId }, json)
+    expect(status).toBe(201)
+    expect(asked).toBe(0)
+    expect(await library.readAudio(answer.id as string)).toEqual(audio)
+    expect(previews.find([previewId])).toHaveLength(1)
+  })
+
+  it.each<[string, unknown]>([
+    ['unknown', '11111111-2222-4333-8444-555555555555'],
+    ['outside previews/', '../audio/secret'],
+    ['empty', ''],
+    ['not a text', { $gt: '' }],
+    ['null', null],
+  ])('refuses an id that is %s, saves nothing and does not ask the Gateway', async (_name, previewId) => {
+    expect(await send({ ...request, previewId }, json)).toMatchObject({ status: 404, answer: { error: { code: 'PREVIEW_NOT_FOUND' } } })
+    expect(library.list().rows).toHaveLength(0)
+    expect(asked).toBe(0)
+  })
+
+  it('refuses a Preview whose file is gone', async () => {
+    const previewId = await previews.save(request, Buffer.from('a'))
+    await rm(join(dir, 'previews'), { recursive: true })
+    expect(await send({ ...request, previewId }, json)).toMatchObject({ status: 404, answer: { error: { code: 'PREVIEW_NOT_FOUND' } } })
+    expect(asked).toBe(0)
   })
 })

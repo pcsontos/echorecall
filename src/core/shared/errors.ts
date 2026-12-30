@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'TAGGING_FAILED'
   | 'FILE_CHANGED'
   | 'NOT_FOUND'
+  | 'PREVIEW_NOT_FOUND'
 
 /** Base class for all domain errors. Carries a stable `code`. */
 export class DomainError extends Error {
@@ -137,5 +138,12 @@ export class FileChangedError extends DomainError {
 export class NotFoundError extends DomainError {
   constructor(public readonly id: string) {
     super('NOT_FOUND', `Generation not found: "${id}".`)
+  }
+}
+
+/** Never stored, deleted since, or not an id at all. */
+export class PreviewNotFoundError extends DomainError {
+  constructor() {
+    super('PREVIEW_NOT_FOUND', 'The Preview is no longer available.')
   }
 }

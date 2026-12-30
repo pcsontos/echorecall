@@ -1,14 +1,20 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PreviewStore } from '../../src/core/previews/preview-store'
 import type { TtsProvider } from '../../src/core/tts/provider'
 
-// pcsontos/issue-tracker#261: POST /api/previews. Runs the real route handler; only what Nitro
-// auto-imports and the Gateway behind the container are replaced. The container offers no Library,
-// so a Preview that tried to store something would fail here.
+// pcsontos/issue-tracker#261, #276: POST /api/previews. Runs the real route handler over a real store;
+// only what Nitro auto-imports and the Gateway behind the container are replaced.
 
 let asked: Parameters<TtsProvider['synthesize']>[0][]
 let refusal: string | undefined
 const audio = Buffer.from('the-audio')
+let dir: string
+let store: PreviewStore
 vi.mock('../../server/utils/container', () => ({
+  getPreviewStore: () => store,
   getTtsProvider: (): TtsProvider => ({
     async synthesize(input) {
       asked.push(input)
@@ -30,18 +36,21 @@ async function post(body: unknown) {
   const { default: route } = await import('../../server/api/previews.post')
   const event: FakeEvent = { body, headers: {}, node: { res: { statusCode: 200 } } }
   const answer = await (route as unknown as (event: FakeEvent) => Promise<unknown>)(event)
-  return { status: event.node.res.statusCode, type: event.headers['Content-Type'], answer }
+  return { status: event.node.res.statusCode, type: event.headers['Content-Type'], id: event.headers['X-Preview-Id'], answer }
 }
 const request = { text: 'Jó napot!', voiceId: 'nova', model: 'gpt-4o-mini-tts', format: 'flac', instructions: 'Speak clearly' }
 
-beforeEach(() => {
+beforeEach(async () => {
   asked = []
   refusal = undefined
+  dir = await mkdtemp(join(tmpdir(), 'echorecall-previews-'))
+  store = new PreviewStore(dir)
 })
+afterEach(() => rm(dir, { recursive: true, force: true }))
 
 describe('POST /api/previews', () => {
   it('answers with the audio in the asked format', async () => {
-    expect(await post(request)).toEqual({ status: 200, type: 'audio/flac', answer: audio })
+    expect(await post(request)).toMatchObject({ status: 200, type: 'audio/flac', answer: audio })
     expect(asked).toEqual([expect.objectContaining(request)])
   })
 
@@ -63,5 +72,37 @@ describe('POST /api/previews', () => {
     expect(await post(request)).toMatchObject({
       status: 502, answer: { error: { code: 'PROVIDER_UNAVAILABLE', message: expect.stringContaining('rate limit') } },
     })
+  })
+
+  const itemId = '11111111-2222-4333-8444-555555555555'
+
+  it('stores each Preview of the same request separately, with what it was made from and for', async () => {
+    const first = await post({ ...request, itemId })
+    const second = await post({ ...request, itemId })
+    expect(first.id).not.toBe(second.id)
+    // A restart deletes nothing.
+    const found = new PreviewStore(dir).find([first.id!, second.id!])
+    expect(found).toEqual([first, second].map(({ id }) => ({ id, itemId, createdAt: expect.any(String), ...request })))
+    expect(await store.readAudio(second.id)).toEqual({ format: 'flac', bytes: audio })
+    expect(await readdir(join(dir, 'previews'))).toHaveLength(2)
+  })
+
+  it('stores no id of a Queue item that is not one', async () => {
+    const { id } = await post({ ...request, itemId: { evil: true } })
+    expect(store.find([id])[0]).not.toHaveProperty('itemId')
+  })
+
+  it('stores nothing when the Gateway failed', async () => {
+    refusal = 'rate limit'
+    expect((await post(request)).id).toBeUndefined()
+    await expect(readdir(join(dir, 'previews'))).rejects.toThrow()
+  })
+
+  it('still answers with the audio, without an id, when it cannot be stored', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await writeFile(join(dir, 'previews'), 'a file where the folder should be')
+    expect(await post(request)).toEqual({ status: 200, type: 'audio/flac', id: undefined, answer: audio })
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 })

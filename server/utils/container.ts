@@ -5,6 +5,7 @@ import {
   NoApiKeyError,
   NoBaseUrlError,
   OpenAiTtsProvider,
+  PreviewStore,
   resolveApiKey,
   resolveBaseUrl,
   SqliteAppConfigRepository,
@@ -19,6 +20,7 @@ import {
 // build their own — the taglib-wasm module is loaded exactly once.
 let libraryServicePromise: Promise<LibraryService> | undefined
 let appConfigRepo: AppConfigRepository | undefined
+let previewStore: PreviewStore | undefined
 
 function dataDir(): string {
   const config = useRuntimeConfig()
@@ -36,6 +38,11 @@ export function getAppConfigRepository(): AppConfigRepository {
     appConfigRepo = new SqliteAppConfigRepository(join(dataDir(), 'echorecall.db'))
   }
   return appConfigRepo
+}
+
+/** Singleton store of the Previews, with a connection of its own like the app-config store. */
+export function getPreviewStore(): PreviewStore {
+  return (previewStore ??= new PreviewStore(dataDir()))
 }
 
 /** Resolve the active OpenAI key per request: in-app (decrypted) → env (FR-042). */

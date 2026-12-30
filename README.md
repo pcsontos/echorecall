@@ -192,7 +192,7 @@ docs/          user-facing author guides, including the batch import contract
 i18n/locales/  en.json · hu.json
 tests/         unit/ · integration/ · component/ · adapters/ (gated)
 scripts/       check-image.ts: proves that a built Docker image works
-data/          runtime SQLite DB + audio/ (gitignored; Docker volume)
+data/          runtime SQLite DB + audio/ + previews/ (gitignored; Docker volume)
 specs/         feature specs, plans, data models, API contracts, quickstarts
 ```
 
