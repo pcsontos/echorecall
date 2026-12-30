@@ -1,13 +1,23 @@
 import { generateSpeech, type GenerationInput } from '#core'
 import { contentTypeFor } from '../utils/audio-response'
-import { getTtsProvider } from '../utils/container'
+import { getPreviewStore, getTtsProvider } from '../utils/container'
 import { respondError } from '../utils/errors'
 
-/** A Preview (pcsontos/issue-tracker#203): the speech alone. Nothing is tagged or stored. */
+/**
+ * A Preview (pcsontos/issue-tracker#203): the speech alone, without Tags. It is stored for later
+ * (pcsontos/issue-tracker#276) under the id in `X-Preview-Id`; without one, it could not be.
+ */
 export default defineEventHandler(async (event) => {
   try {
-    const input = (await readBody<GenerationInput | undefined>(event)) ?? { text: '', voiceId: '' }
+    const { itemId, ...input } = (await readBody<(GenerationInput & { itemId?: unknown }) | undefined>(event))
+      ?? { text: '', voiceId: '' }
     const bytes = await generateSpeech(getTtsProvider(), input)
+    try {
+      setResponseHeader(event, 'X-Preview-Id', await getPreviewStore().save(input, bytes, itemId))
+    } catch (err) {
+      // It is paid for: it still plays.
+      console.error('[previews] The Preview could not be stored:', err)
+    }
     setResponseHeader(event, 'Content-Type', contentTypeFor(input.format ?? 'mp3'))
     return bytes
   } catch (err) {

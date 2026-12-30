@@ -17,6 +17,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   TAGGING_FAILED: 502,
   FILE_CHANGED: 409,
   NOT_FOUND: 404,
+  PREVIEW_NOT_FOUND: 404,
 }
 
 export interface ApiErrorBody {

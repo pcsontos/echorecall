@@ -1,12 +1,12 @@
 import type { Format, Metadata, Model } from '#core/client'
-import { isAcceptableModel, isAcceptableVoice, isKnownFormat, isValidSpeed, validateItemText } from '#core/client'
+import { isAcceptableModel, isAcceptableVoice, isKnownFormat, isUuid, isValidSpeed, validateItemText } from '#core/client'
 
 // Saved-queue file format (005 · US2 / FR-013, research §R4, data-model §3). The
 // queue is saved as a versioned JSON document the user owns — a browser download,
 // never server storage — and re-opened from a user-picked file after validation.
 // Only the *regeneratable* inputs are carried (text/voice/model/format/
-// speed/instructions/metadata/source/sourceName); the transient status/result/clientId
-// are never written or read (a fresh clientId is minted on import by the queue).
+// speed/instructions/metadata/source/sourceName), plus the ids that tie an item to its Previews on the
+// server (pcsontos/issue-tracker#276); the transient status/result are never written or read.
 
 /** One regeneratable queue row in a saved-queue file (no transient state). */
 export interface QueueFileItem {
@@ -20,6 +20,10 @@ export interface QueueFileItem {
   metadata: Metadata
   source: 'upload' | 'text'
   sourceName?: string
+  /** The Queue item's own id, which its stored Previews refer to. Absent in files saved by v2.4.0 or older. */
+  id?: string
+  /** The stored Preview the item carries. */
+  previewId?: string
 }
 
 /** The saved-queue file document: a `schema`+`version` envelope around the rows. */
@@ -82,6 +86,9 @@ function sanitizeItem(raw: unknown): QueueFileItem | null {
   if (raw.speed !== undefined) item.speed = raw.speed
   if (typeof raw.instructions === 'string') item.instructions = raw.instructions
   if (source === 'upload' && typeof raw.sourceName === 'string') item.sourceName = raw.sourceName
+  if (isUuid(raw.id)) item.id = raw.id
+  // Malformed or not: the server has no such Preview, and the item loads without audio.
+  if (raw.previewId !== undefined) item.previewId = String(raw.previewId)
   return item
 }
 

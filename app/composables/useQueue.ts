@@ -7,8 +7,9 @@ import type {
   ResolvedQueueInput,
 } from '#core/client'
 import { estimateItemCost, stripMarkers } from '#core/client'
-import { toRaw } from 'vue'
-import type { QueueItem } from './queueItem'
+import { markRaw, toRaw } from 'vue'
+import type { PreviewAudio, QueueItem } from './queueItem'
+import { isPreviewOf, type StoredPreview } from './storedPreviews'
 import { speechKey, speechRequest } from './useGeneration'
 // Types only (imported by relative path per the repo typecheck gotcha): the saved-
 // queue document `serialize`/`loadDocument` round-trip through (005 · US2 / FR-013).
@@ -129,6 +130,12 @@ export function useQueue(options?: UseQueueOptions) {
     { deep: true },
   )
 
+  /**
+   * The id the text not yet in the Queue has: its Previews are stored for it, and the item made of the
+   * text takes it over (pcsontos/issue-tracker#276).
+   */
+  const nextItemId = ref(newClientId())
+
   const voiceBar = (): VoiceSettings => ({
     voiceId: voiceId.value, model: model.value, format: format.value, speed: speed.value,
   })
@@ -138,8 +145,10 @@ export function useQueue(options?: UseQueueOptions) {
     // recording date is NOT pre-stamped here (007 · US6 / FR-020). useGeneration fills it
     // for each attempt and retains it only on success, which also keeps failed retries fresh.
     const itemMetadata = projectMetadata(metadata.value)
+    const clientId = nextItemId.value
+    nextItemId.value = newClientId()
     return {
-      clientId: newClientId(),
+      clientId,
       text,
       ...voiceBar(),
       metadata: itemMetadata,
@@ -149,7 +158,7 @@ export function useQueue(options?: UseQueueOptions) {
   }
 
   /** Append one Queue item from trimmed text, with its Preview if there is one; ignores blank input. */
-  function addItem(text: string, audio?: Blob): QueueItem | null {
+  function addItem(text: string, audio?: PreviewAudio): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
     items.value.push({ ...makeItem(trimmed), audio })
@@ -420,7 +429,9 @@ export function useQueue(options?: UseQueueOptions) {
           speed: item.speed,
           metadata: cloneMetadata(item.metadata),
           source: item.source,
+          id: item.clientId,
         }
+        if (item.audio?.id !== undefined) fileItem.previewId = item.audio.id
         if (item.instructions !== undefined) fileItem.instructions = item.instructions
         if (item.source === 'upload' && item.sourceName !== undefined) {
           fileItem.sourceName = item.sourceName
@@ -430,12 +441,28 @@ export function useQueue(options?: UseQueueOptions) {
     }
   }
 
-  /** Replace the queue with the rows from an imported document (fresh ids/state). */
-  function loadDocument(doc: QueueFileDocument): void {
+  /**
+   * Replace the queue with the rows from an imported document (fresh state). An item takes its audio
+   * back if its Preview is among the `stored` ones and is right for its values. Returns how many
+   * items have lost theirs.
+   */
+  function loadDocument(doc: QueueFileDocument, stored: readonly StoredPreview[] = []): number {
+    const previews = new Map(stored.map((preview) => [preview.id, preview]))
+    const audioOf = (fileItem: QueueFileItem) => {
+      const preview = previews.get(fileItem.previewId ?? '')
+      return preview && isPreviewOf(preview, fileItem) ? markRaw({ id: preview.id }) : undefined
+    }
+    // Two items never share an id, even if the file was edited by hand.
+    const taken = new Set<string>()
+    const idOf = ({ id }: QueueFileItem) => {
+      const own = id !== undefined && !taken.has(id) ? id : newClientId()
+      taken.add(own)
+      return own
+    }
     // An item without Tags of its own follows the shared ones, from the start.
     const hasOwnTags = (fileItem: QueueFileItem) => Object.keys(fileItem.metadata).length > 0
     items.value = doc.items.map((fileItem) => ({
-      clientId: newClientId(),
+      clientId: idOf(fileItem),
       text: fileItem.text,
       voiceId: fileItem.voiceId,
       model: fileItem.model,
@@ -445,10 +472,12 @@ export function useQueue(options?: UseQueueOptions) {
       metadataEdited: hasOwnTags(fileItem),
       status: 'queued',
       source: fileItem.source,
+      audio: audioOf(fileItem),
       ...(fileItem.instructions !== undefined ? { instructions: fileItem.instructions } : {}),
       ...(fileItem.sourceName !== undefined ? { sourceName: fileItem.sourceName } : {}),
     }))
     checkedIds.value = new Set()
+    return doc.items.filter((fileItem, i) => fileItem.previewId !== undefined && !items.value[i]!.audio).length
   }
 
   return {
@@ -459,6 +488,7 @@ export function useQueue(options?: UseQueueOptions) {
     speed,
     metadata,
     checkedIds,
+    nextItemId,
     generateTarget,
     queueCost,
     targetCost,
@@ -528,8 +558,8 @@ function deepToRaw(value: unknown): unknown {
  * A unique client id for a queue row. Prefers `crypto.randomUUID`, but falls back
  * to a v4-shaped id when it is unavailable — `crypto.randomUUID` requires a secure
  * context, so a self-hosted deployment reached over plain HTTP on a LAN address
- * (not `localhost`) would otherwise crash on add/import. These ids are ephemeral,
- * client-only keys, so the non-cryptographic fallback is acceptable.
+ * (not `localhost`) would otherwise crash on add/import. These ids only tie a queue row to its
+ * stored Previews and guard nothing, so the non-cryptographic fallback is acceptable.
  */
 function newClientId(): string {
   const cryptoObj = globalThis.crypto

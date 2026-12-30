@@ -4,6 +4,7 @@
 // import from '#core/client'; server code imports the full API from '#core'.
 export * from './shared/types'
 export * from './shared/errors'
+export { isUuid } from './shared/uuid'
 
 export {
   VOICES,

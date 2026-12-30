@@ -2,6 +2,7 @@
 import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model, type ResolvedQueueInput } from '#core/client'
 import { speechRequest } from '../composables/useGeneration'
 import type { QueueItem } from '../composables/queueItem'
+import { lookUpPreviews, type StoredPreview } from '../composables/storedPreviews'
 import type { VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields, type MetadataFieldPref } from '../composables/useViewPreferences'
@@ -21,7 +22,7 @@ const { t } = useI18n()
 const { catalog, loaded: catalogLoaded, loadCatalog, isWithdrawn } = useSpeechCatalog()
 const { metadataFields, setMetadataFields } = useViewPreferences()
 const {
-  items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, generateTarget,
+  items, voiceId, model, format, speed, metadata, queueCost, targetCost, checkedIds, nextItemId, generateTarget,
   addItem, saveItem, addEditedItem, applyVoiceBar, removeItem, reorder, editTags, setDefaults, toggleChecked, toggleAll, removeMany, clear,
   applyMetadataToPending, stampDerivedMetadata, serialize, loadDocument, appendImported, projectMetadata,
 } = useQueue({
@@ -155,8 +156,10 @@ const {
   recordings: recentRecordings, loaded: recentLoaded, failed: recentFailed, load: loadRecent,
 } = useRecentRecordings()
 
+const previewGone = () => t('shell.generate.queue.previewGone')
+
 // --- Running a Generate (#123) -----------------------------------------------------
-const { generating, progress, generateAll, requestCancel, reset } = useGeneration()
+const { generating, progress, generateAll, requestCancel, reset } = useGeneration({ previewGone })
 // "Number from": the first track number of the run (session-only).
 const startTrack = ref(1)
 // The generation dialog shows the run's items and stays open on the summary until the
@@ -177,8 +180,10 @@ const { state: previewState, error: previewError, audio: previewAudio, press: pr
   })),
   editedId,
   editedItem,
+  unsentId: nextItemId,
   player: previewPlayer,
   quiet: () => away.value || dialogOpen.value,
+  gone: previewGone,
 })
 /** One sound at a time: whichever player of the page starts, the others stop. */
 function onPlay(event: Event) {
@@ -334,8 +339,10 @@ const toast = useToast()
 const fileError = ref<FileError | null>(null)
 const queueFileInput = ref<HTMLInputElement | null>(null)
 const batchFileInput = ref<HTMLInputElement | null>(null)
+/** A queue file, and which of its Previews the server has. */
+interface LoadedQueue { doc: QueueFileDocument; stored: StoredPreview[] }
 // A loaded queue file waiting for the Replace queue answer (the Queue was not empty).
-const pendingDoc = ref<QueueFileDocument | null>(null)
+const pendingDoc = shallowRef<LoadedQueue | null>(null)
 
 /** Take the file the picker returned and reset the input, so the same file can be picked again. */
 function takePickedFile(event: Event): File | undefined {
@@ -365,13 +372,26 @@ async function onQueueFileChosen(event: Event) {
     return
   }
   fileError.value = null
-  if (items.value.length > 0) pendingDoc.value = result.doc
-  else loadDocument(result.doc)
+  const ids = result.doc.items.flatMap((i) => i.previewId ?? [])
+  const loaded = { doc: result.doc, stored: await lookUpPreviews(ids) ?? [] }
+  if (items.value.length > 0) pendingDoc.value = loaded
+  else replaceQueue(loaded)
 }
 function onConfirmReplace() {
-  const doc = pendingDoc.value
+  const loaded = pendingDoc.value
   pendingDoc.value = null
-  if (doc) confirmLeavingEdit(true, () => loadDocument(doc))
+  if (loaded) confirmLeavingEdit(true, () => replaceQueue(loaded))
+}
+/** Load a queue file, and say how many of its items have lost the audio of their Preview. */
+function replaceQueue({ doc, stored }: LoadedQueue) {
+  const lost = loadDocument(doc, stored)
+  if (lost === 0) return
+  toast.add({
+    title: t('shell.generate.queueLoaded.title', doc.items.length),
+    description: t('shell.generate.queueLoaded.lost', lost),
+    color: 'neutral',
+    icon: 'i-lucide-info',
+  })
 }
 
 /** A batch file that cannot be used: the reason, then where in the file, if known. */

@@ -1,8 +1,9 @@
-import type { Ref } from 'vue'
+import { markRaw, type Ref } from 'vue'
 import { wavHeader } from '#core/client'
 import { useGatewayStatus } from './useGatewayStatus'
 import { extractApiError, extractApiErrorCode, speechKey, speechRequest, type SpeechRequest } from './useGeneration'
-import type { QueueItem } from './queueItem'
+import type { PreviewAudio, QueueItem } from './queueItem'
+import { lookUpPreviews, storedPreviewUrl } from './storedPreviews'
 
 /** What the Preview button does next; `loading` waits for the Gateway. */
 export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'
@@ -10,7 +11,7 @@ export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'
 /** The Preview of one text: the unsent one, or that of the Queue item being edited. */
 interface Slot {
   /** The last audio made, and the request it answers: it is the Preview of nothing else. */
-  audio?: { key: string; blob: Blob }
+  audio?: { key: string; preview: PreviewAudio }
   /** The request it was last shown with; it stays while the slot is set aside. */
   key?: string
   loading: boolean
@@ -22,31 +23,38 @@ const emptySlot = (): Slot => shallowReactive({ loading: false, error: '' })
 const playable = (blob: Blob, format: string) =>
   format === 'pcm' ? new Blob([wavHeader(blob.size), blob], { type: 'audio/wav' }) : blob
 
-async function requestPreview(request: SpeechRequest): Promise<Blob> {
+/** Have the Preview of a request made, and stored for the Queue item with this id. */
+async function requestPreview(request: SpeechRequest, itemId: string): Promise<PreviewAudio> {
   // Not $fetch: asked for a Blob, it hands over the error envelope as one too.
   const response = await fetch('/api/previews', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(request),
+    body: JSON.stringify({ ...request, itemId }),
   })
-  if (response.ok) return response.blob()
+  if (response.ok) {
+    // Without an id it could not be stored; it plays all the same.
+    return markRaw({ id: response.headers.get('X-Preview-Id') ?? undefined, blob: await response.blob() })
+  }
   throw Object.assign(new Error(response.statusText), { data: await response.json().catch(() => undefined) })
 }
 
 /**
- * The **Preview** (pcsontos/issue-tracker#203) of what the Composer shows, kept in memory only.
+ * The **Preview** (pcsontos/issue-tracker#203) of what the Composer shows.
  * `request` is what generating the shown text would send, `editedId` and `editedItem` the Queue item
- * it belongs to, if any, and `player` the page's audio element. While `quiet()`, a finished Preview
- * does not start by itself.
+ * it belongs to, if any, `unsentId` the id the unsent text will have in the Queue, and `player` the
+ * page's audio element. While `quiet()`, a finished Preview does not start by itself. `gone` is the
+ * error of a stored Preview that is no longer there.
  */
 export function usePreview(options: {
   request: Ref<SpeechRequest>
   editedId: Ref<string | undefined>
   editedItem: Ref<QueueItem | undefined>
+  unsentId: Ref<string>
   player: Ref<HTMLAudioElement | null>
   quiet: () => boolean
+  gone: () => string
 }) {
-  const { request, editedId, editedItem, player, quiet } = options
+  const { request, editedId, editedItem, unsentId, player, quiet, gone } = options
   const gateway = useGatewayStatus()
 
   const unsent = emptySlot()
@@ -66,25 +74,39 @@ export function usePreview(options: {
    * the last one made, or the one the edited item already has.
    */
   const audio = computed(() => {
-    if (slot.value.audio?.key === key.value) return slot.value.audio.blob
+    if (slot.value.audio?.key === key.value) return slot.value.audio.preview
     const item = editedItem.value
     return item?.audio && speechKey(speechRequest(item)) === key.value ? item.audio : undefined
   })
 
   let url = ''
+  let starts = 0
   async function play() {
-    if (!player.value || !audio.value) return
+    const preview = audio.value
+    if (!player.value || !preview) return
     URL.revokeObjectURL(url)
-    const started = (url = URL.createObjectURL(playable(audio.value, request.value.format)))
-    // A new source starts from the beginning.
-    player.value.src = started
+    url = preview.blob ? URL.createObjectURL(playable(preview.blob, request.value.format)) : ''
+    const start = ++starts
+    // A new source starts from the beginning. A stored one is fetched now, playable as it comes.
+    player.value.src = url || storedPreviewUrl(preview.id!)
     playing.value = true
     try {
       await player.value.play()
-    } catch {
+    } catch (e) {
       // Refused by the browser, or stopped before it began; a later start is not this one's to end.
-      if (url === started) playing.value = false
+      if (starts !== start) return
+      playing.value = false
+      if (!preview.blob && (e as Error).name === 'NotSupportedError') await onUnplayable(preview)
     }
+  }
+  /** A stored Preview did not load. If the server no longer has it, the item gives it up. */
+  async function onUnplayable(preview: PreviewAudio) {
+    const target = slot.value
+    const item = editedItem.value
+    const found = await lookUpPreviews([preview.id!])
+    const lost = found?.length === 0
+    if (lost && item?.audio === preview) item.audio = undefined
+    if (slot.value === target) target.error = lost ? gone() : extractApiError(undefined)
   }
   function stop() {
     playing.value = false
@@ -102,7 +124,7 @@ export function usePreview(options: {
     target.loading = true
     target.error = ''
     try {
-      target.audio = { key: requestKey, blob: await requestPreview(request.value) }
+      target.audio = { key: requestKey, preview: await requestPreview(request.value, editedId.value ?? unsentId.value) }
       gateway.reportGeneration({ ok: true })
       if (slot.value === target && key.value === requestKey && !quiet()) void play()
     } catch (e) {
@@ -117,7 +139,10 @@ export function usePreview(options: {
   /** The button's press. */
   function press() {
     if (state.value === 'stop') stop()
-    else if (state.value === 'play') void play()
+    else if (state.value === 'play') {
+      slot.value.error = ''
+      void play()
+    }
     else if (state.value === 'generate') void generate()
   }
 

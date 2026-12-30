@@ -1,0 +1,73 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PreviewStore } from '../../src/core/previews/preview-store'
+
+// pcsontos/issue-tracker#276: which stored Previews there are, and playing one. Runs the real route
+// handlers over a real store; only what Nitro auto-imports is replaced.
+
+let dir: string
+let store: PreviewStore
+vi.mock('../../server/utils/container', () => ({ getPreviewStore: () => store }))
+
+interface FakeEvent { body?: unknown; id?: string; headers: Record<string, string>; node: { res: { statusCode: number } } }
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('readBody', async (event: FakeEvent) => event.body)
+vi.stubGlobal('getRouterParam', (event: FakeEvent) => event.id)
+vi.stubGlobal('setResponseHeader', (event: FakeEvent, name: string, value: string) => {
+  event.headers[name] = value
+})
+afterAll(() => vi.unstubAllGlobals())
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'echorecall-previews-'))
+  store = new PreviewStore(dir)
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+async function call(route: unknown, given: Partial<FakeEvent>) {
+  const event: FakeEvent = { headers: {}, node: { res: { statusCode: 200 } }, ...given }
+  const answer = await (route as (event: FakeEvent) => Promise<unknown>)(event)
+  return { status: event.node.res.statusCode, type: event.headers['Content-Type'], answer }
+}
+const lookup = async (body: unknown) => call((await import('../../server/api/previews/lookup.post')).default, { body })
+const play = async (id: string) => call((await import('../../server/api/previews/[id]/audio.get')).default, { id })
+const request = { text: 'Jó napot!', voiceId: 'nova', model: 'tts-1', format: 'mp3', speed: 1.25 }
+
+describe('POST /api/previews/lookup', () => {
+  it('answers with what the Previews it has were made from, and skips every other id', async () => {
+    const kept = await store.save(request, Buffer.from('a'))
+    const { status, answer } = await lookup({ ids: ['11111111-2222-4333-8444-555555555555', kept, '../echorecall.db', 5, null] })
+    expect(status).toBe(200)
+    expect(answer).toEqual({ previews: [expect.objectContaining({ id: kept, ...request })] })
+  })
+
+  it('does not count a Preview whose file is gone', async () => {
+    const id = await store.save(request, Buffer.from('a'))
+    await rm(join(dir, 'previews', `${id}.mp3`))
+    expect((await lookup({ ids: [id] })).answer).toEqual({ previews: [] })
+  })
+
+  it.each([[undefined], [{}], [{ ids: 'x' }]])('answers %j with none', async (body) => {
+    expect(await lookup(body)).toMatchObject({ status: 200, answer: { previews: [] } })
+  })
+})
+
+describe('GET /api/previews/:id/audio', () => {
+  it('answers with the stored audio', async () => {
+    const id = await store.save(request, Buffer.from('the-audio'))
+    expect(await play(id)).toEqual({ status: 200, type: 'audio/mpeg', answer: Buffer.from('the-audio') })
+  })
+
+  it('makes PCM playable as WAV', async () => {
+    const id = await store.save({ ...request, format: 'pcm' }, Buffer.from('the-audio'))
+    const { type, answer } = await play(id)
+    expect(type).toBe('audio/wav')
+    expect((answer as Buffer).toString('latin1')).toMatch(/^RIFF.*the-audio$/s)
+  })
+
+  it.each(['11111111-2222-4333-8444-555555555555', '../../echorecall.db', ''])('refuses the id "%s"', async (id) => {
+    expect(await play(id)).toMatchObject({ status: 404, answer: { error: { code: 'PREVIEW_NOT_FOUND' } } })
+  })
+})

@@ -1,6 +1,6 @@
 import { MAX_AUDIO_BYTES, UploadTooLargeError, checkSpeech, effectiveSpeed, generateSpeech } from '#core'
 import type { Format, Metadata, Model } from '#core'
-import { getLibraryService, getTtsProvider } from '../utils/container'
+import { getLibraryService, getPreviewStore, getTtsProvider } from '../utils/container'
 import { respondError } from '../utils/errors'
 import { toGenerationDto } from '../utils/serialize'
 
@@ -12,6 +12,8 @@ interface GenerationBody {
   speed?: number
   instructions?: string
   metadata?: Metadata
+  /** The stored Preview that becomes the Recording (pcsontos/issue-tracker#276). */
+  previewId?: unknown
 }
 
 /** What the values and Tags may add to the audio in one request. */
@@ -19,11 +21,14 @@ const REQUEST_OVERHEAD_BYTES = 1024 * 1024
 
 /**
  * The request, and the audio of a Queue item that carries its Preview's
- * (pcsontos/issue-tracker#262): that one is a form with the JSON in `request` and the file in `audio`.
+ * (pcsontos/issue-tracker#262): the stored one it names, else, for a Preview that could not be
+ * stored, a form with the JSON in `request` and the file in `audio`.
  */
 async function readRequest(event: Parameters<typeof readFormData>[0]): Promise<{ body?: GenerationBody; audio?: Buffer }> {
   if (!getRequestHeader(event, 'content-type')?.startsWith('multipart/form-data')) {
-    return { body: await readBody<GenerationBody>(event) }
+    const body = await readBody<GenerationBody>(event)
+    if (body?.previewId === undefined) return { body }
+    return { body, audio: (await getPreviewStore().readAudio(body.previewId)).bytes }
   }
   if (Number(getRequestHeader(event, 'content-length')) > MAX_AUDIO_BYTES + REQUEST_OVERHEAD_BYTES) {
     throw new UploadTooLargeError(MAX_AUDIO_BYTES)

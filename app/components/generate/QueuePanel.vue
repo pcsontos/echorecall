@@ -72,10 +72,10 @@ const allState = computed<boolean | 'indeterminate'>(() =>
 )
 
 // Sortable reorders this mirror (same row objects as props.items); re-mirrored when
-// the page changes the id order.
+// the page changes the id order, or loads a queue file: its items can have the ids of those replaced.
 const rows = ref<QueueItem[]>([...props.items])
 watch(
-  () => props.items.map((i) => i.clientId).join(','),
+  [() => props.items, () => props.items.map((i) => i.clientId).join(',')],
   () => { rows.value = [...props.items] },
 )
 

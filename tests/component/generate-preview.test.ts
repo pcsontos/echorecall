@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, readBody, setResponseStatus } from 'h3'
+import { defineEventHandler, readBody, setResponseHeader, setResponseStatus } from 'h3'
 import App from '~/app.vue'
 import { useRouter, useToast } from '#imports'
 import { pickOption } from './select-menu'
@@ -39,11 +39,37 @@ let refusal: string | undefined
 registerEndpoint('/api/previews', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
-    requested.push(await readBody(event))
+    const { itemId, ...request } = await readBody(event)
+    requested.push(request)
     await gate
-    if (refusal === undefined) return audio
+    if (refusal === undefined) {
+      if (storing) {
+        const id = uuid(stored.length + 1)
+        stored.push({ id, itemId, ...request })
+        setResponseHeader(event, 'X-Preview-Id', id)
+      }
+      return audio
+    }
     setResponseStatus(event, 502)
     return { error: { code: 'PROVIDER_UNAVAILABLE', message: refusal } }
+  }),
+})
+/** Whether the server can store Previews; the ones it has, and the ids it was asked about. */
+let storing: boolean
+let stored: Record<string, unknown>[]
+let lookups: string[][]
+let lookupFails: boolean
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+registerEndpoint('/api/previews/lookup', {
+  method: 'POST',
+  handler: defineEventHandler(async (event) => {
+    const { ids } = await readBody(event)
+    lookups.push(ids)
+    if (lookupFails) {
+      setResponseStatus(event, 500)
+      return {}
+    }
+    return { previews: stored.filter((p) => ids.includes(p.id)) }
   }),
 })
 /** The requests to save a Recording; `audio` is the text of the audio that came along, if any. */
@@ -58,7 +84,12 @@ registerEndpoint('/api/generations', {
     if (form instanceof FormData) {
       generated.push({ ...JSON.parse(form.get('request') as string), audio: await (form.get('audio') as File).text() })
     } else {
-      generated.push(await readBody(event))
+      const body = await readBody(event)
+      generated.push(body)
+      if (body.previewId && !stored.some((p) => p.id === body.previewId)) {
+        setResponseStatus(event, 404)
+        return { error: { code: 'PREVIEW_NOT_FOUND', message: 'The Preview is no longer available.' } }
+      }
     }
     if (saveRefusal === undefined) return { id: `gen-${generated.length}` }
     setResponseStatus(event, 502)
@@ -78,6 +109,8 @@ const sounding = new Set<HTMLMediaElement>()
 /** When set, the browser refuses to start a sound. */
 let playRefused: boolean
 let starts: number
+/** When set, the browser cannot load the sound. */
+let playError: string | undefined
 let blobs: Blob[]
 
 // Vue leaves a browser's Blob as it is; happy-dom's has no tag to be told by, and would be proxied.
@@ -88,6 +121,11 @@ beforeEach(async () => {
   catalog = fullCatalog()
   catalogGate = undefined
   requested = []
+  storing = false
+  stored = []
+  lookups = []
+  lookupFails = false
+  playError = undefined
   audio = 'the-audio'
   generated = []
   gate = undefined
@@ -102,6 +140,7 @@ beforeEach(async () => {
   })
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLMediaElement) {
     if (playRefused) throw new DOMException('no gesture', 'NotAllowedError')
+    if (playError) throw new DOMException('no source', playError)
     starts++
     sounding.add(this)
     this.dispatchEvent(new Event('play'))
@@ -679,7 +718,7 @@ describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-trac
     expect(marks()).toEqual([false, true])
   })
 
-  it('writes no audio into a saved queue file; its items load without', async () => {
+  it('writes nothing about a Preview that could not be stored into a saved queue file; its item loads without', async () => {
     await addPreviewed('Jó napot!')
     let href = ''
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
@@ -688,13 +727,207 @@ describe('Queue: a Queue item with the audio of its Preview (pcsontos/issue-trac
     w.findComponent({ name: 'QueuePanel' }).vm.$emit('save-queue')
     await settle()
     const file = decodeURIComponent(href.split(',')[1]!)
-    expect(Object.keys(JSON.parse(file).items[0]).sort()).toEqual(['format', 'metadata', 'model', 'source', 'speed', 'text', 'voiceId'])
+    expect(Object.keys(JSON.parse(file).items[0]).sort()).toEqual(['format', 'id', 'metadata', 'model', 'source', 'speed', 'text', 'voiceId'])
 
     w.findComponent({ name: 'QueuePanel' }).vm.$emit('clear')
     await settle()
     Object.defineProperty(get('queue-file-input').element, 'files', { configurable: true, value: [new File([file], 'queue.json')] })
     await get('queue-file-input').trigger('change')
     await settle()
+    expect(marks()).toEqual([false])
+  })
+})
+
+describe('Queue file: Previews stored on the server (pcsontos/issue-tracker#276)', () => {
+  beforeEach(() => {
+    storing = true
+  })
+
+  const panel = () => w.findComponent({ name: 'QueuePanel' })
+  async function emit(event: string) {
+    panel().vm.$emit(event)
+    await settle()
+  }
+  async function add(text: string, preview = true) {
+    await type(text)
+    if (preview) await press()
+    await click('add-text-submit')
+  }
+  /** Save the Queue; returns the file's items. */
+  async function save(): Promise<Record<string, unknown>[]> {
+    let href = ''
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      href = this.href
+    })
+    await emit('save-queue')
+    spy.mockRestore()
+    return JSON.parse(decodeURIComponent(href.split(',')[1]!)).items
+  }
+  async function load(items: Record<string, unknown>[]) {
+    const file = new File([JSON.stringify({ schema: 'echorecall.queue', version: 1, items })], 'queue.json')
+    Object.defineProperty(get('queue-file-input').element, 'files', { configurable: true, value: [file] })
+    await get('queue-file-input').trigger('change')
+    await settle()
+  }
+  /** Reload the page: nothing is left in the browser. */
+  async function reload() {
+    w.unmount()
+    useToast().clear()
+    w = await mountSuspended(App, { route: '/generate', attachTo: document.body })
+    await settle()
+  }
+  async function run() {
+    await click('action-generate')
+    document.body.querySelector<HTMLElement>('[data-test="progress-close"]')!.click()
+    await settle()
+  }
+  const marks = () => all('queue-row').map((row) => row.find('[data-test="queue-row-audio"]').exists())
+  const toasts = () => useToast().toasts.value.map((toast) => `${toast.title} | ${toast.description}`)
+
+  it('gives a loaded item its audio back: one Gateway request in all, no audio transferred', async () => {
+    await add('Jó napot!')
+    const file = await save()
+    expect(file).toMatchObject([{ id: stored[0]!.itemId, previewId: uuid(1) }])
+    await reload()
+    await load(file)
+    expect(lookups).toEqual([[uuid(1)]])
+    expect(marks()).toEqual([true])
+    expect(get('queue-row-cost').text()).toBe('$0.00')
+    expect(toasts()).toEqual([])
+    expect(blobs).toHaveLength(1)
+
+    await click('queue-row-text')
+    expect(button()).toBe('play')
+    await press()
+    expect(button()).toBe('stop')
+    expect(get('preview-player').attributes('src')).toBe(`/api/previews/${uuid(1)}/audio`)
+    await click('edit-cancel')
+
+    await run()
+    expect(requested).toHaveLength(1)
+    expect(generated).toMatchObject([{ text: 'Jó napot!', previewId: uuid(1) }])
+    expect(all('queue-row')).toHaveLength(0)
+  })
+
+  it('makes a Preview for the item the text becomes, and for the one being edited', async () => {
+    await add('első')
+    await add('második')
+    await click('queue-row-text')
+    await type('első, másképp')
+    await press()
+    await click('edit-save')
+    const [first, second] = await save()
+    expect(first!.id).not.toBe(second!.id)
+    expect(stored.map((p) => p.itemId)).toEqual([first!.id, second!.id, first!.id])
+    expect(first!.previewId).toBe(uuid(3))
+  })
+
+  it('keeps the ids over saving and loading, but never gives two items the same one', async () => {
+    await add('első')
+    const [item] = await save()
+    await emit('clear')
+    await load([item!, item!, { ...item, id: '../x' }])
+    const again = await save()
+    expect(again[0]!.id).toBe(item!.id)
+    expect(new Set(again.map((i) => i.id)).size).toBe(3)
+    expect(marks()).toEqual([true, true, true])
+  })
+
+  it('loads items whose Preview is missing or does not match without audio, and says so once', async () => {
+    await add('első')
+    await add('második')
+    await add('harmadik')
+    await add('negyedik', false)
+    const file = await save()
+    await emit('clear')
+    stored.shift()
+    file[1]!.voiceId = 'coral'
+    await load(file)
+    expect(marks()).toEqual([false, false, true, false])
+    expect(toasts().at(-1)).toBe('4 tétel betöltve | 2 tétel hangja nem érhető el. Ezek generáláskor újra elkészülnek.')
+
+    await run()
+    expect(generated.map((g) => g.previewId)).toEqual([undefined, undefined, uuid(3), undefined])
+  })
+
+  it('loads the items without audio when the server cannot answer, or an id is malformed', async () => {
+    await add('első')
+    const file = await save()
+    await emit('clear')
+    lookupFails = true
+    await load(file)
+    expect(marks()).toEqual([false])
+    expect(toasts().at(-1)).toContain('1 tétel hangja nem érhető el.')
+
+    lookupFails = false
+    await emit('clear')
+    await load([{ ...file[0], previewId: { id: 5 } }])
+    expect(marks()).toEqual([false])
+  })
+
+  it('loads a file without Preview ids as before: no question to the server, no notification', async () => {
+    await load([{ text: 'régi', voiceId: 'nova', model: 'tts-1', format: 'mp3', speed: 1, metadata: {}, source: 'text' }])
+    expect(marks()).toEqual([false])
+    expect(lookups).toEqual([])
+    expect(toasts()).toEqual([])
+  })
+
+  it('says it only once the Queue is really replaced', async () => {
+    await add('első')
+    const file = await save()
+    stored = []
+    await load(file)
+    expect(toasts().join()).not.toContain('nem érhető el')
+    document.body.querySelector<HTMLElement>('[data-test="confirm-ok"]')!.click()
+    await settle()
+    expect(toasts().join()).toContain('nem érhető el')
+    expect(marks()).toEqual([false])
+  })
+
+  it('fails an item whose Preview disappeared after loading; it then shows its price and Retry generates it', async () => {
+    await add('Jó napot!')
+    const file = await save()
+    await emit('clear')
+    await load(file)
+    stored = []
+    await run()
+    expect(generated).toHaveLength(1)
+    expect(get('queue-row-error').text()).toBe('Az előhallgatás már nem érhető el.')
+    expect(marks()).toEqual([false])
+    expect(get('queue-row-cost').text()).not.toBe('$0.00')
+
+    await click('queue-row-retry')
+    expect(generated).toHaveLength(2)
+    expect(generated[1]).not.toHaveProperty('previewId')
+  })
+
+  it('sends the audio still in the browser if the stored one disappeared', async () => {
+    await add('Jó napot!')
+    stored = []
+    await run()
+    expect(generated).toMatchObject([{ previewId: uuid(1) }, { audio: 'the-audio' }])
+    expect(all('queue-row')).toHaveLength(0)
+    expect(requested).toHaveLength(1)
+  })
+
+  it('offers a new Preview when the stored one turns out to be gone on playing', async () => {
+    await add('Jó napot!')
+    const file = await save()
+    await emit('clear')
+    await load(file)
+    await click('queue-row-text')
+    playError = 'NotSupportedError'
+    // The server is only out of reach: the audio is not given up.
+    lookupFails = true
+    await press()
+    expect(button()).toBe('play')
+    expect(get('preview-error').exists()).toBe(true)
+
+    lookupFails = false
+    stored = []
+    await press()
+    expect(button()).toBe('generate')
+    expect(get('preview-error').text()).toContain('Az előhallgatás már nem érhető el.')
     expect(marks()).toEqual([false])
   })
 })

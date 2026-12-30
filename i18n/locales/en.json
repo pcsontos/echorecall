@@ -391,6 +391,7 @@
         "down": "Move down",
         "moved": "Moved to position {position} of {total}.",
         "hasAudio": "Audio ready",
+        "previewGone": "The preview is no longer available.",
         "status": {
           "queued": "Queued",
           "failed": "Failed"
@@ -463,6 +464,10 @@
         "pause": "Pause {name}",
         "today": "today, {time}",
         "loadError": "Recent recordings could not be loaded."
+      },
+      "queueLoaded": {
+        "title": "{count} item loaded | {count} items loaded",
+        "lost": "The audio of {count} item is not available. It will be made again when generated. | The audio of {count} items is not available. It will be made again when generated."
       },
       "replaceQueue": {
         "title": "Replace the current queue?",

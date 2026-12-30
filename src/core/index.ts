@@ -40,6 +40,9 @@ export type { AudioPropertiesReader, TagLibLike, AudioFileLike } from './library
 export { LibraryService } from './library/library-service'
 export type { SaveInput, SaveResult } from './library/library-service'
 
+// The Previews kept on the server.
+export { PreviewStore } from './previews/preview-store'
+
 // Multi-format tagging (AudioTagger port + taglib-wasm adapter + use-case).
 export type { AudioTagger, TagReader, TagResult } from './tagging/tagger'
 export { skippedFields, UNSUPPORTED_FIELDS } from './tagging/tagger'
@@ -48,6 +51,7 @@ export { TagLibAudioTagger } from './tagging/taglib-tagger'
 
 // MP3 encoding of raw speech audio (LAME in WASM).
 export { encodeMp3 } from './audio/encode-mp3'
+export { encodeWav } from './audio/pcm'
 
 // Naming (filesystem-safe slug + dated, collision-safe filename allocation).
 export { MAX_SLUG_LENGTH } from './naming/slug'
