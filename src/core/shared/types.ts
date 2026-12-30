@@ -155,6 +155,23 @@ export type RereadOutcome = 'updated' | 'unchanged' | 'unreadable'
 /** How many Recordings a Re-read of the whole Library left with each outcome. */
 export type RereadCounts = Record<RereadOutcome, number>
 
+/** How long and how much the Previews are kept: age in days, size in MB; 0 is no limit. */
+export interface PreviewLimits {
+  maxDays: number
+  maxMb: number
+}
+
+/** The limits, and the number and size of the Previews stored now. */
+export interface PreviewStorage extends PreviewLimits {
+  count: number
+  bytes: number
+}
+
+/** The state after a change of the limits; with a `toDelete` nothing has changed, it needs a yes first. */
+export interface PreviewLimitsChange extends PreviewStorage {
+  toDelete: number
+}
+
 /** Filter for a bulk-clean (FR-037); at least one key must be set (UI + service enforce it). */
 export interface BulkCleanFilter {
   /** Inclusive `createdAt` range bounds (ISO 8601). */

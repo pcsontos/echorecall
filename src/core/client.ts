@@ -5,6 +5,7 @@
 export * from './shared/types'
 export * from './shared/errors'
 export { isUuid } from './shared/uuid'
+export { isPreviewLimit, PREVIEW_MB } from './previews/limit-value'
 
 export {
   VOICES,

@@ -14,6 +14,7 @@ beforeEach(async () => {
   store = new PreviewStore(dir)
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(dir, { recursive: true, force: true })
 })
@@ -42,5 +43,67 @@ describe('PreviewStore', () => {
     await rm(join(dir, 'previews', `${id}.mp3`))
     vi.spyOn(FileAudioStore.prototype, 'existsAtSync').mockReturnValue(true)
     await expect(store.readAudio(id)).rejects.toEqual(gone)
+  })
+})
+
+// pcsontos/issue-tracker#277
+describe('the limits of the PreviewStore', () => {
+  const none = { maxDays: 0, maxMb: 0 }
+  const now = new Date('2026-12-30T12:00:00.000Z')
+  /** Store a Preview of this many bytes, made this many days ago. */
+  async function saved(daysAgo: number, bytes = 1) {
+    vi.useFakeTimers({ toFake: ['Date'], now: now.getTime() - daysAgo * 86_400_000 })
+    const id = await store.save(input, Buffer.alloc(bytes))
+    vi.setSystemTime(now)
+    return id
+  }
+  const kept = (ids: string[]) => store.find(ids).map(({ id }) => id)
+
+  it('delete nothing while both are 0', async () => {
+    const ids = [await saved(5000, 3_000_000), await saved(0)]
+    expect(store.countOver(none)).toBe(0)
+    await store.cleanUp(none)
+    expect(kept(ids)).toEqual(ids)
+  })
+
+  it('delete what is older than the age limit, audio and row', async () => {
+    const [older, limit, newer] = [await saved(15.01), await saved(15), await saved(1)]
+    expect(store.countOver({ ...none, maxDays: 15 })).toBe(1)
+    await store.cleanUp({ ...none, maxDays: 15 })
+    expect(kept([older, limit, newer])).toEqual([limit, newer])
+    expect((await readdir(join(dir, 'previews'))).sort()).toEqual([`${limit}.mp3`, `${newer}.mp3`].sort())
+  })
+
+  it('delete the oldest until the rest fits in the size limit', async () => {
+    // Stored in another order than made: the time decides.
+    const newest = await saved(1, 1_000_000)
+    const oldest = await saved(3, 1_000_000)
+    const middle = await saved(2, 1_000_000)
+    expect(store.countOver({ ...none, maxMb: 3 })).toBe(0)
+    expect(store.countOver({ ...none, maxMb: 2 })).toBe(1)
+    await store.cleanUp({ ...none, maxMb: 2 })
+    expect(kept([oldest, middle, newest])).toEqual([middle, newest])
+  })
+
+  it('keep the newest Preview even when it is larger than the size limit alone', async () => {
+    const [older, newest] = [await saved(1), await saved(0, 1_000_001)]
+    await store.cleanUp({ ...none, maxMb: 1 })
+    expect(kept([older, newest])).toEqual([newest])
+  })
+
+  it('each delete on their own', async () => {
+    const ids = [await saved(20, 1), await saved(3, 1_000_000), await saved(2, 1_000_000)]
+    expect(store.countOver({ maxDays: 15, maxMb: 1 })).toBe(2)
+    await store.cleanUp({ maxDays: 15, maxMb: 1 })
+    expect(kept(ids)).toEqual([ids[2]])
+  })
+
+  it('count only the Previews with their audio in place', async () => {
+    const gone = await saved(20, 5)
+    await saved(20, 7)
+    expect(store.usage()).toEqual({ count: 2, bytes: 12 })
+    await rm(join(dir, 'previews', `${gone}.mp3`))
+    expect(store.usage()).toEqual({ count: 1, bytes: 7 })
+    expect(store.countOver({ ...none, maxDays: 1 })).toBe(1)
   })
 })
