@@ -2,6 +2,7 @@ import { generateSpeech, type GenerationInput } from '#core'
 import { contentTypeFor } from '../utils/audio-response'
 import { getPreviewStore, getTtsProvider } from '../utils/container'
 import { respondError } from '../utils/errors'
+import { runPreviewCleanup } from '../utils/preview-cleanup'
 
 /**
  * A Preview (pcsontos/issue-tracker#203): the speech alone, without Tags. It is stored for later
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
     const bytes = await generateSpeech(getTtsProvider(), input)
     try {
       setResponseHeader(event, 'X-Preview-Id', await getPreviewStore().save(input, bytes, itemId))
+      await runPreviewCleanup()
     } catch (err) {
       // It is paid for: it still plays.
       console.error('[previews] The Preview could not be stored:', err)

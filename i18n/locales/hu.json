@@ -685,6 +685,32 @@
           "cancel": "Mégse"
         }
       },
+      "previews": {
+        "nav": "Előhallgatás",
+        "title": "Előhallgatás",
+        "description": "Az előhallgatások a szerveren maradnak, amíg egy korlát nem törli őket. A felvételeket nem érinti.",
+        "days": {
+          "label": "Megőrzési idő",
+          "hint": "A hang elkészültétől számítva.",
+          "unit": "nap"
+        },
+        "mb": {
+          "label": "Legnagyobb tárhely",
+          "hint": "Ha betelik, a legrégebbi előhallgatások törlődnek először.",
+          "unit": "MB"
+        },
+        "zeroHint": "A 0 azt jelenti: soha nem töröl.",
+        "invalid": "Egész számot adj meg, 0 vagy nagyobb.",
+        "storedLabel": "Jelenleg tárolva",
+        "stored": "{count} előhallgatás · {size} MB",
+        "loadError": "Nem sikerült betölteni a beállítást.",
+        "confirm": {
+          "title": "{count} előhallgatás törlődik. Folytatod?",
+          "message": "Túlmennek az új korláton, és nem állíthatók vissza. A felvételeid megmaradnak.",
+          "confirm": "Törlés",
+          "cancel": "Mégse"
+        }
+      },
       "library": {
         "nav": "Könyvtár",
         "title": "Könyvtár",

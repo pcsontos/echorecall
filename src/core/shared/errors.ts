@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'INVALID_FORMAT'
   | 'INVALID_FILENAME'
   | 'INVALID_BASE_URL'
+  | 'INVALID_PREVIEW_LIMIT'
   | 'NO_BASE_URL'
   | 'UPLOAD_TOO_LARGE'
   | 'NO_API_KEY'
@@ -77,6 +78,12 @@ export class InvalidFilenameError extends DomainError {
 export class InvalidBaseUrlError extends DomainError {
   constructor(message = 'Enter an absolute http:// or https:// URL.') {
     super('INVALID_BASE_URL', message)
+  }
+}
+
+export class InvalidPreviewLimitError extends DomainError {
+  constructor() {
+    super('INVALID_PREVIEW_LIMIT', 'A limit must be a whole number, 0 or larger.')
   }
 }
 

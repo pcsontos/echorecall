@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { FileStamp } from './repository'
@@ -41,6 +41,11 @@ export class FileAudioStore {
    */
   existsAtSync(relPath: string): boolean {
     return existsSync(this.abs(relPath))
+  }
+
+  /** The file's size in bytes; `undefined` when it is missing. */
+  sizeAtSync(relPath: string): number | undefined {
+    return statSync(this.abs(relPath), { throwIfNoEntry: false })?.size
   }
 
   /** Move/rename an artifact; creates the destination directory if needed. */

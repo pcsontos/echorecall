@@ -685,6 +685,32 @@
           "cancel": "Cancel"
         }
       },
+      "previews": {
+        "nav": "Previews",
+        "title": "Previews",
+        "description": "Previews stay on the server until a limit deletes them. Recordings are not affected.",
+        "days": {
+          "label": "Keep for",
+          "hint": "Counted from when the audio was made.",
+          "unit": "days"
+        },
+        "mb": {
+          "label": "Maximum size",
+          "hint": "When it is full, the oldest Previews are deleted first.",
+          "unit": "MB"
+        },
+        "zeroHint": "0 means never delete.",
+        "invalid": "Enter a whole number, 0 or larger.",
+        "storedLabel": "Stored now",
+        "stored": "{count} Preview · {size} MB | {count} Previews · {size} MB",
+        "loadError": "Could not load the setting.",
+        "confirm": {
+          "title": "{count} Preview will be deleted. Continue? | {count} Previews will be deleted. Continue?",
+          "message": "What is over the new limit cannot be restored. Your Recordings stay.",
+          "confirm": "Delete",
+          "cancel": "Cancel"
+        }
+      },
       "library": {
         "nav": "Library",
         "title": "Library",

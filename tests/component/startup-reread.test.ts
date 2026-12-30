@@ -299,10 +299,10 @@ describe('the switch in Settings → Library', () => {
   const toggle = (w: VueWrapper) => w.find('section#library [role="switch"]')
   const saveState = (w: VueWrapper) => w.find('[data-test="settings-save-status"]').attributes('data-state')
 
-  it('stands between Defaults and Appearance, named and described', async () => {
+  it('stands between Previews and Appearance, named and described', async () => {
     const w = await openApp('/settings')
-    expect(w.findAll('[data-test="settings"] nav a').map((a) => a.text())).toEqual(['Kapcsolat', 'Alapértékek', 'Könyvtár', 'Megjelenés'])
-    expect(w.findAll('[data-test="settings"] section').map((s) => s.attributes('id'))).toEqual(['connection', 'defaults', 'library', 'appearance'])
+    expect(w.findAll('[data-test="settings"] nav a').map((a) => a.text())).toEqual(['Kapcsolat', 'Alapértékek', 'Előhallgatás', 'Könyvtár', 'Megjelenés'])
+    expect(w.findAll('[data-test="settings"] section').map((s) => s.attributes('id'))).toEqual(['connection', 'defaults', 'previews', 'library', 'appearance'])
     const text = (attribute: string) => document.getElementById(toggle(w).attributes(attribute)!)?.textContent?.trim()
     expect(text('aria-labelledby')).toBe('Tagek újrabeolvasása indításkor')
     expect(text('aria-describedby')).toBe('Induláskor ellenőrzi a könyvtár fájljait, és frissíti a kívülről szerkesztett tageket.')

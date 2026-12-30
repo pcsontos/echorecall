@@ -4,7 +4,7 @@ import Database from 'better-sqlite3'
 import { FileAudioStore } from '../library/audio-store'
 import { PreviewNotFoundError } from '../shared/errors'
 import { newId } from '../shared/ids'
-import type { Format } from '../shared/types'
+import type { Format, PreviewLimits, PreviewStorage } from '../shared/types'
 import { isUuid } from '../shared/uuid'
 import type { GenerationInput } from '../tts/generate'
 
@@ -15,6 +15,11 @@ export interface StoredPreview extends GenerationInput {
   format: Format
   createdAt: string
 }
+
+type PreviewFile = Pick<StoredPreview, 'id' | 'format' | 'createdAt'> & { bytes: number }
+
+const DAY_MS = 86_400_000
+const MB = 1_000_000
 
 const pathOf = ({ id, format }: Pick<StoredPreview, 'id' | 'format'>) => `previews/${id}.${format}`
 
@@ -99,5 +104,53 @@ export class PreviewStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new PreviewNotFoundError()
       throw err
     }
+  }
+
+  /** The number and size of the Previews there are. */
+  usage(): Pick<PreviewStorage, 'count' | 'bytes'> {
+    const files = this.files()
+    return { count: files.length, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0) }
+  }
+
+  /** How many Previews `cleanUp` would delete with these limits. */
+  countOver(limits: PreviewLimits): number {
+    return this.over(limits).length
+  }
+
+  /** Delete the Previews over the limits, audio and row together. */
+  async cleanUp(limits: PreviewLimits): Promise<void> {
+    const remove = this.db.prepare('DELETE FROM previews WHERE id = ?')
+    for (const preview of this.over(limits)) {
+      // The audio first: a row without it counts as no Preview, a file without its row would stay for good.
+      await this.audio.deleteAt(pathOf(preview))
+      remove.run(preview.id)
+    }
+  }
+
+  /**
+   * The Previews over the age limit, and of the others the oldest ones that do not fit in the size
+   * limit. The newest one is not deleted for its size, even when it is larger than the limit alone.
+   */
+  private over({ maxDays, maxMb }: PreviewLimits): PreviewFile[] {
+    if (!maxDays && !maxMb) return []
+    const oldest = Date.now() - maxDays * DAY_MS
+    let size = 0
+    return this.files().filter(({ createdAt, bytes }, index) => {
+      if (maxDays && Date.parse(createdAt) < oldest) return true
+      size += bytes
+      return maxMb > 0 && index > 0 && size > maxMb * MB
+    })
+  }
+
+  /** Every Preview with its audio in place, the newest first. */
+  // ponytail: asks the file system for each size; keep the size in the table if there are ever 100,000s.
+  private files(): PreviewFile[] {
+    const rows = this.db
+      .prepare('SELECT id, format, created_at AS createdAt FROM previews ORDER BY created_at DESC, rowid DESC')
+      .all() as Omit<PreviewFile, 'bytes'>[]
+    return rows.flatMap((row) => {
+      const bytes = this.audio.sizeAtSync(pathOf(row))
+      return bytes === undefined ? [] : [{ ...row, bytes }]
+    })
   }
 }

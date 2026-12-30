@@ -42,6 +42,7 @@ export type { SaveInput, SaveResult } from './library/library-service'
 
 // The Previews kept on the server.
 export { PreviewStore } from './previews/preview-store'
+export { changePreviewLimits, cleanUpPreviews, getPreviewStorage } from './previews/preview-limits'
 
 // Multi-format tagging (AudioTagger port + taglib-wasm adapter + use-case).
 export type { AudioTagger, TagReader, TagResult } from './tagging/tagger'

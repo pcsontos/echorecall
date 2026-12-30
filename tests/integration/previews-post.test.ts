@@ -15,6 +15,7 @@ let dir: string
 let store: PreviewStore
 vi.mock('../../server/utils/container', () => ({
   getPreviewStore: () => store,
+  getAppConfigRepository: () => ({ get: () => undefined }),
   getTtsProvider: (): TtsProvider => ({
     async synthesize(input) {
       asked.push(input)
