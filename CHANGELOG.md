@@ -2,6 +2,37 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.5.0 — December 31, 2026
+
+Previews are now kept on the server, so a saved Queue gets its audio back when you
+load it. Settings lets you limit how much is kept.
+
+### ✨ New Features
+
+- **A loaded Queue keeps its audio**: Save the Queue, and after loading the file the
+  items you made a Preview of can be played again and count as $0.00. Generating
+  them uses the audio you heard, without paying for it twice. If some of that audio
+  is no longer available, a message says for how many items; those are generated as
+  usual. The audio itself is not in the file, so this works only with the
+  EchoRecall server that made it, and only for Queues saved from this version on.
+- **Limit the stored Previews**: The new Previews section in Settings shows how many
+  Previews are stored and how much space they take. You can limit them by age in
+  days and by size in MB, where 0 means never delete. If a new limit would delete
+  Previews, EchoRecall asks first; after that it deletes without asking.
+- **Delete Previews after generating**: With this switch in the same section, a run
+  deletes the Previews of the items it made a Recording of. It is off by default.
+  A Queue file saved earlier then loads those items without audio.
+
+### ⚠️ Changes
+
+- **Previews take up disk space**: Every Preview is stored in the `previews/` folder
+  of the data folder, and nothing is deleted until you set a limit or turn on the
+  switch. Until now Previews were never stored. Recordings are not affected by
+  either setting.
+- **Adding a text waits for its Preview**: While the Preview of a text is being made,
+  that text cannot be added to the Queue. Until now it was added without the audio
+  and paid for twice.
+
 ## v2.4.0 — December 30, 2026
 
 Longer Queues are easier to work with: move items with arrows, correct them one
