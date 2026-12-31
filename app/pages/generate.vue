@@ -159,7 +159,7 @@ const {
 const previewGone = () => t('shell.generate.queue.previewGone')
 
 // --- Running a Generate (#123) -----------------------------------------------------
-const { generating, progress, generateAll, requestCancel, reset } = useGeneration({ previewGone })
+const { generating, progress, generateAll, requestCancel, reset } = useGeneration({ previewGone, queue: () => items.value })
 // "Number from": the first track number of the run (session-only).
 const startTrack = ref(1)
 // The generation dialog shows the run's items and stays open on the summary until the
@@ -379,9 +379,13 @@ async function onQueueFileChosen(event: Event) {
   }
   fileError.value = null
   const ids = result.doc.items.flatMap((i) => i.previewId ?? [])
-  const loaded = { doc: result.doc, stored: await lookUpPreviews(ids) ?? [] }
-  // A run started meanwhile takes its items out of the Queue by id, and the loaded ones can have the same.
-  await runOver()
+  const loaded: LoadedQueue = { doc: result.doc, stored: [] }
+  // A run takes its items out of the Queue by id, and the loaded ones can have the same; it can also
+  // delete Previews (pcsontos/issue-tracker#278). So the server is asked again after one started meanwhile.
+  do {
+    await runOver()
+    loaded.stored = await lookUpPreviews(ids) ?? []
+  } while (dialogOpen.value)
   // Another file was picked since: that one counts.
   if (pick !== queueFilePicks) return
   if (items.value.length > 0) pendingDoc.value = loaded

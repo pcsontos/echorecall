@@ -161,13 +161,15 @@ export interface PreviewLimits {
   maxMb: number
 }
 
-/** The limits, and the number and size of the Previews stored now. */
+/** What is kept, and the number and size of the Previews stored now. */
 export interface PreviewStorage extends PreviewLimits {
+  /** Whether a Preview is deleted once a Recording is made of it. */
+  deleteGenerated: boolean
   count: number
   bytes: number
 }
 
-/** The state after a change of the limits; with a `toDelete` nothing has changed, it needs a yes first. */
+/** The state after a change of the limits; with a `toDelete` no limit has changed, it needs a yes first. */
 export interface PreviewLimitsChange extends PreviewStorage {
   toDelete: number
 }

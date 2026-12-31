@@ -9,11 +9,12 @@ import SettingsPage from '~/pages/settings.vue'
 const { useColorModeMock } = vi.hoisted(() => ({ useColorModeMock: vi.fn() }))
 mockNuxtImport('useColorMode', () => useColorModeMock)
 
-let state: { maxDays: number; maxMb: number; count: number; bytes: number }
+let state: { maxDays: number; maxMb: number; deleteGenerated: boolean; count: number; bytes: number }
 /** How many Previews the next limit would delete. */
 let toDelete = 0
 let loadFails = false
 let saveFails = false
+let firstSaveFails = false
 /** When set, the first save waits for it. */
 let saveGate: Promise<void> | null = null
 /** What was sent, in order. */
@@ -32,7 +33,7 @@ registerEndpoint('/api/settings/previews', {
     const { confirmed, ...limits } = await readBody(event)
     sent.push({ ...limits, ...(confirmed && { confirmed }) })
     if (saveGate && sent.length === 1) await saveGate
-    if (saveFails) {
+    if (saveFails || (firstSaveFails && sent.length === 1)) {
       setResponseStatus(event, 500)
       return {}
     }
@@ -45,10 +46,11 @@ registerEndpoint('/api/settings/previews', {
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
   useColorModeMock.mockReturnValue({ preference: 'system', value: 'light' })
-  state = { maxDays: 0, maxMb: 0, count: 128, bytes: 412_300_000 }
+  state = { maxDays: 0, maxMb: 0, deleteGenerated: false, count: 128, bytes: 412_300_000 }
   toDelete = 0
   loadFails = false
   saveFails = false
+  firstSaveFails = false
   saveGate = null
   sent = []
 })
@@ -202,5 +204,55 @@ describe('Settings → Előhallgatás', () => {
     expect(field(w, 'days').attributes('disabled')).toBeDefined()
     expect(w.find('section#previews [role="alert"]').text()).toBe('Nem sikerült betölteni a beállítást.')
     expect(w.find('[data-test="previews-stored"]').exists()).toBe(false)
+  })
+
+  // pcsontos/issue-tracker#278
+  describe('the switch "delete after generating"', () => {
+    const toggle = (w: VueWrapper) => w.find('section#previews [role="switch"]')
+    async function press(w: VueWrapper) {
+      await toggle(w).trigger('click')
+      await settle()
+    }
+
+    it('is off by default, named and described, and saves at once', async () => {
+      const w = await openSettings()
+      expect(toggle(w).attributes('aria-checked')).toBe('false')
+      expect(textOf(toggle(w).attributes('aria-labelledby'))).toBe('Generálás után törlődjön az előhallgatás')
+      expect(textOf(toggle(w).attributes('aria-describedby'))).toBe('Csak azoké a tételeké, amelyekből felvétel készült.')
+      await press(w)
+      expect(sent).toEqual([{ deleteGenerated: true }])
+      expect(toggle(w).attributes('aria-checked')).toBe('true')
+      expect(saveState(w)).toBe('saved')
+    })
+
+    it('shows the saved state, and goes back to it when the change cannot be saved', async () => {
+      state = { ...state, deleteGenerated: true }
+      const w = await openSettings()
+      expect(toggle(w).attributes('aria-checked')).toBe('true')
+      saveFails = true
+      await press(w)
+      expect(sent).toEqual([{ deleteGenerated: false }])
+      expect(toggle(w).attributes('aria-checked')).toBe('true')
+      expect(saveState(w)).toBe('error')
+    })
+
+    it('shows what is saved after quick changes, also when the first one fails', async () => {
+      firstSaveFails = true
+      let release = () => {}
+      saveGate = new Promise((resolve) => { release = resolve })
+      const w = await openSettings()
+      for (let i = 0; i < 3; i++) await press(w)
+      release()
+      await settle()
+      expect(sent.map(({ deleteGenerated }) => deleteGenerated)).toEqual([true, false, true])
+      expect(state.deleteGenerated).toBe(true)
+      expect(toggle(w).attributes('aria-checked')).toBe('true')
+    })
+
+    it('cannot be changed while its saved state is unknown', async () => {
+      loadFails = true
+      const w = await openSettings()
+      expect(toggle(w).attributes('disabled')).toBeDefined()
+    })
   })
 })

@@ -17,7 +17,8 @@ export interface StoredPreview extends GenerationInput {
   createdAt: string
 }
 
-type PreviewFile = Pick<StoredPreview, 'id' | 'format' | 'createdAt'> & { bytes: number }
+type PreviewRow = Pick<StoredPreview, 'id' | 'format' | 'createdAt'>
+type PreviewFile = PreviewRow & { bytes: number }
 
 const DAY_MS = 86_400_000
 
@@ -117,14 +118,25 @@ export class PreviewStore {
     return this.over(limits).length
   }
 
-  /** Delete the Previews over the limits, audio and row together. */
+  /** Delete the Previews over the limits, and the rows whose audio has disappeared. */
   async cleanUp(limits: PreviewLimits): Promise<void> {
-    const remove = this.db.prepare('DELETE FROM previews WHERE id = ?')
-    for (const preview of this.over(limits)) {
-      // The audio first: a row without it counts as no Preview, a file without its row would stay for good.
-      await this.audio.deleteAt(pathOf(preview))
-      remove.run(preview.id)
-    }
+    // Without the folder itself, more is wrong than some lost files: the rows wait for it.
+    const lost = this.audio.existsAtSync('previews')
+      ? this.rows().filter((row) => !this.audio.existsAtSync(pathOf(row)))
+      : []
+    for (const row of [...lost, ...this.over(limits)]) await this.remove(row)
+  }
+
+  /** Delete the Previews of these ids. Any other value is skipped. */
+  async delete(ids: readonly unknown[]): Promise<void> {
+    const named = new Set(ids)
+    for (const row of this.rows()) if (named.has(row.id)) await this.remove(row)
+  }
+
+  /** The audio first: a row without it counts as no Preview, a file without its row would stay for good. */
+  private async remove(row: PreviewRow): Promise<void> {
+    await this.audio.deleteAt(pathOf(row))
+    this.db.prepare('DELETE FROM previews WHERE id = ?').run(row.id)
   }
 
   /**
@@ -145,12 +157,16 @@ export class PreviewStore {
   /** Every Preview with its audio in place, the newest first. */
   // ponytail: asks the file system for each size; keep the size in the table if there are ever 100,000s.
   private files(): PreviewFile[] {
-    const rows = this.db
-      .prepare('SELECT id, format, created_at AS createdAt FROM previews ORDER BY created_at DESC, rowid DESC')
-      .all() as Omit<PreviewFile, 'bytes'>[]
-    return rows.flatMap((row) => {
+    return this.rows().flatMap((row) => {
       const bytes = this.audio.sizeAtSync(pathOf(row))
       return bytes === undefined ? [] : [{ ...row, bytes }]
     })
+  }
+
+  /** Every row, the newest first, whether its audio is in place or not. */
+  private rows(): PreviewRow[] {
+    return this.db
+      .prepare('SELECT id, format, created_at AS createdAt FROM previews ORDER BY created_at DESC, rowid DESC')
+      .all() as PreviewRow[]
   }
 }

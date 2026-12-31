@@ -76,6 +76,21 @@ registerEndpoint('/api/previews/lookup', {
     return { previews: stored.filter((p) => ids.includes(p.id)) }
   }),
 })
+/** The Previews reported as generated, per run. With the switch on the server deletes them. */
+let reported: string[][]
+let deleting: boolean
+/** When set, that report waits until the test releases it. */
+let reportGate: Promise<void> | undefined
+registerEndpoint('/api/previews/generated', {
+  method: 'POST',
+  handler: defineEventHandler(async (event) => {
+    const { ids } = await readBody(event)
+    reported.push(ids)
+    await reportGate
+    if (deleting) stored = stored.filter((p) => !ids.includes(p.id))
+    return { deleted: deleting }
+  }),
+})
 /** The requests to save a Recording; `audio` is the text of the audio that came along, if any. */
 let generated: Record<string, unknown>[]
 /** When set, saving fails with this message. */
@@ -129,6 +144,9 @@ beforeEach(async () => {
   storing = false
   stored = []
   lookups = []
+  reported = []
+  deleting = false
+  reportGate = undefined
   lookupFails = false
   lookupGate = undefined
   saveGate = undefined
@@ -960,6 +978,84 @@ describe('Queue file: Previews stored on the server (pcsontos/issue-tracker#276)
     await settle()
     expect(all('queue-row-text').map((row) => row.text())).toEqual(['Jó napot!'])
     expect(marks()).toEqual([true])
+  })
+
+  // pcsontos/issue-tracker#278
+  it('reports the Previews of the generated items when the run ends, not those of failed ones or without audio', async () => {
+    await add('egy')
+    await add('kettő', false)
+    saveRefusal = 'betelt'
+    await run()
+    expect(reported).toEqual([])
+    saveRefusal = undefined
+    await run()
+    expect(reported).toEqual([[uuid(1)]])
+  })
+
+  it('does not report the Previews of items a stopped run has not reached', async () => {
+    await add('egy')
+    await add('kettő')
+    let finish!: () => void
+    saveGate = new Promise((resolve) => (finish = resolve))
+    await click('action-generate')
+    for (const button of ['close', 'cancel-confirm-yes']) {
+      document.body.querySelector<HTMLElement>(`[data-test="progress-${button}"]`)!.click()
+      await settle()
+    }
+    finish()
+    await settle()
+    expect(all('queue-row-text').map((row) => row.text())).toEqual(['kettő'])
+    expect(reported).toEqual([[uuid(1)]])
+  })
+
+  it('keeps a Preview that an item still in the Queue carries', async () => {
+    await add('Jó napot!')
+    const [row] = await save()
+    await emit('clear')
+    await load([row!, { ...row, id: undefined }])
+    expect(marks()).toEqual([true, true])
+    await all('queue-row')[0]!.find('[role="checkbox"]').trigger('click')
+    await run()
+    expect(marks()).toEqual([true])
+    expect(reported).toEqual([])
+    await run()
+    expect(reported).toEqual([[uuid(1)]])
+  })
+
+  it.each([[true, undefined], [false, uuid(1)]])('the same text again has the audio of the browser, and the id only if it is still stored (deleting: %s)', async (on, previewId) => {
+    deleting = on
+    await add('Jó napot!')
+    await run()
+    await type('Jó napot!')
+    expect(button()).toBe('play')
+    await click('add-text-submit')
+    expect(marks()).toEqual([true])
+    expect((await save())[0]!.previewId).toBe(previewId)
+    await run()
+    expect(requested).toHaveLength(1)
+    expect(all('queue-row')).toHaveLength(0)
+  })
+
+  it('a queue file loaded during a run knows what the run has deleted', async () => {
+    deleting = true
+    await add('Jó napot!')
+    const file = await save()
+    let finish!: () => void
+    saveGate = new Promise((resolve) => (finish = resolve))
+    let deleted!: () => void
+    reportGate = new Promise((resolve) => (deleted = resolve))
+    await click('action-generate')
+    await load(file)
+    finish()
+    await settle()
+    // The run is not over until the server has answered.
+    expect(document.body.querySelector('[data-test="progress-summary"]')).toBeNull()
+    deleted()
+    await settle()
+    document.body.querySelector<HTMLElement>('[data-test="progress-close"]')!.click()
+    await settle()
+    expect(marks()).toEqual([false])
+    expect(toasts().at(-1)).toContain('1 tétel hangja nem')
   })
 
   it('says nothing about a lost Preview once the text has changed', async () => {

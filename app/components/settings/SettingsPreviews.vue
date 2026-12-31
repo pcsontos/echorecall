@@ -4,6 +4,7 @@ import { isPreviewLimit, PREVIEW_MB, type PreviewLimits, type PreviewLimitsChang
 // Previews section of Settings (pcsontos/issue-tracker#277, Paper "Beállítások — Előhallgatás
 // szakasz"): how long and how much the server keeps, 0 for no limit, and what is stored now. A limit
 // saves on Enter / blur; the server answers with a number instead when it would delete Previews.
+// The switch "delete after generating" (#278) saves at once.
 const { t, locale } = useI18n()
 const { track } = useSettingsSaveStatus()
 
@@ -19,12 +20,15 @@ const loadFailed = ref(false)
 const drafts = reactive<Record<Field, string>>({ maxDays: '0', maxMb: '0' })
 const invalid = reactive<Record<Field, boolean>>({ maxDays: false, maxMb: false })
 
+const deleteGenerated = ref(false)
+
 const load = () => $fetch<PreviewStorage>('/api/settings/previews')
 onMounted(async () => {
   try {
     const loaded = await load()
     drafts.maxDays = String(loaded.maxDays)
     drafts.maxMb = String(loaded.maxMb)
+    deleteGenerated.value = loaded.deleteGenerated
     storage.value = loaded
   } catch {
     loadFailed.value = true
@@ -67,6 +71,24 @@ async function save(field: Field, value: number) {
   }
   // Refused or not saved: the old value comes back, unless a newer one has been typed.
   if (drafts[field] === String(value)) drafts[field] = String(storage.value?.[field])
+}
+
+let switched = 0
+function saveSwitch(next: boolean) {
+  const change = ++switched
+  deleteGenerated.value = next
+  last = last.then(async () => {
+    try {
+      storage.value = await track(() => $fetch<PreviewLimitsChange>(
+        '/api/settings/previews',
+        { method: 'PUT', body: { deleteGenerated: next } },
+      ))
+    } catch {
+      // The indicator shows it.
+    }
+    // Show what is saved, unless a newer change is waiting.
+    if (change === switched) deleteGenerated.value = storage.value?.deleteGenerated ?? false
+  })
 }
 
 // The question before deleting; `toDelete` keeps its number while the dialog closes.
@@ -126,6 +148,23 @@ function answerWith(agreed: boolean) {
         <UIcon name="i-lucide-info" class="size-3.5 shrink-0" />
         {{ t('shell.settings.previews.zeroHint') }}
       </p>
+    </div>
+    <div class="flex items-center justify-between gap-6 border-b border-default px-4 py-5 sm:px-6">
+      <div class="flex flex-col gap-1">
+        <span id="delete-generated-label" class="text-sm leading-[18px] font-semibold text-highlighted">
+          {{ t('shell.settings.previews.deleteGenerated.label') }}
+        </span>
+        <span id="delete-generated-hint" class="text-[13px] leading-[18px] text-muted">
+          {{ t('shell.settings.previews.deleteGenerated.hint') }}
+        </span>
+      </div>
+      <USwitch
+        :model-value="deleteGenerated"
+        :disabled="!storage"
+        aria-labelledby="delete-generated-label"
+        aria-describedby="delete-generated-hint"
+        @update:model-value="saveSwitch"
+      />
     </div>
     <div class="flex items-center justify-between gap-6 px-4 py-4 sm:px-6 text-[13px] leading-4">
       <span class="text-muted">{{ t('shell.settings.previews.storedLabel') }}</span>
