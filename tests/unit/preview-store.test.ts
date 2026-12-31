@@ -136,3 +136,45 @@ describe('PreviewStore.delete', () => {
     expect(await readdir(join(dir, 'previews'))).toEqual([`${b}.mp3`])
   })
 })
+
+// pcsontos/issue-tracker#280
+describe('listing the Previews', () => {
+  const other = '99999999-2222-4333-8444-555555555555'
+  /** Store a Preview made at this second. */
+  async function savedAt(second: number, forItem?: string) {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 31, 10, 0, second) })
+    return store.save(input, Buffer.from('a'), forItem)
+  }
+  const ids = (previews: { id: string }[]) => previews.map(({ id }) => id)
+
+  it('of an item: those made for it and the one it carries, newest first, each once', async () => {
+    const carried = await savedAt(2, other)
+    const first = await savedAt(1, itemId)
+    const last = await savedAt(3, itemId)
+    await savedAt(4, other)
+    await savedAt(5)
+    expect(ids(store.ofItem(itemId, carried))).toEqual([last, carried, first])
+    expect(ids(store.ofItem(itemId, first))).toEqual([last, first])
+    expect(ids(store.ofItem(itemId))).toEqual([last, first])
+  })
+
+  it('page by page gives each one once, also of the same moment, and while others come and go', async () => {
+    const made: string[] = []
+    for (const second of [1, 2, 2, 2, 3, 4]) made.push(await savedAt(second))
+    const first = store.page(3)
+    expect(first.more).toBe(true)
+    expect(ids(first.previews).slice(0, 2)).toEqual([made[5], made[4]])
+    const last = first.previews.at(-1)!
+    await savedAt(5)
+    await store.delete([last.id])
+    const second = store.page(3, last)
+    expect(second.more).toBe(false)
+    expect(ids([...first.previews, ...second.previews]).sort()).toEqual([...made].sort())
+  })
+
+  it('leaves out those whose audio is gone, and still fills the page', async () => {
+    const [a, b, c] = [await savedAt(1), await savedAt(2), await savedAt(3)]
+    await rm(join(dir, 'previews', `${b}.mp3`))
+    expect(store.page(2)).toMatchObject({ previews: [{ id: c }, { id: a }], more: false })
+  })
+})

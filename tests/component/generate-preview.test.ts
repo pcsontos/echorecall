@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineEventHandler, readBody, setResponseHeader, setResponseStatus } from 'h3'
+import { defineEventHandler, getQuery, readBody, setResponseHeader, setResponseStatus } from 'h3'
 import App from '~/app.vue'
 import { useRouter, useToast } from '#imports'
 import { pickOption } from './select-menu'
@@ -45,13 +45,30 @@ registerEndpoint('/api/previews', {
     if (refusal === undefined) {
       if (storing) {
         const id = uuid(stored.length + 1)
-        stored.push({ id, itemId, ...request })
+        stored.push({ id, itemId, createdAt: new Date().toISOString(), ...request })
         setResponseHeader(event, 'X-Preview-Id', id)
       }
       return audio
     }
     setResponseStatus(event, 502)
     return { error: { code: 'PROVIDER_UNAVAILABLE', message: refusal } }
+  }),
+})
+/** The Previews listed, as the server does; made later means newer. */
+let listFails: boolean
+registerEndpoint('/api/previews', {
+  method: 'GET',
+  handler: defineEventHandler((event) => {
+    if (listFails) {
+      setResponseStatus(event, 500)
+      return {}
+    }
+    const { itemId, carriedId, beforeId } = getQuery(event)
+    const newest = stored.toReversed()
+    const total = stored.length
+    if (itemId !== undefined) return { previews: newest.filter((p) => p.itemId === itemId || p.id === carriedId), total, more: false }
+    const rest = beforeId === undefined ? newest : newest.slice(newest.findIndex((p) => p.id === beforeId) + 1)
+    return { previews: rest.slice(0, 50), total, more: rest.length > 50 }
   }),
 })
 /** Whether the server can store Previews; the ones it has, and the ids it was asked about. */
@@ -148,6 +165,7 @@ beforeEach(async () => {
   deleting = false
   reportGate = undefined
   lookupFails = false
+  listFails = false
   lookupGate = undefined
   saveGate = undefined
   playError = undefined
@@ -1131,5 +1149,298 @@ describe('Composer: adding waits for the Preview being made (pcsontos/issue-trac
     await release()
     expect(get('queue-row-text').text()).toBe('másik')
     expect(get('queue-row-audio').exists()).toBe(true)
+  })
+})
+
+describe('Composer: the earlier Previews (pcsontos/issue-tracker#280)', () => {
+  beforeEach(() => {
+    storing = true
+  })
+
+  // The list is in <body>, outside the page.
+  const inList = (test: string) => [...document.body.querySelectorAll<HTMLElement>(`[data-test="${test}"]`)]
+  async function clickIn(test: string, index = 0) {
+    inList(test)[index]!.click()
+    await settle()
+  }
+  const toggleList = () => click('earlier-previews')
+  const rows = () => inList('earlier-row').map((row) => row.querySelector('[data-test="earlier-text"]')!.textContent!.trim())
+  /** Which rows are marked as the current one, and which one sounds. */
+  const current = () => inList('earlier-row').map((row) => row.getAttribute('aria-current') === 'true')
+  const stopping = () => inList('earlier-play').map((b) => b.getAttribute('aria-label')!.startsWith('Leállítás'))
+  const source = () => get('preview-player').attributes('src')
+  const count = () => get('earlier-previews').text()
+  const newTake = () => clickIn('earlier-new-take')
+
+  it('makes a new take of the same text: both are in the list and play their own audio', async () => {
+    await type('Jó napot!')
+    expect(count()).toBe('')
+    await press()
+    expect(count()).toBe('1')
+    await toggleList()
+    expect(rows()).toEqual(['Jó napot!'])
+    expect(current()).toEqual([true])
+
+    audio = 'another-audio'
+    await newTake()
+    expect(requested).toHaveLength(2)
+    expect(requested[1]).toEqual(requested[0])
+    expect(rows()).toEqual(['Jó napot!', 'Jó napot!'])
+    expect(current()).toEqual([true, false])
+    expect(stopping()).toEqual([true, false])
+    expect(await blobs.at(-1)!.text()).toBe('another-audio')
+    expect(count()).toBe('2')
+
+    await clickIn('earlier-play', 1)
+    expect(stopping()).toEqual([false, true])
+    expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+    expect(sounding.size).toBe(1)
+    // The Composer goes on having the new one.
+    expect(button()).toBe('play')
+    await clickIn('earlier-play', 1)
+    expect(sounding.size).toBe(0)
+  })
+
+  /** Previews stored earlier, as those of some other item. */
+  function storedBefore(count: number, itemId = uuid(900)) {
+    for (let i = 0; i < count; i++) {
+      stored.push({
+        id: uuid(stored.length + 1), itemId, text: `régi ${stored.length + 1}`, voiceId: 'nova', model: 'tts-1', format: 'mp3',
+        createdAt: new Date(2026, 0, 1, 9, 0, stored.length).toISOString(),
+      })
+    }
+  }
+  const error = () => inList('earlier-error')[0]?.textContent!.trim()
+  const disabled = () => inList('earlier-new-take')[0]!.getAttribute('aria-disabled') === 'true'
+
+  it('keeps the Preview before when a new take fails, and says why in the list', async () => {
+    await type('Jó napot!')
+    await press()
+    await press()
+    await toggleList()
+    refusal = 'rate limit'
+    await newTake()
+    expect(error()).toBe('Az új változat nem készült el: rate limit')
+    expect(rows()).toEqual(['Jó napot!'])
+    expect(current()).toEqual([true])
+    expect(button()).toBe('play')
+
+    refusal = undefined
+    await newTake()
+    expect(error()).toBeUndefined()
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('lists the 8 Previews of an item, also from a loaded queue file, and all of them under "Összes"', async () => {
+    storedBefore(2)
+    await type('tétel')
+    await press()
+    await toggleList()
+    for (let i = 0; i < 7; i++) await newTake()
+    await toggleList()
+    await click('add-text-submit')
+    expect(count()).toBe('')
+    const [last] = stored.slice(-1)
+    w.unmount()
+    w = await mountSuspended(App, { route: '/generate', attachTo: document.body })
+    await settle()
+    const file = new File([JSON.stringify({ schema: 'echorecall.queue', version: 1, items: [
+      { id: last!.itemId, previewId: last!.id, text: 'tétel', voiceId: 'nova', model: 'tts-1', format: 'mp3', metadata: {} },
+    ] })], 'queue.json')
+    Object.defineProperty(get('queue-file-input').element, 'files', { configurable: true, value: [file] })
+    await get('queue-file-input').trigger('change')
+    await settle()
+    await click('queue-row-text')
+    expect(count()).toBe('8')
+    await toggleList()
+    expect(rows()).toEqual(Array(8).fill('tétel'))
+    expect(current()).toEqual([true, ...Array(7).fill(false)])
+    expect(inList('earlier-view-own')[0]!.textContent!.trim()).toBe('Ez a tétel')
+
+    await clickIn('earlier-view-all')
+    expect(rows()).toEqual([...Array(8).fill('tétel'), 'régi 2', 'régi 1'])
+  })
+
+  it('lists the Preview an item added with "add as new" carries', async () => {
+    await type('tétel')
+    await press()
+    await click('add-text-submit')
+    await click('queue-row-text')
+    await click('edit-add-new')
+    await click('queue-row-text', 1)
+    expect(stored).toHaveLength(1)
+    expect(count()).toBe('1')
+    await toggleList()
+    expect(rows()).toEqual(['tétel'])
+    expect(current()).toEqual([true])
+  })
+
+  it('shows 50 of all, and the next ones with "Továbbiak", without a repeat or a gap', async () => {
+    storedBefore(120)
+    await type('Jó napot!')
+    await toggleList()
+    await clickIn('earlier-view-all')
+    expect(rows()).toHaveLength(50)
+    // A take made meanwhile goes on top.
+    await newTake()
+    expect(rows()).toHaveLength(51)
+    await clickIn('earlier-more')
+    expect(document.activeElement).toBe(inList('earlier-play')[51])
+    await clickIn('earlier-more')
+    expect(inList('earlier-more')).toHaveLength(0)
+    expect(rows()).toEqual(['Jó napot!', ...Array.from({ length: 120 }, (_, i) => `régi ${120 - i}`)])
+  })
+
+  it('says how many there are under "Összes" when the text has none, and opens them', async () => {
+    storedBefore(12)
+    await toggleList()
+    const empty = () => inList('earlier-empty')[0]?.textContent
+    expect(empty()).toContain('Ehhez a szöveghez még nincs előhallgatás')
+    expect(inList('earlier-view-own')[0]!.textContent!.trim()).toBe('Ez a szöveg')
+    expect(inList('earlier-show-all')[0]!.textContent!.trim()).toBe('Mind a(z) 12 korábbi megnyitása')
+    await clickIn('earlier-show-all')
+    expect(rows()).toHaveLength(12)
+    expect(document.body.querySelector('[data-test="earlier-popover"]')!.contains(document.activeElement)).toBe(true)
+
+    // The next opening starts with the own ones again.
+    await toggleList()
+    await toggleList()
+    expect(empty()).toBeDefined()
+  })
+
+  it('has no button to an empty "Összes"', async () => {
+    await toggleList()
+    expect(inList('earlier-empty')).toHaveLength(1)
+    expect(inList('earlier-show-all')).toHaveLength(0)
+    await clickIn('earlier-view-all')
+    expect(inList('earlier-empty')[0]!.textContent).toContain('Még nincs előhallgatás')
+  })
+
+  it.each<[string, () => Promise<void>, () => Promise<void>]>([
+    ['text', () => type('Jó estét!'), () => type('Jó napot!')],
+    ['Tempo', () => setTempo(1.25), () => setTempo(1)],
+  ])('marks no row as the current one once the %s is changed', async (_name, change, back) => {
+    await type('Jó napot!')
+    await press()
+    await change()
+    await toggleList()
+    expect(current()).toEqual([false])
+    await back()
+    expect(current()).toEqual([true])
+  })
+
+  it('shows when, with which Voice and Model, and how fast each was made', async () => {
+    const now = new Date()
+    const at = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 9, 5).toISOString()
+    storedBefore(3)
+    Object.assign(stored[0]!, { createdAt: new Date(2025, 2, 4, 18, 20).toISOString(), voiceId: 'unknown' })
+    Object.assign(stored[1]!, { createdAt: at(1), speed: 1.25 })
+    Object.assign(stored[2]!, { createdAt: at(0), voiceId: 'coral' })
+    await toggleList()
+    await clickIn('earlier-view-all')
+    expect(inList('earlier-details').map((d) => d.textContent)).toEqual([
+      'ma 09:05 · Coral · tts-1 · 1×', 'tegnap 09:05 · Nova · tts-1 · 1.25×', '2025-03-04 18:20 · unknown · tts-1 · 1×',
+    ])
+  })
+
+  it('plays one sound at a time, and stops it when the list is closed', async () => {
+    storedBefore(1)
+    await type('Jó napot!')
+    await press()
+    await click('recent-play')
+    await toggleList()
+    await clickIn('earlier-view-all')
+    await clickIn('earlier-play', 1)
+    expect(sounding.size).toBe(1)
+    expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+    await toggleList()
+    expect(sounding.size).toBe(0)
+
+    // One started from the Composer goes on.
+    await press()
+    await toggleList()
+    await toggleList()
+    expect(button()).toBe('stop')
+  })
+
+  it('says so when a Preview was deleted meanwhile, removes its row, and leaves the Composer alone', async () => {
+    storedBefore(2)
+    await type('Jó napot!')
+    await toggleList()
+    await clickIn('earlier-view-all')
+    stored = stored.filter((p) => p.id !== uuid(2))
+    playError = 'NotSupportedError'
+    await clickIn('earlier-play', 0)
+    expect(error()).toBe('Az előhallgatás már nem érhető el.')
+    expect(rows()).toEqual(['régi 1'])
+    expect(get('preview-error').exists()).toBe(false)
+    expect((get('add-text-input').element as HTMLTextAreaElement).value).toBe('Jó napot!')
+
+    // Not deleted, only unplayable: the row stays.
+    await clickIn('earlier-play', 0)
+    expect(rows()).toEqual(['régi 1'])
+    expect(error()).not.toBe('Az előhallgatás már nem érhető el.')
+  })
+
+  it('opens and plays without a usable Gateway, but makes no new take', async () => {
+    storedBefore(1)
+    catalog = { ...fullCatalog(), models: [], catalogError: 'NO_KEY' }
+    w.unmount()
+    w = await mountSuspended(App, { route: '/generate', attachTo: document.body })
+    await settle()
+    await type('Jó napot!')
+    await toggleList()
+    await clickIn('earlier-view-all')
+    expect(disabled()).toBe(true)
+    await newTake()
+    expect(requested).toEqual([])
+    await clickIn('earlier-play')
+    expect(sounding.size).toBe(1)
+  })
+
+  it('makes no new take without a text, nor while a Preview is being made', async () => {
+    storedBefore(1)
+    await toggleList()
+    await clickIn('earlier-view-all')
+    expect(disabled()).toBe(true)
+    await newTake()
+    expect(requested).toEqual([])
+
+    await type('Jó napot!')
+    expect(disabled()).toBe(false)
+    const release = hold()
+    await newTake()
+    expect(disabled()).toBe(true)
+    await newTake()
+    // An earlier one can be heard meanwhile.
+    await clickIn('earlier-play')
+    expect(sounding.size).toBe(1)
+    await release()
+    expect(requested).toHaveLength(1)
+    expect(stopping()).toEqual([true, false])
+  })
+
+  it('asks before an edited item is left while its new take is being made, even if its Preview sounds', async () => {
+    await type('első')
+    await press()
+    await click('add-text-submit')
+    await type('második')
+    await click('add-text-submit')
+    await click('queue-row-text')
+    await toggleList()
+    const release = hold()
+    await newTake()
+    await clickIn('earlier-play')
+    expect(button()).toBe('stop')
+    await click('queue-row-text', 1)
+    expect(document.body.querySelector('[data-test="confirm-dialog"]')).not.toBeNull()
+    await release()
+  })
+
+  it('says when the list cannot be loaded', async () => {
+    listFails = true
+    await toggleList()
+    expect(error()).toBe('A korábbi előhallgatások nem tölthetők be.')
+    expect(inList('earlier-empty')).toHaveLength(0)
   })
 })

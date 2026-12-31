@@ -20,7 +20,16 @@ export interface StoredPreview extends GenerationInput {
 type PreviewRow = Pick<StoredPreview, 'id' | 'format' | 'createdAt'>
 type PreviewFile = PreviewRow & { bytes: number }
 
+/** Where a page of Previews ended: the time and id of its last one. */
+type PreviewPlace = Pick<StoredPreview, 'id' | 'createdAt'>
+
 const DAY_MS = 86_400_000
+
+const SELECT = `SELECT id, item_id AS itemId, text, voice_id AS voiceId, model, format, speed, instructions,
+                       created_at AS createdAt
+                FROM previews`
+// By the id within the same moment, so that a page can go on after any Preview, even a deleted one.
+const NEWEST_FIRST = 'ORDER BY created_at DESC, id DESC'
 
 const pathOf = ({ id, format }: Pick<StoredPreview, 'id' | 'format'>) => `previews/${id}.${format}`
 
@@ -79,19 +88,38 @@ export class PreviewStore {
 
   /** The Previews there are of these ids, with their audio still in place. Any other value is skipped. */
   find(ids: readonly unknown[]): StoredPreview[] {
-    const select = this.db.prepare(
-      `SELECT id, item_id AS itemId, text, voice_id AS voiceId, model, format, speed, instructions,
-              created_at AS createdAt
-       FROM previews WHERE id = ?`,
-    )
-    return ids.filter(isUuid).flatMap((id) => {
-      const row = select.get(id) as Record<string, unknown> | undefined
-      if (!row) return []
-      const preview = Object.fromEntries(
-        Object.entries(row).filter(([, value]) => value !== null),
-      ) as unknown as StoredPreview
-      return this.audio.existsAtSync(pathOf(preview)) ? [preview] : []
-    })
+    const select = this.db.prepare(`${SELECT} WHERE id = ?`)
+    return ids.filter(isUuid).flatMap((id) => this.present(select.get(id)) ?? [])
+  }
+
+  /** The Previews made for a Queue item, and the one it carries, made for whichever; the newest first. */
+  ofItem(itemId: unknown, carriedId?: unknown): StoredPreview[] {
+    return this.db
+      .prepare(`${SELECT} WHERE item_id = ? OR id = ? ${NEWEST_FIRST}`)
+      .all(isUuid(itemId) ? itemId : null, isUuid(carriedId) ? carriedId : null)
+      .flatMap((row) => this.present(row) ?? [])
+  }
+
+  /** At most `size` of all the Previews, the newest first, those `after` a place; and whether there are `more`. */
+  page(size: number, after?: PreviewPlace): { previews: StoredPreview[]; more: boolean } {
+    const rows = after
+      ? this.db.prepare(`${SELECT} WHERE (created_at, id) < (?, ?) ${NEWEST_FIRST}`).iterate(after.createdAt, after.id)
+      : this.db.prepare(`${SELECT} ${NEWEST_FIRST}`).iterate()
+    const previews: StoredPreview[] = []
+    for (const row of rows) {
+      const preview = this.present(row)
+      if (!preview) continue
+      if (previews.length === size) return { previews, more: true }
+      previews.push(preview)
+    }
+    return { previews, more: false }
+  }
+
+  /** A selected row without the values it has none of; undefined if there is none, or its audio is gone. */
+  private present(row: unknown): StoredPreview | undefined {
+    if (!row) return undefined
+    const preview = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as unknown as StoredPreview
+    return this.audio.existsAtSync(pathOf(preview)) ? preview : undefined
   }
 
   /** The audio exactly as it was made; throws PREVIEW_NOT_FOUND for any id that has none. */

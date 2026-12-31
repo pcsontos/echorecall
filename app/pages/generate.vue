@@ -171,7 +171,7 @@ const runItems = ref<QueueItem[]>([])
 
 // --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
 const previewPlayer = ref<HTMLAudioElement | null>(null)
-const { state: previewState, error: previewError, awaited: previewAwaited, audio: previewAudio, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+const { state: previewState, error: previewError, awaited: previewAwaited, making: previewMaking, made: previewsMade, audio: previewAudio, listed: listedPreview, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
   request: computed(() => speechRequest({
     ...shown.value,
     text: composerText.value.trim(),
@@ -184,7 +184,10 @@ const { state: previewState, error: previewError, awaited: previewAwaited, audio
   player: previewPlayer,
   quiet: () => away.value || dialogOpen.value,
   gone: previewGone,
+  takeFailed: (reason) => t('shell.generate.composer.earlier.takeFailed', { reason }),
 })
+/** The Preview the shown item, or the text not yet in the Queue, carries: it can be made for another one. */
+const carriedPreviewId = computed(() => (editedItem.value ? editedItem.value.audio : previewAudio.value)?.id)
 /** One sound at a time: whichever player of the page starts, the others stop. */
 function onPlay(event: Event) {
   for (const other of (event.currentTarget as Element).querySelectorAll('audio')) {
@@ -257,14 +260,14 @@ function onDialogDone() {
 const afterDiscard = shallowRef<(() => void) | null>(null)
 const discardPosition = ref(0)
 /** The loaded item has a Preview, made or in the making, that Save has not given it: it is paid for (pcsontos/issue-tracker#262). */
-const previewUnsaved = computed(() => previewState.value === 'loading'
+const previewUnsaved = computed(() => previewMaking.value
   || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio))
 const editUnsaved = computed(() => draft.value !== null && (editChanged.value || previewUnsaved.value))
 /** What the Composer's header says. A Preview still being made at the save belongs to it, and joins the item below. */
 const editStatus = computed(() => editSaved.value ? 'saved' : editUnsaved.value ? 'unsaved' : undefined)
-watch(previewState, (state) => {
+watch(previewMaking, (making) => {
   // A Preview started after the save is a change of its own.
-  if (state === 'loading') editSaved.value = false
+  if (making) editSaved.value = false
 })
 watch(previewAudio, (audio) => {
   if (audio && editSaved.value && editedItem.value) editedItem.value.audio = audio
@@ -621,7 +624,22 @@ function onScroll(event: Event) {
         @cancel="closeEdit"
         @step="onStep"
         @preview="pressPreview"
-      />
+      >
+        <template #beside-preview="{ cost, valid }">
+          <EarlierPreviews
+            :item-id="editedId ?? nextItemId"
+            :carried-id="carriedPreviewId"
+            :editing="draft !== null"
+            :current-id="previewAudio?.id"
+            :made="previewsMade"
+            :making="previewMaking"
+            :blocked="blocked || !settings.ready.value || !valid"
+            :cost="cost"
+            :voice-label="voiceLabel"
+            :player="listedPreview"
+          />
+        </template>
+      </Composer>
       <!-- Without controls: the Composer's button drives it. Native, as @nuxt/ui has no audio component. -->
       <audio
         ref="previewPlayer"

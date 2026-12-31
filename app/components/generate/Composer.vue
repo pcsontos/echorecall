@@ -496,6 +496,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
             />
           </UButton>
         </UTooltip>
+        <slot name="beside-preview" :cost="costLabel" :valid="validateItemText(text).ok" />
         <!-- Save takes the free space; on a narrow page the two wrap and each fills its row. -->
         <div v-if="editing" class="flex w-full flex-wrap gap-2">
           <!-- aria-disabled, not disabled: that would drop the keyboard focus after a save. -->

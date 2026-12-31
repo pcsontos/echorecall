@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LibraryItem } from '../../composables/useLibrary'
 import { formatDuration } from '../../utils/formatDuration'
+import { localTime } from '../../utils/localTime'
 
 // "Recently generated" (#124, Paper "Generálás" › Recent): the last Recordings of the
 // Library, newest first, each as a row with a round play button, the file name, its
@@ -14,17 +15,9 @@ const titleId = useId()
 // When a Recording was made, in local time (Paper: "ma, 14:02"): the time alone for
 // today, otherwise the date the way the Tags show it plus the time. The list is read on
 // the client only, so the server's time zone never reaches this.
-const pad = (n: number) => String(n).padStart(2, '0')
 function createdLabel(iso: string): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return ''
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`
-  const now = new Date()
-  const sameDay = at.getFullYear() === now.getFullYear()
-    && at.getMonth() === now.getMonth()
-    && at.getDate() === now.getDate()
-  if (sameDay) return t('shell.generate.recent.today', { time })
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${time}`
+  const { date, time, day } = localTime(iso)
+  return day === 'today' ? t('shell.generate.recent.today', { time }) : `${date} ${time}`.trim()
 }
 
 // Inline play: one shared, control-less <audio> for the whole section, so starting a
