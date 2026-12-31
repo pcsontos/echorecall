@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { PreviewStore } from '../../src/core/previews/preview-store'
 import { SqliteAppConfigRepository } from '../../src/core/settings/sqlite-app-config-repository'
 
-// pcsontos/issue-tracker#277: the limits of the stored Previews and the cleanup. Runs the real route
+// pcsontos/issue-tracker#277: the limits of the stored Previews and the cleanup; #278: deleting them
+// after generating. Runs the real route
 // handlers and the real Nitro plugin over a real store and database; only what Nitro auto-imports and
 // the Gateway are replaced.
 
@@ -59,6 +60,7 @@ async function call(route: unknown, body?: unknown) {
 const read = async () => (await call((await import('../../server/api/settings/previews.get')).default)).answer
 const change = async (body: unknown) => call((await import('../../server/api/settings/previews.put')).default, body)
 const preview = async () => call((await import('../../server/api/previews.post')).default, { text: 'Jó napot!', voiceId: 'nova', model: 'tts-1' })
+const generatedFrom = async (body: unknown) => call((await import('../../server/api/previews/generated.post')).default, body)
 const startServer = async () => ((await import('../../server/plugins/preview-cleanup')).default as unknown as () => void)()
 
 async function saved(daysAgo: number, bytes = 1) {
@@ -72,11 +74,11 @@ const files = async () => (await readdir(join(dir, 'previews'))).map((name) => n
 describe('the limits in /api/settings/previews', () => {
   it('are 0 until changed, one at a time, and survive a restart', async () => {
     await saved(3, 5)
-    expect(await read()).toEqual({ maxDays: 0, maxMb: 0, count: 1, bytes: 5 })
+    expect(await read()).toEqual({ maxDays: 0, maxMb: 0, deleteGenerated: false, count: 1, bytes: 5 })
     expect(await change({ maxDays: 15 })).toMatchObject({ status: 200, answer: { maxDays: 15, maxMb: 0, toDelete: 0 } })
     await change({ maxMb: 500 })
     restart()
-    expect(await read()).toEqual({ maxDays: 15, maxMb: 500, count: 1, bytes: 5 })
+    expect(await read()).toEqual({ maxDays: 15, maxMb: 500, deleteGenerated: false, count: 1, bytes: 5 })
     await change({ maxDays: 0 })
     expect(await read()).toMatchObject({ maxDays: 0, maxMb: 500 })
   })
@@ -92,12 +94,12 @@ describe('the limits in /api/settings/previews', () => {
   it('change and delete nothing before the user agrees to the number of Previews to delete', async () => {
     const old = [await saved(40), await saved(30)]
     const recent = await saved(1)
-    const state = { maxDays: 0, maxMb: 0, count: 3, bytes: 3 }
+    const state = { maxDays: 0, maxMb: 0, deleteGenerated: false, count: 3, bytes: 3 }
     expect(await change({ maxDays: 15 })).toMatchObject({ status: 200, answer: { ...state, toDelete: 2 } })
     expect(await read()).toEqual(state)
     expect(await files()).toEqual([...old, recent].sort())
 
-    expect((await change({ maxDays: 15, confirmed: true })).answer).toEqual({ maxDays: 15, maxMb: 0, count: 1, bytes: 1, toDelete: 0 })
+    expect((await change({ maxDays: 15, confirmed: true })).answer).toEqual({ maxDays: 15, maxMb: 0, deleteGenerated: false, count: 1, bytes: 1, toDelete: 0 })
     expect(await files()).toEqual([recent])
   })
 
@@ -161,5 +163,36 @@ describe('the silent cleanup', () => {
     const { status, id } = await preview()
     expect(status).toBe(200)
     expect(await files()).toEqual([id])
+  })
+})
+
+describe('deleting after generating', () => {
+  it('is off until switched on, and survives a restart', async () => {
+    await change({ maxDays: 15 })
+    expect(await change({ deleteGenerated: true })).toMatchObject({ status: 200, answer: { maxDays: 15, deleteGenerated: true } })
+    restart()
+    expect(await read()).toMatchObject({ maxDays: 15, deleteGenerated: true })
+    await change({ deleteGenerated: false })
+    expect(await read()).toMatchObject({ deleteGenerated: false })
+  })
+
+  it.each([['true'], [1], [null]])('is not switched by %j', async (value) => {
+    await change({ deleteGenerated: value })
+    expect(await read()).toMatchObject({ deleteGenerated: false })
+  })
+
+  it('deletes nothing while it is off', async () => {
+    const id = await saved(1)
+    expect(await generatedFrom({ ids: [id] })).toMatchObject({ status: 200, answer: { deleted: false } })
+    expect(await files()).toEqual([id])
+  })
+
+  it('deletes the named Previews only while it is on', async () => {
+    const [made, other] = [await saved(1), await saved(1)]
+    await change({ deleteGenerated: true })
+    expect(await generatedFrom({ ids: [made] })).toMatchObject({ status: 200, answer: { deleted: true } })
+    expect(await files()).toEqual([other])
+    for (const body of [undefined, {}, { ids: other }]) await generatedFrom(body)
+    expect(await files()).toEqual([other])
   })
 })

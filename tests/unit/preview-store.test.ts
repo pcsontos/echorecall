@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -105,5 +105,34 @@ describe('the limits of the PreviewStore', () => {
     await rm(join(dir, 'previews', `${gone}.mp3`))
     expect(store.usage()).toEqual({ count: 1, bytes: 7 })
     expect(store.countOver({ ...none, maxDays: 1 })).toBe(1)
+  })
+
+  it('drop the row of a Preview whose audio is missing, even without a limit', async () => {
+    const [lost, id] = [await saved(1), await saved(1)]
+    const file = join(dir, 'previews', `${lost}.mp3`)
+    await rm(file)
+    await store.cleanUp(none)
+    // Only a row that is still there would find the audio again.
+    await writeFile(file, 'a')
+    expect(kept([lost, id])).toEqual([id])
+  })
+
+  it('keep the rows while the whole folder is missing: it may come back', async () => {
+    const id = await saved(1)
+    const folder = join(dir, 'previews')
+    await rename(folder, `${folder}-away`)
+    await store.cleanUp(none)
+    await rename(`${folder}-away`, folder)
+    expect(kept([id])).toEqual([id])
+  })
+})
+
+// pcsontos/issue-tracker#278
+describe('PreviewStore.delete', () => {
+  it('deletes the named Previews only, audio and row; an unknown or malformed id is skipped', async () => {
+    const [a, b, c] = [await store.save(input, Buffer.from('a')), await store.save(input, Buffer.from('b')), await store.save(input, Buffer.from('c'))]
+    await store.delete([a, '../echorecall.db', itemId, undefined, c, a])
+    expect(store.find([a, b, c]).map(({ id }) => id)).toEqual([b])
+    expect(await readdir(join(dir, 'previews'))).toEqual([`${b}.mp3`])
   })
 })

@@ -23,7 +23,7 @@ The place on Generate where the text, voice settings and **Tags** of one **Queue
 _Avoid_: Editor, form, script box; the `composer` tag (Zeneszerző) is unrelated
 
 **Preview** _(Magyar UI: Előhallgatás)_:
-The audio of the **Composer**'s text, made through the **Gateway** to be heard before the text is **generated**; it is not a **Recording**, but a **Queue item** can carry it and become one from it. It is kept until a limit set by the user removes it, while a **Recording** stays in the **Library**.
+The audio of the **Composer**'s text, made through the **Gateway** to be heard before the text is **generated**; it is not a **Recording**, but a **Queue item** can carry it and become one from it. It is kept until a limit or the "delete after generating" switch set by the user removes it, while a **Recording** stays in the **Library**.
 _Avoid_: Sample, draft, demo
 
 **Gateway** _(Magyar UI: Átjáró)_:

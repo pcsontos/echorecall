@@ -700,6 +700,10 @@
           "unit": "MB"
         },
         "zeroHint": "0 means never delete.",
+        "deleteGenerated": {
+          "label": "Delete the Preview after generating",
+          "hint": "Only for the items a Recording was made of."
+        },
         "invalid": "Enter a whole number, 0 or larger.",
         "storedLabel": "Stored now",
         "stored": "{count} Preview · {size} MB | {count} Previews · {size} MB",

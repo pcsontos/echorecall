@@ -104,9 +104,10 @@ export const useRunProgress = () => readonly(progress)
  * 005 redesign each successfully generated row is removed from the queue while
  * failures remain for retry (FR-005b).
  *
- * `previewGone` is what a failed item says when the Preview it carried is no longer stored.
+ * `previewGone` is what a failed item says when the Preview it carried is no longer stored; `queue`
+ * gives the items in the Queue now, whose Previews outlive a run.
  */
-export function useGeneration(options?: { previewGone?: () => string }) {
+export function useGeneration(options?: { previewGone?: () => string; queue?: () => QueueItem[] }) {
   const generating = ref(false)
   // 007 · US4 (G-CANCEL): a cancel flag checked BETWEEN items — the in-flight file finishes,
   // then the loop breaks before the next (graceful stop, not an AbortController). Cleared at
@@ -164,6 +165,26 @@ export function useGeneration(options?: { previewGone?: () => string }) {
     }
   }
 
+  /**
+   * Tell the server which Previews have become Recordings; it deletes them if the user wants that
+   * (pcsontos/issue-tracker#278). If it cannot, they stay, which harms nothing: it is only logged.
+   */
+  async function reportGenerated(items: QueueItem[]) {
+    const needed = new Set(options?.queue?.().map((item) => item.audio?.id))
+    const ids = [...new Set(items.flatMap((item) => item.audio?.id ?? []))].filter((id) => !needed.has(id))
+    if (ids.length === 0) return
+    try {
+      const { deleted } = await $fetch<{ deleted: boolean }>('/api/previews/generated', {
+        method: 'POST', body: { ids }, timeout: 10_000,
+      })
+      if (!deleted) return
+      // The Composer can still hold the same audio, and give it to a new item: without the dead id.
+      for (const { audio } of items) if (audio?.blob && !needed.has(audio.id)) audio.id = undefined
+    } catch (err) {
+      console.error('[previews] Deleting after generating failed:', err)
+    }
+  }
+
   /** Request a graceful stop: the in-flight item finishes, then the loop breaks (US4). */
   function requestCancel() {
     cancelRequested.value = true
@@ -193,6 +214,7 @@ export function useGeneration(options?: { previewGone?: () => string }) {
     generating.value = true
     cancelRequested.value = false
     const succeeded: string[] = []
+    const generated: QueueItem[] = []
     const failed: { clientId: string; label: string; error: string }[] = []
     // Snapshot so removing successes from the queue can't disturb iteration or the
     // not-generated tail (the callers already pass a fresh `generateTarget` array).
@@ -206,6 +228,7 @@ export function useGeneration(options?: { previewGone?: () => string }) {
       notGenerated: [],
       state: 'running',
     }
+    let end: 'completed' | 'cancelled' = 'completed'
     try {
       for (let i = 0; i < target.length; i++) {
         const item = target[i]!
@@ -217,6 +240,7 @@ export function useGeneration(options?: { previewGone?: () => string }) {
         // so it is the reliable per-run success signal — failures leave it undefined.
         if (item.result) {
           succeeded.push(item.result.id)
+          generated.push(item)
           progress.value.succeeded = [...succeeded]
           remove?.(item.clientId)
         } else {
@@ -232,15 +256,14 @@ export function useGeneration(options?: { previewGone?: () => string }) {
           progress.value.notGenerated = target
             .slice(i + 1)
             .filter((it) => it.status !== 'done')
-          progress.value.current = null
-          progress.value.state = 'cancelled'
+          end = 'cancelled'
           break
         }
       }
-      if (progress.value.state === 'running') {
-        progress.value.current = null
-        progress.value.state = 'completed'
-      }
+      progress.value.current = null
+      // Part of the run: a queue file loaded after it must find these Previews gone.
+      await reportGenerated(generated)
+      progress.value.state = end
     } finally {
       generating.value = false
     }
