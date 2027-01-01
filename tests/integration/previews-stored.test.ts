@@ -90,6 +90,9 @@ describe('GET /api/previews', () => {
     expect(previews.map(({ id }) => id).sort()).toEqual([own, carried].sort())
     expect(previews.find(({ id }) => id === own)).toEqual({ id: own, itemId, ...request, createdAt: expect.any(String) })
     expect({ total, more }).toEqual({ total: 3, more: false })
+
+    const before = await store.save(request, Buffer.from('a'))
+    expect((await list({ itemId, carriedId: [carried, before] })).previews).toHaveLength(3)
   })
 
   it('answers with 50 of all, then with the rest, also after a restart', async () => {

@@ -477,6 +477,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
           <!-- aria-disabled while loading, not disabled: that would drop the keyboard focus. -->
           <UButton
             data-test="voice-preview"
+            data-keeps-list-open
             :disabled="previewBlocked && previewState === 'generate'"
             :aria-disabled="previewState === 'loading' || undefined"
             color="neutral"

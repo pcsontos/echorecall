@@ -147,15 +147,15 @@ describe('listing the Previews', () => {
   }
   const ids = (previews: { id: string }[]) => previews.map(({ id }) => id)
 
-  it('of an item: those made for it and the one it carries, newest first, each once', async () => {
+  it('of an item: those made for it and those it has carried, newest first, each once', async () => {
     const carried = await savedAt(2, other)
     const first = await savedAt(1, itemId)
     const last = await savedAt(3, itemId)
     await savedAt(4, other)
     await savedAt(5)
-    expect(ids(store.ofItem(itemId, carried))).toEqual([last, carried, first])
-    expect(ids(store.ofItem(itemId, first))).toEqual([last, first])
-    expect(ids(store.ofItem(itemId))).toEqual([last, first])
+    expect(ids(store.ofItem(itemId, [carried]))).toEqual([last, carried, first])
+    expect(ids(store.ofItem(itemId, [carried, first, 'x', undefined]))).toEqual([last, carried, first])
+    expect(ids(store.ofItem(itemId, []))).toEqual([last, first])
   })
 
   it('page by page gives each one once, also of the same moment, and while others come and go', async () => {

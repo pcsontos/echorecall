@@ -114,20 +114,19 @@ export function usePreview(options: {
       // Refused by the browser, or stopped before it began; a later start is not this one's to end.
       if (starts !== start) return false
       sounding.value = undefined
-      if (!preview.blob && (e as Error).name === 'NotSupportedError') return onUnplayable(preview, listed)
+      if (!preview.blob && (e as Error).name === 'NotSupportedError') return onUnplayable(preview, listed, start)
     }
     return false
   }
   /** A stored Preview did not load. If the server no longer has it, the item gives it up. */
-  async function onUnplayable(preview: PreviewAudio & { blob?: undefined }, listed: boolean): Promise<boolean> {
+  async function onUnplayable(preview: PreviewAudio & { blob?: undefined }, listed: boolean, start: number): Promise<boolean> {
     const target = slot.value
-    const requestKey = key.value
     const item = editedItem.value
     const found = await lookUpPreviews([preview.id])
     const lost = found?.length === 0
     if (lost && item?.audio && !item.audio.blob && isSame(item.audio, preview)) item.audio = undefined
-    // Not for a text that has changed since.
-    if (slot.value === target && key.value === requestKey) {
+    // Not once something else was started, the text changed or the list was closed.
+    if (starts === start) {
       const message = lost ? gone() : extractApiError(undefined)
       if (listed) listError.value = message
       else target.error = message
@@ -135,6 +134,7 @@ export function usePreview(options: {
     return lost
   }
   function stop() {
+    starts++
     sounding.value = undefined
     player.value?.pause()
   }
@@ -196,7 +196,8 @@ export function usePreview(options: {
     /** The list was closed: a sound started from it stops. */
     close() {
       listError.value = ''
-      if (sounding.value?.listed) stop()
+      // Without a sound too: one may just be found to be gone.
+      if (!sounding.value || sounding.value.listed) stop()
     },
   }
 

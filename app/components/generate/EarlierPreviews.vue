@@ -38,45 +38,60 @@ const more = ref(false)
 const total = ref(0)
 /** The views that have had their answer: before it, an empty one says nothing. */
 const loaded = reactive({ own: false, all: false })
-const loadFailed = ref(false)
+const failed = reactive({ own: false, all: false })
 const shown = computed(() => view.value === 'own' ? own.value : all.value)
-const error = computed(() => playerError.value || (loadFailed.value ? t('shell.generate.composer.earlier.loadFailed') : ''))
+const error = computed(() => playerError.value || (failed[view.value] ? t('shell.generate.composer.earlier.loadFailed') : ''))
 
-// Only the last question of each view counts: an answer to an earlier one can come after it.
-const asked = { own: 0, all: 0 }
-async function ask(which: 'own' | 'all', fetchList: typeof fetchAllPreviews, take: (previews: EarlierPreview[], hasMore: boolean) => void) {
-  const question = ++asked[which]
+// Only the last question of each kind counts: an answer to an earlier one can come after it.
+const asked = { own: 0, all: 0, newest: 0, next: 0 }
+async function ask(kind: keyof typeof asked, fetchList: typeof fetchAllPreviews, take: (previews: EarlierPreview[], hasMore: boolean) => void) {
+  const which = kind === 'own' ? 'own' : 'all'
+  const question = ++asked[kind]
   try {
     const answer = await fetchList()
-    if (question !== asked[which]) return
+    if (question !== asked[kind]) return
     take(answer.previews, answer.more)
     total.value = answer.total
     loaded[which] = true
-    loadFailed.value = false
+    failed[which] = false
   } catch {
-    if (question === asked[which]) loadFailed.value = true
+    if (question === asked[kind]) failed[which] = true
   }
 }
-const loadOwn = () => ask('own', () => fetchItemPreviews(props.itemId, props.carriedId), (previews) => { own.value = previews })
-const loadAll = () => ask('all', fetchAllPreviews, (previews, hasMore) => {
-  all.value = previews
-  more.value = hasMore
-})
+/** The Previews an item carried until a new take replaced them: made for another item, only this knows them. */
+const replaced = new Map<string, string[]>()
+const loadOwn = () => ask(
+  'own',
+  () => fetchItemPreviews(props.itemId, [...replaced.get(props.itemId) ?? [], props.carriedId ?? []].flat()),
+  (previews) => { own.value = previews },
+)
+function loadAll() {
+  // What was asked to extend the list before does not belong to this one.
+  asked.newest++
+  asked.next++
+  return ask('all', fetchAllPreviews, (previews, hasMore) => {
+    all.value = previews
+    more.value = hasMore
+  })
+}
 /** Put what was made since on top, and keep the pages loaded below it. */
-const addNewest = () => ask('all', fetchAllPreviews, (previews) => {
-  const known = new Set(all.value.map(({ id }) => id))
-  all.value = [...previews.filter(({ id }) => !known.has(id)), ...all.value]
+const addNewest = () => ask('newest', fetchAllPreviews, (previews) => {
+  // Not every unknown one is new: after a deletion the first page reaches further down.
+  const top = all.value[0]
+  const isNewer = (p: EarlierPreview) => !top || p.createdAt > top.createdAt || (p.createdAt === top.createdAt && p.id > top.id)
+  all.value = [...previews.filter(isNewer), ...all.value]
 })
 async function loadMore() {
   const last = all.value.at(-1)
-  const count = all.value.length
-  await ask('all', () => fetchAllPreviews(last), (previews, hasMore) => {
+  let first = -1
+  await ask('next', () => fetchAllPreviews(last), (previews, hasMore) => {
+    first = all.value.length
     all.value = [...all.value, ...previews]
     more.value = hasMore
   })
   // The button can be gone: go on with the first one that came.
   await nextTick()
-  list.value?.querySelectorAll<HTMLElement>('[data-test="earlier-play"]')[count]?.focus()
+  list.value?.querySelectorAll<HTMLElement>('[data-test="earlier-play"]')[first]?.focus()
 }
 
 onMounted(loadOwn)
@@ -84,9 +99,16 @@ onMounted(loadOwn)
 onActivated(() => { if (loaded.own) void loadOwn() })
 watch(() => props.itemId, () => {
   own.value = []
-  loaded.own = false
+  loaded.own = failed.own = false
 }, { flush: 'sync' })
-watch(() => [props.itemId, props.carriedId, props.made], loadOwn)
+watch([() => props.itemId, () => props.carriedId, () => props.made], ([itemId, carriedId], [itemBefore, before]) => {
+  // One made for the item itself is listed anyway.
+  if (itemId === itemBefore && carriedId && before && carriedId !== before
+    && own.value.find(({ id }) => id === before)?.itemId !== itemId) {
+    replaced.set(itemId, [...replaced.get(itemId) ?? [], before])
+  }
+  void loadOwn()
+})
 watch(() => props.made, () => { if (view.value === 'all') void (loaded.all ? addNewest() : loadAll()) })
 watch(open, (isOpen) => {
   if (!isOpen) return props.player.close()
@@ -94,9 +116,12 @@ watch(open, (isOpen) => {
   void loadOwn()
 })
 watch(view, (now) => {
-  if (now !== 'all') return
+  if (now === 'own') {
+    if (failed.own) void loadOwn()
+    return
+  }
   all.value = []
-  more.value = loaded.all = false
+  more.value = loaded.all = failed.all = false
   void loadAll()
 })
 
@@ -112,7 +137,14 @@ async function toggle(id: string) {
   own.value = own.value.filter((p) => p.id !== id)
   all.value = all.value.filter((p) => p.id !== id)
   total.value--
-  void focusList()
+  await nextTick()
+  // Found out late, the focus can be elsewhere by now.
+  if (document.activeElement === document.body) void focusList()
+}
+
+/** The Composer's Preview button stops the list's sound: if its press closed the list first, it would start it again. */
+function onInteractOutside(event: CustomEvent<{ originalEvent: Event }>) {
+  if ((event.detail.originalEvent.target as Element).closest?.('[data-keeps-list-open]')) event.preventDefault()
 }
 
 const canTake = computed(() => !props.blocked && !props.making)
@@ -134,7 +166,7 @@ function details({ createdAt, voiceId, model, speed }: EarlierPreview): string {
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ align: 'end' }"
+    :content="{ align: 'end', onInteractOutside }"
     :ui="{ content: 'flex max-h-(--reka-popover-content-available-height) w-120 max-w-[calc(100vw-1rem)] flex-col rounded-[10px]' }"
   >
     <UTooltip :text="t('shell.generate.composer.earlier.title')">
@@ -191,7 +223,7 @@ function details({ createdAt, voiceId, model, speed }: EarlierPreview): string {
               <span v-if="preview.id === currentId" class="shrink-0 text-[13px] leading-4 text-muted">{{ t('shell.generate.composer.earlier.current') }}</span>
             </li>
           </ul>
-          <div v-else-if="loaded[view] && !loadFailed" data-test="earlier-empty" class="flex flex-col items-start gap-1 px-4 py-6">
+          <div v-else-if="loaded[view] && !failed[view]" data-test="earlier-empty" class="flex flex-col items-start gap-1 px-4 py-6">
             <p class="text-sm leading-4.5 font-semibold text-highlighted">{{ emptyTitle }}</p>
             <p class="text-[13px] leading-4.5 text-muted">{{ t('shell.generate.composer.earlier.emptyHint') }}</p>
             <UButton

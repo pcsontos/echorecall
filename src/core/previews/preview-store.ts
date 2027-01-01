@@ -92,11 +92,11 @@ export class PreviewStore {
     return ids.filter(isUuid).flatMap((id) => this.present(select.get(id)) ?? [])
   }
 
-  /** The Previews made for a Queue item, and the one it carries, made for whichever; the newest first. */
-  ofItem(itemId: unknown, carriedId?: unknown): StoredPreview[] {
+  /** The Previews made for a Queue item, and those it has carried, made for whichever; the newest first. */
+  ofItem(itemId: unknown, carriedIds: readonly unknown[]): StoredPreview[] {
     return this.db
-      .prepare(`${SELECT} WHERE item_id = ? OR id = ? ${NEWEST_FIRST}`)
-      .all(isUuid(itemId) ? itemId : null, isUuid(carriedId) ? carriedId : null)
+      .prepare(`${SELECT} WHERE item_id = ? OR id IN (SELECT value FROM json_each(?)) ${NEWEST_FIRST}`)
+      .all(isUuid(itemId) ? itemId : null, JSON.stringify(carriedIds.filter(isUuid)))
       .flatMap((row) => this.present(row) ?? [])
   }
 
