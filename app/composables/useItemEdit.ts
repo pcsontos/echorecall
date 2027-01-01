@@ -5,7 +5,7 @@ import type { ItemEdit, VoiceSettings } from './useQueue'
 const VOICE_FIELDS = ['voiceId', 'model', 'format', 'speed'] as const
 
 /** What the Composer and the Tags section show of the loaded Queue item. */
-type Draft = Required<Omit<ItemEdit, 'audio'>>
+type Draft = Required<Omit<ItemEdit, 'audio' | 'instructions'>> & Pick<ItemEdit, 'instructions'>
 
 interface Editing {
   clientId: string
@@ -16,6 +16,7 @@ interface Editing {
 
 const snapshot = (item: QueueItem): Draft => JSON.parse(JSON.stringify({
   text: item.text, voiceId: item.voiceId, model: item.model, format: item.format, speed: item.speed, metadata: item.metadata,
+  instructions: item.instructions,
 }))
 /** Compared as JSON: a Tag cleared to `undefined` equals one that was never there. */
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -41,6 +42,7 @@ export function useItemEdit(items: Ref<QueueItem[]>) {
     const { base, draft } = editing.value
     return tagsChanged.value
       || draft.text.trim() !== base.text
+      || draft.instructions !== base.instructions
       || VOICE_FIELDS.some((field) => draft[field] !== base[field])
   })
 

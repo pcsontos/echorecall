@@ -1539,6 +1539,352 @@ describe('Composer: the earlier Previews (pcsontos/issue-tracker#280)', () => {
     expect(inList('earlier-empty')).toHaveLength(1)
   })
 
+  describe('Restore (pcsontos/issue-tracker#281)', () => {
+    const text = () => (get('add-text-input').element as HTMLTextAreaElement).value
+    const restore = (index = 0) => clickIn('earlier-restore', index)
+
+    it('brings back the text, the settings and the audio without a Gateway request, and closes the list', async () => {
+      await type('Első szöveg')
+      await setTempo(1.25)
+      await press()
+      await type('Második szöveg')
+      await setTempo(1)
+      await pick('voice', 'Coral')
+      await press()
+      await toggleList()
+      expect(inList('earlier-restore')).toHaveLength(1)
+      await restore()
+
+      expect(inList('earlier-popover')).toHaveLength(0)
+      expect(sounding.size).toBe(0)
+      expect(text()).toBe('Első szöveg')
+      expect(get('voice').text()).toContain('Nova')
+      expect(get('tempo').text()).toContain('1.25')
+      expect(button()).toBe('play')
+      await press()
+      expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+      expect(requested).toHaveLength(2)
+    })
+
+    const question = () => inList('confirm-dialog')[0]?.textContent
+    /** Make a Preview of a text, as a user would: type it and press the button, twice to stop the sound. */
+    async function preview(script: string) {
+      await type(script)
+      await press()
+      await press()
+    }
+    /** One made earlier for some other item, with values of its own. */
+    function storedWith(values: Record<string, unknown>) {
+      storedBefore(1)
+      Object.assign(stored.at(-1)!, values)
+    }
+    async function openAll() {
+      await toggleList()
+      await clickIn('earlier-view-all')
+    }
+
+    it('the restored Preview becomes the Recording, without a Gateway request', async () => {
+      await preview('Első szöveg')
+      await preview('Második szöveg')
+      await toggleList()
+      await restore()
+      await click('add-text-submit')
+      await click('action-generate')
+      expect(generated).toHaveLength(1)
+      expect(generated[0]).toMatchObject({ text: 'Első szöveg', previewId: uuid(1) })
+      expect(requested).toHaveLength(2)
+    })
+
+    describe('a text that would be lost', () => {
+      beforeEach(async () => {
+        await preview('Első szöveg')
+        await type('Nincs meghallgatva')
+        await toggleList()
+      })
+
+      it('is asked about; refusing changes nothing and leaves the list open', async () => {
+        await restore()
+        expect(question()).toContain('elvész')
+        expect(text()).toBe('Nincs meghallgatva')
+        await clickIn('confirm-cancel')
+        expect(question()).toBeUndefined()
+        expect(text()).toBe('Nincs meghallgatva')
+        expect(rows()).toEqual(['Első szöveg'])
+      })
+
+      it('gives way once agreed', async () => {
+        await restore()
+        await clickIn('confirm-ok')
+        expect(text()).toBe('Első szöveg')
+        expect(button()).toBe('play')
+        expect(inList('earlier-popover')).toHaveLength(0)
+      })
+
+      it('the question closes with the page, as if declined', async () => {
+        await restore()
+        await goTo('/library')
+        expect(question()).toBeUndefined()
+        await goTo('/generate')
+        expect(question()).toBeUndefined()
+        expect(text()).toBe('Nincs meghallgatva')
+      })
+    })
+
+    it('asks when the Preview of the text was deleted meanwhile, though the list still shows it', async () => {
+      await preview('Első szöveg')
+      await preview('Második szöveg')
+      await toggleList()
+      stored = stored.filter((p) => p.id !== uuid(2))
+      await restore()
+      expect(question()).toContain('elvész')
+    })
+
+    it('asks nothing when switching between takes, or when the text can be brought back', async () => {
+      await preview('Jó napot!')
+      await toggleList()
+      await newTake()
+      await restore()
+      expect(question()).toBeUndefined()
+      expect(source()).toBe('blob:preview-2')
+      await press()
+      expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+      await press()
+
+      // An older one of the same text and settings will do as well.
+      await setTempo(1.5)
+      await press()
+      await press()
+      await setTempo(1)
+      storedWith({ text: 'Másik' })
+      await openAll()
+      await restore()
+      expect(question()).toBeUndefined()
+      expect(text()).toBe('Másik')
+    })
+
+    it('asks nothing in an empty Composer, and keeps the Tags', async () => {
+      storedWith({ text: 'Régi szöveg' })
+      await type('  ')
+      await get('add-text-submit').trigger('click')
+      expect(get('add-text-error').exists()).toBe(true)
+      const artist = get('meta-artist')
+      await artist.setValue('Kovács')
+      await openAll()
+      await restore()
+      expect(question()).toBeUndefined()
+      expect(text()).toBe('Régi szöveg')
+      expect(get('add-text-error').exists()).toBe(false)
+      expect((get('meta-artist').element as HTMLInputElement).value).toBe('Kovács')
+    })
+
+    describe('while a Queue item is edited', () => {
+      beforeEach(async () => {
+        await preview('Más szöveg')
+        await type('tétel')
+        await click('add-text-submit')
+        await click('queue-row-text')
+        await openAll()
+        await restore()
+      })
+
+      it('Save stores the restored values and audio; the unchanged text was not asked about', async () => {
+        expect(question()).toBeUndefined()
+        expect(text()).toBe('Más szöveg')
+        await click('edit-save')
+        await click('edit-cancel')
+        expect(get('queue-row-text').text()).toBe('Más szöveg')
+        await click('action-generate')
+        expect(generated[0]).toMatchObject({ text: 'Más szöveg', previewId: uuid(1) })
+        expect(requested).toHaveLength(1)
+      })
+
+      it('Cancel leaves the item as it was', async () => {
+        await click('edit-cancel')
+        expect(get('queue-row-text').text()).toBe('tétel')
+        await click('action-generate')
+        expect(generated[0]).toMatchObject({ text: 'tétel' })
+        expect(generated[0]!.previewId).toBeUndefined()
+      })
+    })
+
+    it('another take restored right after a save waits for a save of its own', async () => {
+      await preview('tétel')
+      await click('add-text-submit')
+      await click('queue-row-text')
+      await toggleList()
+      await newTake()
+      await toggleList()
+      await click('edit-save')
+      await toggleList()
+      await restore()
+      expect(get('edit-status').text()).toContain('Nem mentett')
+      await click('edit-cancel')
+      await click('action-generate')
+      expect(generated[0]).toMatchObject({ previewId: uuid(2) })
+    })
+
+    it('the Preview the edited item carries, restored, leaves nothing to save', async () => {
+      await preview('tétel')
+      await click('add-text-submit')
+      await click('queue-row-text')
+      await type('átírva')
+      await toggleList()
+      await restore()
+      await clickIn('confirm-ok')
+      expect(text()).toBe('tétel')
+      expect(get('edit-save').attributes('aria-disabled')).toBe('true')
+    })
+
+    describe('a Voice and Model no longer offered', () => {
+      beforeEach(async () => {
+        catalog.voicesByModel = { 'tts-1': [builtin('nova', 'Nova')] }
+        await goTo('/library')
+        await goTo('/generate')
+      })
+
+      it('the Voice is kept with a warning, and plays, also after a visit to another page', async () => {
+        storedWith({ text: 'Régi szöveg', voiceId: 'coral' })
+        await openAll()
+        await restore()
+        const check = async () => {
+          expect(text()).toBe('Régi szöveg')
+          expect(get('voice').text()).toContain('Coral')
+          expect(get('voice-not-offered').text()).toContain('Coral – ezt a hangot ez a modell nem kínálja')
+          expect(button()).toBe('play')
+        }
+        await check()
+        await goTo('/library')
+        await goTo('/generate')
+        await check()
+        await press()
+        expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+        expect(requested).toHaveLength(0)
+      })
+
+      it('the Model is kept with a warning, and plays', async () => {
+        storedWith({ model: 'regi-modell', speed: 1.5 })
+        await openAll()
+        await restore()
+        expect(get('model').text()).toContain('regi-modell')
+        expect(get('model-warning').exists()).toBe(true)
+        expect(get('tempo').text()).toContain('1.5')
+        expect(button()).toBe('play')
+      })
+    })
+
+    it('`instructions` come back with the text, the Composer says so, and the next text has none', async () => {
+      storedWith({ text: 'Régi szöveg', instructions: 'Suttogva' })
+      await openAll()
+      await restore()
+      expect(get('instructions-note').text()).toBe('Külön utasítással készült, és ez a szöveggel marad, amíg a sorba nem teszed.')
+      expect(button()).toBe('play')
+      await type('Átírt szöveg')
+      expect(get('instructions-note').exists()).toBe(true)
+      await press()
+      expect(requested[0]).toMatchObject({ text: 'Átírt szöveg', instructions: 'Suttogva' })
+      await click('add-text-submit')
+      expect(get('instructions-note').exists()).toBe(false)
+      await preview('Következő')
+      expect(requested[1]!.instructions).toBeUndefined()
+      await click('action-generate')
+      expect(generated[0]).toMatchObject({ text: 'Átírt szöveg', instructions: 'Suttogva', previewId: uuid(2) })
+    })
+
+    it('`instructions` restored into an edited item are saved with it, and go with a Preview without them', async () => {
+      storedWith({ text: 'Régi szöveg', instructions: 'Suttogva' })
+      await preview('tétel')
+      await click('add-text-submit')
+      await click('queue-row-text')
+      await openAll()
+      await restore()
+      expect(get('instructions-note').text()).toBe('Külön utasítással készült, és mentéskor ez is a tételhez kerül.')
+      await click('edit-save')
+      expect(get('instructions-note').exists()).toBe(false)
+      await toggleList()
+      await restore()
+      expect(text()).toBe('tétel')
+      await click('edit-save')
+      await click('action-generate')
+      expect(generated[0]).toMatchObject({ text: 'tétel', previewId: uuid(2) })
+      expect(generated[0]!.instructions).toBeUndefined()
+    })
+
+    it('a Preview finished after a restore is in the list, does not start, and replaces nothing', async () => {
+      await preview('Jó napot!')
+      await toggleList()
+      const release = hold()
+      await newTake()
+      await clickIn('earlier-play')
+      // The text has its Preview; make it another one's turn.
+      await toggleList()
+      storedWith({ text: 'Régi szöveg' })
+      await openAll()
+      await restore()
+      expect(button()).toBe('play')
+      await release()
+      expect(sounding.size).toBe(0)
+      expect(text()).toBe('Régi szöveg')
+      await press()
+      expect(source()).toBe(`/api/previews/${uuid(2)}/audio`)
+      await openAll()
+      expect(rows()).toHaveLength(3)
+    })
+
+    it('does not give way to another take of the same text finished later', async () => {
+      await preview('Jó napot!')
+      await toggleList()
+      await newTake()
+      const release = hold()
+      await newTake()
+      await restore()
+      expect(get('add-text-submit').attributes('aria-disabled')).toBeUndefined()
+      await release()
+      expect(sounding.size).toBe(0)
+      await press()
+      expect(source()).toBe(`/api/previews/${uuid(1)}/audio`)
+      expect(count()).toBe('3')
+    })
+
+    it('says so when the Preview was deleted meanwhile, and changes nothing in the Composer', async () => {
+      await preview('Első szöveg')
+      await preview('Második szöveg')
+      await toggleList()
+      stored = stored.filter((p) => p.id !== uuid(1))
+      await restore()
+      expect(error()).toBe('Az előhallgatás már nem érhető el.')
+      expect(rows()).toEqual(['Második szöveg'])
+      expect(text()).toBe('Második szöveg')
+      expect(question()).toBeUndefined()
+    })
+
+    it('changes nothing when the server cannot answer, or the list was closed before it did', async () => {
+      await preview('Első szöveg')
+      await preview('Második szöveg')
+      await toggleList()
+      lookupFails = true
+      await restore()
+      expect(error()).toBeTruthy()
+      expect(rows()).toHaveLength(2)
+      expect(text()).toBe('Második szöveg')
+
+      lookupFails = false
+      let release!: () => void
+      lookupGate = new Promise((resolve) => (release = resolve))
+      await restore()
+      await toggleList()
+      release()
+      await settle()
+      expect(text()).toBe('Második szöveg')
+    })
+
+    it('names each button after its Preview', async () => {
+      await preview('Első szöveg')
+      await preview('Második szöveg')
+      await toggleList()
+      expect(inList('earlier-restore')[0]!.getAttribute('aria-label')).toMatch(/^Visszaállítás: Első szöveg, ma /)
+    })
+  })
+
   describe('a deleted Preview found out late', () => {
     let release: () => void
     beforeEach(async () => {

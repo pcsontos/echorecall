@@ -23,7 +23,7 @@ export type VoiceSettings = Pick<QueueItem, 'voiceId' | 'model' | 'format' | 'sp
  * A Queue item's values as edited in the Composer (#234); `metadata` only when its Tags were changed,
  * `audio` only when there is a Preview of these values.
  */
-export type ItemEdit = VoiceSettings & Pick<QueueItem, 'text' | 'audio'> & { metadata?: Metadata }
+export type ItemEdit = VoiceSettings & Pick<QueueItem, 'text' | 'audio' | 'instructions'> & { metadata?: Metadata }
 
 export interface AppendImportedOptions {
   metadataMode: 'structured' | 'text'
@@ -157,11 +157,11 @@ export function useQueue(options?: UseQueueOptions) {
     }
   }
 
-  /** Append one Queue item from trimmed text, with its Preview if there is one; ignores blank input. */
-  function addItem(text: string, audio?: PreviewAudio): QueueItem | null {
+  /** Append one Queue item from trimmed text, with its Preview and `instructions` if there are any; ignores blank input. */
+  function addItem(text: string, audio?: PreviewAudio, instructions?: string): QueueItem | null {
     const trimmed = text.trim()
     if (trimmed.length === 0) return null
-    items.value.push({ ...makeItem(trimmed), audio })
+    items.value.push({ ...makeItem(trimmed), audio, instructions })
     const item = items.value.at(-1)!
     options?.onVoiceBarTaken?.([item])
     return item

@@ -1,5 +1,4 @@
 import { speechKey, speechRequest, type SpeechRequest } from './useGeneration'
-import type { QueueFileItem } from './useQueueFile'
 
 /** What the server says of a Preview it has: the request it was made from. */
 export type StoredPreview = SpeechRequest & { id: string }
@@ -21,8 +20,8 @@ export async function lookUpPreviews(ids: string[]): Promise<StoredPreview[] | n
   }
 }
 
-/** Whether a stored Preview is the audio of exactly these values: the file may have been edited by hand. */
-export const isPreviewOf = (preview: StoredPreview, item: QueueFileItem): boolean =>
+/** Whether a stored Preview is the audio of exactly these values. */
+export const isPreviewOf = (preview: StoredPreview, item: SpeechRequest): boolean =>
   speechKey(speechRequest({ ...preview, speed: preview.speed ?? 1 })) === speechKey(speechRequest({ ...item, speed: item.speed ?? 1 }))
 
 /** An earlier Preview, as the list at the Composer shows it (pcsontos/issue-tracker#280). */

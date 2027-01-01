@@ -7,7 +7,8 @@ import { localTime } from '../../utils/localTime'
 
 // The earlier Previews (pcsontos/issue-tracker#268, Paper "Korábbi előhallgatások"): a button beside
 // the Preview button with the number of the item's own ones, and a popover that lists those or all
-// stored ones, plays them, and asks for a new take of what the Composer shows.
+// stored ones, plays them, restores them (pcsontos/issue-tracker#281), and asks for a new take of what
+// the Composer shows.
 const props = defineProps<{
   /** The Queue item shown, or the id the text not yet in the Queue will have there. */
   itemId: string
@@ -24,6 +25,13 @@ const props = defineProps<{
   cost: string
   voiceLabel: (id: string) => string
   player: ReturnType<typeof usePreview>['listed']
+  /**
+   * Put a Preview back into the Composer. `listed` are the ones known here, among which the Composer's
+   * text can have its own. Tells how it ended; nothing if it was not done.
+   */
+  restore: (preview: EarlierPreview, listed: EarlierPreview[]) => Promise<'restored' | 'gone' | undefined>
+  /** The question before a restore is open, above the list. */
+  asking: boolean
 }>()
 const { t } = useI18n()
 const { error: playerError, soundingId } = props.player
@@ -133,7 +141,15 @@ function showAll() {
   void focusList()
 }
 async function toggle(id: string) {
-  if (!await props.player.toggle(id)) return
+  if (await props.player.toggle(id)) await dropRow(id)
+}
+async function onRestore(preview: EarlierPreview) {
+  const outcome = await props.restore(preview, [...own.value, ...all.value])
+  if (outcome === 'restored') open.value = false
+  else if (outcome === 'gone') await dropRow(preview.id)
+}
+/** Take out a Preview that turned out to be gone. */
+async function dropRow(id: string) {
   own.value = own.value.filter((p) => p.id !== id)
   all.value = all.value.filter((p) => p.id !== id)
   total.value--
@@ -142,10 +158,15 @@ async function toggle(id: string) {
   if (document.activeElement === document.body) void focusList()
 }
 
-/** The Composer's Preview button stops the list's sound: if its press closed the list first, it would start it again. */
+/**
+ * The Composer's Preview button stops the list's sound: if its press closed the list first, it would
+ * start it again. The question before a restore leaves the list open, for when it is refused.
+ */
 function onInteractOutside(event: CustomEvent<{ originalEvent: Event }>) {
-  if ((event.detail.originalEvent.target as Element).closest?.('[data-keeps-list-open]')) event.preventDefault()
+  if (props.asking || (event.detail.originalEvent.target as Element).closest?.('[data-keeps-list-open]')) event.preventDefault()
 }
+
+const nameOf = (preview: EarlierPreview) => `${preview.text}, ${details(preview)}`
 
 const canTake = computed(() => !props.blocked && !props.making)
 const ownLabel = computed(() => t(`shell.generate.composer.earlier.${props.editing ? 'item' : 'text'}`))
@@ -209,7 +230,7 @@ function details({ createdAt, voiceId, model, speed }: EarlierPreview): string {
               <UButton
                 data-test="earlier-play"
                 color="neutral"
-                :aria-label="t(`shell.generate.composer.earlier.${soundingId === preview.id ? 'stop' : 'play'}`, { name: `${preview.text}, ${details(preview)}` })"
+                :aria-label="t(`shell.generate.composer.earlier.${soundingId === preview.id ? 'stop' : 'play'}`, { name: nameOf(preview) })"
                 class="size-8 shrink-0 justify-center rounded-full"
                 @click="toggle(preview.id)"
               >
@@ -220,7 +241,19 @@ function details({ createdAt, voiceId, model, speed }: EarlierPreview): string {
                 <p data-test="earlier-text" class="truncate text-[13px] leading-4.5 text-highlighted">{{ preview.text }}</p>
                 <p data-test="earlier-details" class="truncate font-mono text-xs text-muted">{{ details(preview) }}</p>
               </div>
-              <span v-if="preview.id === currentId" class="shrink-0 text-[13px] leading-4 text-muted">{{ t('shell.generate.composer.earlier.current') }}</span>
+              <div class="flex min-w-23 shrink-0 justify-end">
+                <span v-if="preview.id === currentId" class="text-[13px] leading-4 text-muted">{{ t('shell.generate.composer.earlier.current') }}</span>
+                <UButton
+                  v-else
+                  data-test="earlier-restore"
+                  color="neutral"
+                  variant="ghost"
+                  :label="t('shell.generate.composer.earlier.restore')"
+                  :aria-label="t('shell.generate.composer.earlier.restoreNamed', { name: nameOf(preview) })"
+                  class="-mx-2 h-8 px-2 text-[13px] font-semibold"
+                  @click="onRestore(preview)"
+                />
+              </div>
             </li>
           </ul>
           <div v-else-if="loaded[view] && !failed[view]" data-test="earlier-empty" class="flex flex-col items-start gap-1 px-4 py-6">
