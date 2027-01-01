@@ -8,7 +8,7 @@ interface SegmentedOption {
   dataTest?: string
 }
 
-defineProps<{ options: SegmentedOption[]; label: string }>()
+defineProps<{ options: SegmentedOption[]; label: string; compact?: boolean }>()
 const model = defineModel<string>({ required: true })
 </script>
 
@@ -21,7 +21,8 @@ const model = defineModel<string>({ required: true })
       :aria-pressed="model === opt.value"
       color="neutral"
       variant="ghost"
-      class="h-8 rounded-[7px] px-3.5 text-[13px] leading-4 font-medium text-muted hover:bg-transparent hover:text-highlighted aria-pressed:bg-default aria-pressed:font-semibold aria-pressed:text-highlighted aria-pressed:shadow-xs"
+      :class="[compact ? 'h-6.5 px-2.5' : 'h-8 px-3.5']"
+      class="rounded-[7px] text-[13px] leading-4 font-medium text-muted hover:bg-transparent hover:text-highlighted aria-pressed:bg-default aria-pressed:font-semibold aria-pressed:text-highlighted aria-pressed:shadow-xs"
       @click="model = opt.value"
     >
       {{ opt.label }}

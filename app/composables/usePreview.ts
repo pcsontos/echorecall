@@ -20,6 +20,9 @@ interface Slot {
 }
 const emptySlot = (): Slot => shallowReactive({ error: '' })
 
+/** Whether two are the same Preview; one of them may hold its bytes, the other its id only. */
+const isSame = (a: PreviewAudio, b: PreviewAudio | undefined) => a === b || (a.id !== undefined && a.id === b?.id)
+
 /** The audio as a browser can play it: raw audio needs a WAV header. */
 const playable = (blob: Blob, format: string) =>
   format === 'pcm' ? new Blob([wavHeader(blob.size), blob], { type: 'audio/wav' }) : blob
@@ -44,7 +47,8 @@ async function requestPreview(request: SpeechRequest, itemId: string): Promise<P
  * `request` is what generating the shown text would send, `editedId` and `editedItem` the Queue item
  * it belongs to, if any, `unsentId` the id the unsent text will have in the Queue, and `player` the
  * page's audio element. While `quiet()`, a finished Preview does not start by itself. `gone` is the
- * error of a stored Preview that is no longer there.
+ * error of a stored Preview that is no longer there, `takeFailed` what the list of earlier Previews says
+ * when a new take could not be made.
  */
 export function usePreview(options: {
   request: Ref<SpeechRequest>
@@ -54,22 +58,30 @@ export function usePreview(options: {
   player: Ref<HTMLAudioElement | null>
   quiet: () => boolean
   gone: () => string
+  takeFailed: (reason: string) => string
 }) {
-  const { request, editedId, editedItem, unsentId, player, quiet, gone } = options
+  const { request, editedId, editedItem, unsentId, player, quiet, gone, takeFailed } = options
   const gateway = useGatewayStatus()
 
   const unsent = emptySlot()
   const edited = shallowRef(emptySlot())
   const slot = computed(() => (editedId.value === undefined ? unsent : edited.value))
   const key = computed(() => speechKey(request.value))
-  const playing = ref(false)
+  /** What sounds now, and whether it was started from the list of earlier Previews. */
+  const sounding = shallowRef<{ preview: PreviewAudio; listed: boolean }>()
+  /** What the list has to say: its Preview did not play, or its new take failed. */
+  const listError = ref('')
+  /** Grows with each Preview made, whichever text it belongs to. */
+  const made = ref(0)
 
   const state = computed<PreviewState>(() => {
-    if (playing.value) return 'stop'
+    if (sounding.value && isSame(sounding.value.preview, audio.value)) return 'stop'
     if (slot.value.loading) return 'loading'
     return audio.value ? 'play' : 'generate'
   })
   const error = computed(() => slot.value.error)
+  /** A Preview is being made for what is shown, whatever sounds meanwhile. */
+  const making = computed(() => slot.value.loading !== undefined)
   /** The Preview of exactly what is shown is being made: an item made of it now would miss it. */
   const awaited = computed(() => slot.value.loading === key.value)
   /**
@@ -84,60 +96,72 @@ export function usePreview(options: {
 
   let url = ''
   let starts = 0
-  async function play() {
-    const preview = audio.value
-    if (!player.value || !preview) return
+  /** Play a Preview, the one shown or another one. Tells whether it turned out to be gone. */
+  async function play(preview: PreviewAudio, listed = false): Promise<boolean> {
+    if (!player.value) return false
     URL.revokeObjectURL(url)
-    // A stored one is fetched now, playable as it comes.
+    // A stored one is fetched now, playable as it comes. Only the shown one can have its bytes here.
     url = preview.blob
       ? URL.createObjectURL(playable(preview.blob, request.value.format))
       : storedPreviewUrl(preview.id)
     const start = ++starts
     // A new source starts from the beginning.
     player.value.src = url
-    playing.value = true
+    sounding.value = { preview, listed }
     try {
       await player.value.play()
     } catch (e) {
       // Refused by the browser, or stopped before it began; a later start is not this one's to end.
-      if (starts !== start) return
-      playing.value = false
-      if (!preview.blob && (e as Error).name === 'NotSupportedError') await onUnplayable(preview)
+      if (starts !== start) return false
+      sounding.value = undefined
+      if (!preview.blob && (e as Error).name === 'NotSupportedError') return onUnplayable(preview, listed, start)
     }
+    return false
   }
   /** A stored Preview did not load. If the server no longer has it, the item gives it up. */
-  async function onUnplayable(preview: PreviewAudio & { blob?: undefined }) {
+  async function onUnplayable(preview: PreviewAudio & { blob?: undefined }, listed: boolean, start: number): Promise<boolean> {
     const target = slot.value
-    const requestKey = key.value
     const item = editedItem.value
     const found = await lookUpPreviews([preview.id])
     const lost = found?.length === 0
-    if (lost && item?.audio === preview) item.audio = undefined
-    // Not for a text that has changed since.
-    if (slot.value === target && key.value === requestKey) target.error = lost ? gone() : extractApiError(undefined)
+    if (lost && item?.audio && !item.audio.blob && isSame(item.audio, preview)) item.audio = undefined
+    // Not once something else was started, the text changed or the list was closed.
+    if (starts === start) {
+      const message = lost ? gone() : extractApiError(undefined)
+      if (listed) listError.value = message
+      else target.error = message
+    }
+    return lost
   }
   function stop() {
-    playing.value = false
+    starts++
+    sounding.value = undefined
     player.value?.pause()
   }
   /** For the player's `pause`, `ended` and `error` events: something else may have stopped it. */
   function onStopped() {
     // The `pause` of a stop can arrive after the next start.
-    if (player.value?.paused || player.value?.error) playing.value = false
+    if (player.value?.paused || player.value?.error) sounding.value = undefined
   }
 
-  async function generate() {
+  async function generate(listed = false) {
     const target = slot.value
+    if (target.loading) return
     const requestKey = key.value
     target.loading = requestKey
     target.error = ''
+    listError.value = ''
     try {
       target.audio = { key: requestKey, preview: await requestPreview(request.value, editedId.value ?? unsentId.value) }
+      made.value++
       gateway.reportGeneration({ ok: true })
-      if (slot.value === target && key.value === requestKey && !quiet()) void play()
+      if (slot.value === target && key.value === requestKey && !quiet()) void play(target.audio.preview, listed)
     } catch (e) {
       // Not for a text that has changed since: that one was never tried.
-      if (target.key === requestKey) target.error = extractApiError(e)
+      if (target.key === requestKey) {
+        target.error = extractApiError(e)
+        if (listed && slot.value === target) listError.value = takeFailed(target.error)
+      }
       gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     } finally {
       target.loading = undefined
@@ -149,9 +173,32 @@ export function usePreview(options: {
     if (state.value === 'stop') stop()
     else if (state.value === 'play') {
       slot.value.error = ''
-      void play()
+      void play(audio.value!)
     }
     else if (state.value === 'generate') void generate()
+  }
+
+  /** What the list of earlier Previews plays and has made. */
+  const listed = {
+    error: listError,
+    soundingId: computed(() => sounding.value?.preview.id),
+    /** Play or stop one of the list, by its id. Tells whether it turned out to be gone. */
+    async toggle(id: string): Promise<boolean> {
+      listError.value = ''
+      if (sounding.value?.preview.id === id) {
+        stop()
+        return false
+      }
+      return play(audio.value?.id === id ? audio.value : markRaw({ id }), true)
+    },
+    /** Another Preview of what is shown; the one there is stays until this one is made. */
+    newTake: () => void generate(true),
+    /** The list was closed: a sound started from it stops. */
+    close() {
+      listError.value = ''
+      // Without a sound too: one may just be found to be gone.
+      if (!sounding.value || sounding.value.listed) stop()
+    },
   }
 
   watch(editedId, () => {
@@ -159,6 +206,7 @@ export function usePreview(options: {
   }, { flush: 'sync' })
   watch([slot, key], ([now, nowKey], [before]) => {
     stop()
+    listError.value = ''
     now.key = nowKey
     // The unsent text comes back from an edit with its error, if it had one.
     if (now === before) now.error = ''
@@ -168,5 +216,5 @@ export function usePreview(options: {
     URL.revokeObjectURL(url)
   })
 
-  return { state, error, awaited, audio, press, stop, onStopped }
+  return { state, error, awaited, making, made, audio, listed, press, stop, onStopped }
 }

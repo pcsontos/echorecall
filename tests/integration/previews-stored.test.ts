@@ -11,9 +11,10 @@ let dir: string
 let store: PreviewStore
 vi.mock('../../server/utils/container', () => ({ getPreviewStore: () => store }))
 
-interface FakeEvent { body?: unknown; id?: string; headers: Record<string, string>; node: { res: { statusCode: number } } }
+interface FakeEvent { body?: unknown; id?: string; query?: Record<string, unknown>; headers: Record<string, string>; node: { res: { statusCode: number } } }
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('readBody', async (event: FakeEvent) => event.body)
+vi.stubGlobal('getQuery', (event: FakeEvent) => event.query)
 vi.stubGlobal('getRouterParam', (event: FakeEvent) => event.id)
 vi.stubGlobal('setResponseHeader', (event: FakeEvent, name: string, value: string) => {
   event.headers[name] = value
@@ -69,5 +70,46 @@ describe('GET /api/previews/:id/audio', () => {
 
   it.each(['11111111-2222-4333-8444-555555555555', '../../echorecall.db', ''])('refuses the id "%s"', async (id) => {
     expect(await play(id)).toMatchObject({ status: 404, answer: { error: { code: 'PREVIEW_NOT_FOUND' } } })
+  })
+})
+
+// pcsontos/issue-tracker#280
+describe('GET /api/previews', () => {
+  const itemId = '11111111-2222-4333-8444-555555555555'
+  const list = async (query: Record<string, unknown>) => {
+    const { status, answer } = await call((await import('../../server/api/previews.get')).default, { query })
+    expect(status).toBe(200)
+    return answer as { previews: { id: string; createdAt: string }[]; total: number; more: boolean }
+  }
+
+  it('answers with those of one item, and how many there are in all', async () => {
+    const own = await store.save(request, Buffer.from('a'), itemId)
+    const carried = await store.save(request, Buffer.from('a'))
+    await store.save(request, Buffer.from('a'))
+    const { previews, total, more } = await list({ itemId, carriedId: carried })
+    expect(previews.map(({ id }) => id).sort()).toEqual([own, carried].sort())
+    expect(previews.find(({ id }) => id === own)).toEqual({ id: own, itemId, ...request, createdAt: expect.any(String) })
+    expect({ total, more }).toEqual({ total: 3, more: false })
+
+    const before = await store.save(request, Buffer.from('a'))
+    expect((await list({ itemId, carriedId: [carried, before] })).previews).toHaveLength(3)
+  })
+
+  it('answers with 50 of all, then with the rest, also after a restart', async () => {
+    const made = []
+    for (let i = 0; i < 52; i++) made.push(await store.save(request, Buffer.from('a')))
+    const first = await list({})
+    expect(first).toMatchObject({ total: 52, more: true })
+    expect(first.previews).toHaveLength(50)
+    store = new PreviewStore(dir)
+    expect(await list({})).toEqual(first)
+    const { id, createdAt } = first.previews.at(-1)!
+    const rest = await list({ beforeId: id, beforeTime: createdAt })
+    expect(rest.more).toBe(false)
+    expect([...first.previews, ...rest.previews].map((p) => p.id).sort()).toEqual(made.sort())
+  })
+
+  it.each([[{ itemId: ['x', 'y'] }], [{ itemId: '../x' }], [{ beforeId: ['x'], beforeTime: ['y'] }]])('takes %j without an error', async (query) => {
+    expect(await list(query)).toEqual({ previews: [], total: 0, more: false })
   })
 })

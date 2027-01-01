@@ -24,3 +24,15 @@ export async function lookUpPreviews(ids: string[]): Promise<StoredPreview[] | n
 /** Whether a stored Preview is the audio of exactly these values: the file may have been edited by hand. */
 export const isPreviewOf = (preview: StoredPreview, item: QueueFileItem): boolean =>
   speechKey(speechRequest({ ...preview, speed: preview.speed ?? 1 })) === speechKey(speechRequest({ ...item, speed: item.speed ?? 1 }))
+
+/** An earlier Preview, as the list at the Composer shows it (pcsontos/issue-tracker#280). */
+export type EarlierPreview = StoredPreview & { createdAt: string; itemId?: string }
+interface EarlierPreviews { previews: EarlierPreview[]; total: number; more: boolean }
+
+/** The Previews made for a Queue item, or for the text it will be made of, and those it has carried. */
+export const fetchItemPreviews = (itemId: string, carriedIds: string[]) =>
+  $fetch<EarlierPreviews>('/api/previews', { query: { itemId, carriedId: carriedIds } })
+
+/** A page of all the Previews, the newest first; the next ones `after` the last one there is. */
+export const fetchAllPreviews = (after?: EarlierPreview) =>
+  $fetch<EarlierPreviews>('/api/previews', { query: { beforeId: after?.id, beforeTime: after?.createdAt } })
