@@ -2,6 +2,39 @@
 
 All notable changes to EchoRecall are documented here.
 
+## v2.6.0 — January 1, 2027
+
+Earlier Previews are no longer out of reach: play them again, make another take of
+the same text, and put the one you liked best back into the Composer.
+
+### ✨ New Features
+
+- **Earlier Previews**: A new button next to the Preview button opens the list of
+  the Previews made for the current text or Queue item. Under All you find every
+  stored Preview, also those made with v2.5.0. Playing them is free. After you
+  reload the page, the Previews of a text not yet in the Queue are only under All.
+- **New take**: This button at the bottom of the list makes another Preview of the
+  same text and settings, so you can compare several. Each take is a new, paid
+  request to the Gateway. The newest one is used unless you restore another.
+- **Restore a Preview**: Restore puts an earlier Preview's text, voice settings and
+  audio back into the Composer without paying again. The Tags stay as they are. If
+  the text now in the Composer would be lost, EchoRecall asks first. For a text not
+  yet in the Queue, the restored voice settings also stay for the next text.
+
+Previews that were deleted, by your limits in Settings or after generating, are not
+in the list and cannot be restored.
+
+### ⚠️ Changes
+
+- **Warning for a Voice the Model does not offer**: It is now also shown for a text
+  not yet in the Queue. Until now only a Queue item being edited had it.
+
+### 🐛 Fixes
+
+- **A Preview finished after saving is kept**: If you saved a Queue item while its
+  Preview was being made, then closed it or went on writing, the finished audio was
+  lost although it was paid for. The saved item now gets it.
+
 ## v2.5.0 — December 31, 2026
 
 Previews are now kept on the server, so a saved Queue gets its audio back when you
