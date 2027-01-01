@@ -3,19 +3,23 @@ import { wavHeader } from '#core/client'
 import { useGatewayStatus } from './useGatewayStatus'
 import { extractApiError, extractApiErrorCode, speechKey, speechRequest, type SpeechRequest } from './useGeneration'
 import type { PreviewAudio, QueueItem } from './queueItem'
-import { lookUpPreviews, storedPreviewUrl } from './storedPreviews'
+import { lookUpForRestore, lookUpPreviews, storedPreviewUrl } from './storedPreviews'
 
 /** What the Preview button does next; `loading` waits for the Gateway. */
 export type PreviewState = 'generate' | 'loading' | 'play' | 'stop'
 
 /** The Preview of one text: the unsent one, or that of the Queue item being edited. */
 interface Slot {
-  /** The last audio made, and the request it answers: it is the Preview of nothing else. */
+  /** The last audio made or restored, and the request it answers: it is the Preview of nothing else. */
   audio?: { key: string; preview: PreviewAudio }
   /** The request it was last shown with; it stays while the slot is set aside. */
   key?: string
   /** The request being made into a Preview, if any. */
   loading?: string
+  /** An earlier Preview was restored meanwhile: the one being made goes to the list only. */
+  passedOver?: boolean
+  /** The item saved with that request meanwhile: it gets the Preview, even if it is no longer shown. */
+  taker?: QueueItem
   error: string
 }
 const emptySlot = (): Slot => shallowReactive({ error: '' })
@@ -76,17 +80,20 @@ export function usePreview(options: {
 
   const state = computed<PreviewState>(() => {
     if (sounding.value && isSame(sounding.value.preview, audio.value)) return 'stop'
+    if (audio.value && slot.value.passedOver) return 'play'
     if (slot.value.loading) return 'loading'
     return audio.value ? 'play' : 'generate'
   })
   const error = computed(() => slot.value.error)
   /** A Preview is being made for what is shown, whatever sounds meanwhile. */
   const making = computed(() => slot.value.loading !== undefined)
+  /** As `making`, and what is shown will take it: no earlier one was restored meanwhile. */
+  const pending = computed(() => making.value && !slot.value.passedOver)
   /** The Preview of exactly what is shown is being made: an item made of it now would miss it. */
-  const awaited = computed(() => slot.value.loading === key.value)
+  const awaited = computed(() => pending.value && slot.value.loading === key.value)
   /**
    * The Preview of exactly what is shown, if there is one: what a Queue item made of it carries. It is
-   * the last one made, or the one the edited item already has.
+   * the last one made or restored, or the one the edited item already has.
    */
   const audio = computed(() => {
     if (slot.value.audio?.key === key.value) return slot.value.audio.preview
@@ -152,19 +159,25 @@ export function usePreview(options: {
     target.error = ''
     listError.value = ''
     try {
-      target.audio = { key: requestKey, preview: await requestPreview(request.value, editedId.value ?? unsentId.value) }
+      const preview = await requestPreview(request.value, editedId.value ?? unsentId.value)
       made.value++
       gateway.reportGeneration({ ok: true })
-      if (slot.value === target && key.value === requestKey && !quiet()) void play(target.audio.preview, listed)
+      const { taker } = target
+      if (taker && speechKey(speechRequest(taker)) === requestKey) taker.audio = preview
+      if (target.passedOver) return
+      target.audio = { key: requestKey, preview }
+      if (slot.value === target && key.value === requestKey && !quiet()) void play(preview, listed)
     } catch (e) {
-      // Not for a text that has changed since: that one was never tried.
-      if (target.key === requestKey) {
+      // Not for a text that has changed since, which was never tried, nor beside a restored Preview.
+      if (target.key === requestKey && !target.passedOver) {
         target.error = extractApiError(e)
         if (listed && slot.value === target) listError.value = takeFailed(target.error)
       }
       gateway.reportGeneration({ ok: false, code: extractApiErrorCode(e) })
     } finally {
       target.loading = undefined
+      target.passedOver = false
+      target.taker = undefined
     }
   }
 
@@ -178,6 +191,23 @@ export function usePreview(options: {
     else if (state.value === 'generate') void generate()
   }
 
+  /** Call for an item just saved with what is shown: a Preview still being made of that is its own. */
+  function deliverTo(item: QueueItem) {
+    slot.value.taker = awaited.value ? item : undefined
+  }
+
+  /** Take a stored Preview as that of what is shown, which has just got its text and settings. */
+  function restore(id: string) {
+    stop()
+    const target = slot.value
+    target.error = ''
+    target.passedOver = target.loading !== undefined
+    // The same object if the item or the Composer has it: they are told apart by identity, and it can hold the bytes.
+    const known = [editedItem.value?.audio, target.audio?.preview].find((audio) => audio?.id === id)
+    target.audio = { key: key.value, preview: known ?? markRaw({ id }) }
+  }
+
+  let closings = 0
   /** What the list of earlier Previews plays and has made. */
   const listed = {
     error: listError,
@@ -191,10 +221,24 @@ export function usePreview(options: {
       }
       return play(audio.value?.id === id ? audio.value : markRaw({ id }), true)
     },
+    /**
+     * Whether a Preview to restore is `gone`, which the list then says, and whether there is a stored one
+     * of what is shown (`requestStored`). Undefined if the server cannot tell, or the list was closed meanwhile.
+     */
+    async lookUp(id: string) {
+      listError.value = ''
+      const closing = closings
+      const found = await lookUpForRestore(id, request.value)
+      if (closing !== closings) return undefined
+      if (!found) listError.value = extractApiError(undefined)
+      else if (found.gone) listError.value = gone()
+      return found ?? undefined
+    },
     /** Another Preview of what is shown; the one there is stays until this one is made. */
     newTake: () => void generate(true),
     /** The list was closed: a sound started from it stops. */
     close() {
+      closings++
       listError.value = ''
       // Without a sound too: one may just be found to be gone.
       if (!sounding.value || sounding.value.listed) stop()
@@ -216,5 +260,5 @@ export function usePreview(options: {
     URL.revokeObjectURL(url)
   })
 
-  return { state, error, awaited, making, made, audio, listed, press, stop, onStopped }
+  return { state, error, awaited, making, pending, made, audio, listed, deliverTo, restore, press, stop, onStopped }
 }

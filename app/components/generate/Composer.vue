@@ -50,8 +50,10 @@ const props = defineProps<{
   itemCount?: number
   /** Whether the edited item has something for Save to store, or was just saved; neither when freshly loaded. */
   editStatus?: 'unsaved' | 'saved'
-  /** The name of the edited item's Voice if its Model does not offer it (#234): kept, marked, with a warning. */
+  /** The name of the Voice if the Model does not offer it (#234): kept, marked, with a warning. */
   unofferedVoice?: string
+  /** Says that the text was restored with `instructions`, which are not shown (pcsontos/issue-tracker#281). */
+  instructionsNote?: string
   previewState: PreviewState
   /** The Preview of exactly this text is being made: adding waits, so that the item gets it. */
   previewAwaited?: boolean
@@ -79,6 +81,8 @@ const text = defineModel<string>('text', { required: true })
 const editing = computed(() => props.editedId !== undefined)
 const editLabel = computed(() => t('shell.generate.composer.edit.title', { position: props.editedPosition }))
 const error = ref<TextRejection | null>(null)
+// A restored text never was the refused one.
+watch(text, () => { error.value = null })
 const errorMessage = computed(() => {
   return error.value === null ? '' : t(`generateNext.script.${error.value}`)
 })
@@ -356,7 +360,6 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
               :aria-label="editing ? `${editLabel}: ${t('shell.generate.composer.label')}` : t('shell.generate.composer.label')"
               class="w-full"
               :ui="{ base: 'min-h-24 resize-none -mx-2 -my-1 w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-[19px] md:text-[19px] leading-[30px] tracking-[-0.005em] text-highlighted placeholder:text-dimmed' }"
-              @input="error = null"
               @keydown.enter="onKeydown"
             />
             <template v-if="error" #error>
@@ -366,7 +369,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
           <!-- Always on the page, so a new warning is announced, and only that one. Native list: @nuxt/ui
                has none, and an UAlert for each warning would be a stack of boxes. -->
           <div data-test="markup-warnings" aria-live="polite">
-            <ul v-if="warnings.length > 0 || previewError || voiceWarning || unofferedVoice || modelWithdrawn" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
+            <ul v-if="warnings.length > 0 || previewError || voiceWarning || unofferedVoice || modelWithdrawn || instructionsNote" class="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-highlighted">
               <li v-if="previewError" data-test="preview-error" class="flex items-start gap-2">
                 <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0 text-error" />
                 <span class="min-w-0 wrap-anywhere">
@@ -385,7 +388,11 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
               </li>
               <li v-if="unofferedVoice" data-test="voice-not-offered" class="flex items-start gap-2">
                 <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
-                <span class="min-w-0 wrap-anywhere">{{ t('shell.generate.composer.warnings.voiceNotOffered', { voice: voiceLabel }) }}</span>
+                <span class="min-w-0 wrap-anywhere">{{ t(`shell.generate.composer.warnings.${editing ? 'voiceNotOfferedItem' : 'voiceNotOffered'}`, { voice: voiceLabel }) }}</span>
+              </li>
+              <li v-if="instructionsNote" data-test="instructions-note" class="flex items-start gap-2">
+                <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0 text-muted" />
+                <span>{{ instructionsNote }}</span>
               </li>
               <li
                 v-for="warning in warnings"

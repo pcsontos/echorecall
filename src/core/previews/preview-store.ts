@@ -92,6 +92,18 @@ export class PreviewStore {
     return ids.filter(isUuid).flatMap((id) => this.present(select.get(id)) ?? [])
   }
 
+  /** Whether there is a Preview made from exactly this request, for whichever Queue item. */
+  hasFor(request: unknown): boolean {
+    const given = (request ?? {}) as Record<string, unknown>
+    // Anything else than a text or a number equals no stored value.
+    const value = (key: keyof GenerationInput) => ['string', 'number'].includes(typeof given[key]) ? given[key] : null
+    return this.db
+      .prepare(`${SELECT} WHERE text = ? AND voice_id = ? AND model IS ? AND format = ?
+                AND COALESCE(speed, 1) = ? AND instructions IS ?`)
+      .all(value('text'), value('voiceId'), value('model'), value('format'), value('speed') ?? 1, value('instructions'))
+      .some((row) => this.present(row) !== undefined)
+  }
+
   /** The Previews made for a Queue item, and those it has carried, made for whichever; the newest first. */
   ofItem(itemId: unknown, carriedIds: readonly unknown[]): StoredPreview[] {
     return this.db

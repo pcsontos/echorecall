@@ -52,6 +52,17 @@ const composerText = computed({
     else unsentText.value = text
   },
 })
+/**
+ * What the unsent text was restored with (pcsontos/issue-tracker#281), until it is added or another
+ * Preview is restored: its `instructions`, and its Voice, which stays even if its Model does not offer it.
+ */
+const restored = shallowRef<Pick<StoredPreview, 'instructions' | 'voiceId' | 'model'>>()
+const instructions = computed(() => (draft.value ?? restored.value)?.instructions)
+/** They are not shown, so the Composer says they are there; not for an item that has them anyway. */
+const instructionsNote = computed(() => {
+  if (!instructions.value || (draft.value && instructions.value === editedItem.value?.instructions)) return undefined
+  return t(`shell.generate.composer.warnings.${draft.value ? 'instructionsItem' : 'instructions'}`)
+})
 /** Take a voice setting chosen in the Composer; one chosen for a loaded item is not the last used. */
 function choose<K extends keyof VoiceSettings>(field: K, next: VoiceSettings[K]) {
   if (draft.value) Object.assign(draft.value, { [field]: next })
@@ -83,19 +94,20 @@ function chooseVoice(next: string) {
   if (!draft.value) replacedVoice.value = null
   choose('voiceId', next)
 }
-/** The name of the loaded item's Voice, if its Model does not offer it (#234). */
+/** The name of the shown Voice, if its Model does not offer it (#234, pcsontos/issue-tracker#281). */
 const unofferedVoice = computed(() => {
-  if (!draft.value) return undefined
-  const { voiceId: id, model: itemModel } = draft.value
-  return modelLacksVoice(catalog.value, itemModel, id) ? voiceLabel(id) : undefined
+  if (!draft.value && !settings.ready.value) return undefined
+  const { voiceId: id, model: itsModel } = shown.value
+  return modelLacksVoice(catalog.value, itsModel, id) ? voiceLabel(id) : undefined
 })
 /**
  * On page load, a known voice (built-in, or listed for another model) that the model's own list
  * lacks gives way to the list's first voice. A typed-in id, a model without a list, and an
- * unreachable Gateway keep the voice. The replacement becomes the last used voice; the saved
- * defaults keep theirs.
+ * unreachable Gateway keep the voice, as does a restored text, which has its audio. The replacement
+ * becomes the last used voice; the saved defaults keep theirs.
  */
 function reconcileVoice(bar: { voiceId: string; model: string }): string {
+  if (restored.value?.voiceId === bar.voiceId && restored.value.model === bar.model) return bar.voiceId
   const first = catalog.value.voicesByModel[bar.model]?.[0]
   if (!first || !modelLacksVoice(catalog.value, bar.model, bar.voiceId)) return bar.voiceId
   if (!catalog.value.voices.some((v) => v.id === bar.voiceId)) return bar.voiceId
@@ -171,18 +183,17 @@ const runItems = ref<QueueItem[]>([])
 
 // --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
 const previewPlayer = ref<HTMLAudioElement | null>(null)
-const { state: previewState, error: previewError, awaited: previewAwaited, making: previewMaking, made: previewsMade, audio: previewAudio, listed: listedPreview, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+const { state: previewState, error: previewError, awaited: previewAwaited, making: previewMaking, pending: previewPending, made: previewsMade, audio: previewAudio, listed: listedPreview, deliverTo: deliverPreviewTo, restore: restorePreview, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
   request: computed(() => speechRequest({
     ...shown.value,
     text: composerText.value.trim(),
-    // An imported item can have them; the Composer does not show them.
-    instructions: editedItem.value?.instructions,
+    instructions: instructions.value,
   })),
   editedId,
   editedItem,
   unsentId: nextItemId,
   player: previewPlayer,
-  quiet: () => away.value || dialogOpen.value,
+  quiet: () => away.value || dialogOpen.value || answerRestore.value !== null,
   gone: previewGone,
   takeFailed: (reason) => t('shell.generate.composer.earlier.takeFailed', { reason }),
 })
@@ -260,17 +271,14 @@ function onDialogDone() {
 const afterDiscard = shallowRef<(() => void) | null>(null)
 const discardPosition = ref(0)
 /** The loaded item has a Preview, made or in the making, that Save has not given it: it is paid for (pcsontos/issue-tracker#262). */
-const previewUnsaved = computed(() => previewMaking.value
+const previewUnsaved = computed(() => previewPending.value
   || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio))
 const editUnsaved = computed(() => draft.value !== null && (editChanged.value || previewUnsaved.value))
-/** What the Composer's header says. A Preview still being made at the save belongs to it, and joins the item below. */
+/** What the Composer's header says. A Preview still being made at the save belongs to it, and the item gets it. */
 const editStatus = computed(() => editSaved.value ? 'saved' : editUnsaved.value ? 'unsaved' : undefined)
-watch(previewMaking, (making) => {
+watch(previewPending, (pending) => {
   // A Preview started after the save is a change of its own.
-  if (making) editSaved.value = false
-})
-watch(previewAudio, (audio) => {
-  if (audio && editSaved.value && editedItem.value) editedItem.value.audio = audio
+  if (pending) editSaved.value = false
 })
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
@@ -311,15 +319,53 @@ function closeEdit() {
 }
 function onSaveItem(text: string) {
   saveItem(editedId.value!, { ...editResult(text), audio: previewAudio.value })
+  if (editedItem.value) deliverPreviewTo(editedItem.value)
   markSaved()
 }
 function onAddItem(text: string) {
   if (!editedId.value) {
-    addItem(text, previewAudio.value)
+    addItem(text, previewAudio.value, instructions.value)
+    restored.value = undefined
     return
   }
   addEditedItem(editedId.value, { ...editResult(text), audio: previewAudio.value })
   closeEdit()
+}
+
+// --- Restoring an earlier Preview (pcsontos/issue-tracker#281) -----------------------
+/** The question before the Composer's text is lost; called with the answer. */
+const answerRestore = shallowRef<((agreed: boolean) => void) | null>(null)
+function onAnswerRestore(agreed: boolean) {
+  answerRestore.value?.(agreed)
+  answerRestore.value = null
+}
+/**
+ * Put an earlier Preview's text, settings and audio into the Composer, unless it is gone. Asks first if
+ * the Composer's text would be lost: it has no stored Preview of its own to be brought back from.
+ */
+async function onRestore(preview: StoredPreview) {
+  const found = await listedPreview.lookUp(preview.id)
+  if (!found) return undefined
+  if (found.gone) return 'gone'
+  const kept = found.requestStored || ['', preview.text, editedItem.value?.text].includes(composerText.value.trim())
+  if (!kept && !await new Promise<boolean>((resolve) => { answerRestore.value = resolve })) return undefined
+
+  const { text, instructions: its, voiceId, model, format, speed = 1 } = preview
+  composerText.value = text
+  choose('voiceId', voiceId)
+  choose('model', model)
+  choose('format', format)
+  choose('speed', speed)
+  if (draft.value) {
+    draft.value.instructions = its
+    // Right after a save too, the item gets it only with the next one.
+    editSaved.value = false
+  } else {
+    replacedVoice.value = null
+    restored.value = { instructions: its, voiceId, model }
+  }
+  restorePreview(preview.id)
+  return 'restored'
 }
 function onApplyFields(fields: MetadataFieldPref[]) {
   setMetadataFields(fields)
@@ -484,6 +530,7 @@ function onConfirmBatchImport(inputs: ResolvedQueueInput[]) {
 function closeDialogs() {
   afterDiscard.value = null
   pendingDoc.value = null
+  onAnswerRestore(false)
   if (batchPreview.value) cancelBatchImport()
 }
 function onCancelBatchImport() {
@@ -610,6 +657,7 @@ function onScroll(event: Event) {
         :voice-warning="voiceWarning"
         :no-gateway="blocked"
         :unoffered-voice="unofferedVoice"
+        :instructions-note="instructionsNote"
         :preview-state="previewState"
         :preview-error="previewError"
         :preview-awaited="previewAwaited"
@@ -637,6 +685,8 @@ function onScroll(event: Event) {
             :cost="cost"
             :voice-label="voiceLabel"
             :player="listedPreview"
+            :restore="onRestore"
+            :asking="answerRestore !== null"
           />
         </template>
       </Composer>
@@ -778,6 +828,17 @@ function onScroll(event: Event) {
       icon="i-lucide-pencil"
       @confirm="onConfirmDiscard"
       @cancel="afterDiscard = null"
+    />
+
+    <ConfirmDialog
+      :open="answerRestore !== null && !away"
+      :title="t('shell.generate.restorePreview.title')"
+      :message="t('shell.generate.restorePreview.message')"
+      :confirm-label="t('shell.generate.restorePreview.confirm')"
+      :cancel-label="t('shell.generate.restorePreview.cancel')"
+      icon="i-lucide-history"
+      @confirm="onAnswerRestore(true)"
+      @cancel="onAnswerRestore(false)"
     />
   </div>
 </template>

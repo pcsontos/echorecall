@@ -26,6 +26,10 @@ _Avoid_: Editor, form, script box; the `composer` tag (Zeneszerző) is unrelated
 The audio of the **Composer**'s text, made through the **Gateway** to be heard before the text is **generated**; it is not a **Recording**, but a **Queue item** can carry it and become one from it. It is kept until a limit or the "delete after generating" switch set by the user removes it, while a **Recording** stays in the **Library**.
 _Avoid_: Sample, draft, demo
 
+**Restore** _(Magyar UI: Visszaállítás)_:
+Putting an earlier **Preview**'s text, voice settings and audio back into the **Composer**; its **Tags** stay as they are.
+_Avoid_: Load, reuse, undo
+
 **Gateway** _(Magyar UI: Átjáró)_:
 The OpenAI-compatible text-to-speech endpoint that every **Generate** request goes through.
 _Avoid_: Provider, proxy, backend

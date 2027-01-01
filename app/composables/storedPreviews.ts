@@ -7,18 +7,26 @@ export type StoredPreview = SpeechRequest & { id: string }
 /** The address a stored Preview is played from. */
 export const storedPreviewUrl = (id: string) => `/api/previews/${encodeURIComponent(id)}/audio`
 
-/** Which of these Previews the server has (pcsontos/issue-tracker#276); null if it cannot answer. */
-export async function lookUpPreviews(ids: string[]): Promise<StoredPreview[] | null> {
-  if (ids.length === 0) return []
+interface LookupAnswer { previews: StoredPreview[]; requestStored?: boolean }
+async function lookUp(body: { ids: string[]; request?: SpeechRequest }): Promise<LookupAnswer | null> {
   try {
     // An answer that does not come must not hold the Queue back.
-    const { previews } = await $fetch<{ previews: StoredPreview[] }>('/api/previews/lookup', {
-      method: 'POST', body: { ids }, timeout: 10_000,
-    })
-    return previews
+    return await $fetch<LookupAnswer>('/api/previews/lookup', { method: 'POST', body, timeout: 10_000 })
   } catch {
     return null
   }
+}
+
+/** Which of these Previews the server has (pcsontos/issue-tracker#276); null if it cannot answer. */
+export async function lookUpPreviews(ids: string[]): Promise<StoredPreview[] | null> {
+  if (ids.length === 0) return []
+  return (await lookUp({ ids }))?.previews ?? null
+}
+
+/** Whether the server has this Preview, and one made from this request; null if it cannot answer. */
+export async function lookUpForRestore(id: string, request: SpeechRequest): Promise<{ gone: boolean; requestStored: boolean } | null> {
+  const answer = await lookUp({ ids: [id], request })
+  return answer && { gone: answer.previews.length === 0, requestStored: answer.requestStored === true }
 }
 
 /** Whether a stored Preview is the audio of exactly these values: the file may have been edited by hand. */

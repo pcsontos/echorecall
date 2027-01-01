@@ -50,6 +50,12 @@ describe('POST /api/previews/lookup', () => {
     expect((await lookup({ ids: [id] })).answer).toEqual({ previews: [] })
   })
 
+  it('says whether there is a Preview of a `request` too, only when asked (pcsontos/issue-tracker#281)', async () => {
+    await store.save(request, Buffer.from('a'))
+    expect((await lookup({ ids: [], request })).answer).toEqual({ previews: [], requestStored: true })
+    expect((await lookup({ ids: [], request: { ...request, text: 'Más' } })).answer).toEqual({ previews: [], requestStored: false })
+  })
+
   it.each([[undefined], [{}], [{ ids: 'x' }]])('answers %j with none', async (body) => {
     expect(await lookup(body)).toMatchObject({ status: 200, answer: { previews: [] } })
   })

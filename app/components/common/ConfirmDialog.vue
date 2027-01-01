@@ -3,7 +3,8 @@
 // (Generálás)", "Megerősítés — felvételek törlése" and "Megerősítés — egy tétel törlése"):
 // an icon in a round badge, a title, a message, Cancel and the confirm button. `tone="error"`
 // marks a destructive action (red badge and confirm). The page owns `open`, the texts and what
-// confirm / cancel do; a dismiss (Escape, backdrop) is a cancel.
+// confirm / cancel do; a dismiss (Escape, backdrop) is a cancel. Its z-index keeps it above an open
+// popover, whichever of the two came to <body> later.
 withDefaults(
   defineProps<{
     open: boolean
@@ -28,7 +29,7 @@ function onOpenChange(value: boolean) {
     :open="open"
     :title="title"
     :description="message"
-    :ui="{ content: 'max-w-110 rounded-2xl' }"
+    :ui="{ overlay: 'z-50', content: 'z-50 max-w-110 rounded-2xl' }"
     @update:open="onOpenChange"
   >
     <template #content>

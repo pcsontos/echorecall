@@ -347,12 +347,14 @@
           "emptyItem": "Ehhez a tételhez még nincs előhallgatás",
           "emptyText": "Ehhez a szöveghez még nincs előhallgatás",
           "emptyAll": "Még nincs előhallgatás",
-          "emptyHint": "Amit meghallgatsz, itt gyűlik.",
+          "emptyHint": "Amit meghallgatsz, itt gyűlik, és bármikor visszaállítható.",
           "showAll": "1 korábbi megnyitása | Mind a(z) {count} korábbi megnyitása",
           "newTake": "Új változat",
           "sameText": "Ugyanez a szöveg újra",
           "takeFailed": "Az új változat nem készült el: {reason}",
-          "loadFailed": "A korábbi előhallgatások nem tölthetők be."
+          "loadFailed": "A korábbi előhallgatások nem tölthetők be.",
+          "restore": "Visszaállítás",
+          "restoreNamed": "Visszaállítás: {name}"
         },
         "voiceSearch": "Keresés, vagy írj be egy hang-azonosítót",
         "voiceUse": "A(z) „{id}” hang-azonosító használata",
@@ -396,8 +398,11 @@
           "tempo": "ennél a modellnél nincs hatása, kimarad a szövegből.",
           "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.",
           "voiceReplaced": "{voice} – ennél a modellnél nem választható, helyette: {replacement}",
-          "voiceNotOffered": "{voice} – a tétel hangját ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
-          "modelWithdrawn": "az átjáró már nem kínálja, ezért a generálás hibára futhat. Válassz másik modellt."
+          "voiceNotOfferedItem": "{voice} – a tétel hangját ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
+          "modelWithdrawn": "az átjáró már nem kínálja, ezért a generálás hibára futhat. Válassz másik modellt.",
+          "voiceNotOffered": "{voice} – ezt a hangot ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
+          "instructions": "Külön utasítással készült, és ez a szöveggel marad, amíg a sorba nem teszed.",
+          "instructionsItem": "Külön utasítással készült, és mentéskor ez is a tételhez kerül."
         },
         "tempo": {
           "label": "Tempó",
@@ -517,6 +522,12 @@
         "confirm": "{count} tétel a sorhoz",
         "line": "{line}. sor",
         "column": "{column}. oszlop"
+      },
+      "restorePreview": {
+        "title": "Lecseréled a mostani szöveget?",
+        "message": "A mostani szövegnek nincs tárolt előhallgatása, amelyből visszaállíthatnád. Ha folytatod, a szöveg elvész.",
+        "confirm": "Visszaállítás",
+        "cancel": "Mégse"
       }
     },
     "library": {
