@@ -47,6 +47,40 @@ describe('PreviewStore', () => {
 })
 
 // pcsontos/issue-tracker#277
+describe('PreviewStore.hasFor (pcsontos/issue-tracker#281)', () => {
+  const request = { ...input, format: 'mp3' as const, speed: 1.25, instructions: 'Suttogva' }
+
+  it('knows a Preview made from exactly these values, for whichever item', async () => {
+    await store.save(request, Buffer.from('a'), itemId)
+    expect(store.hasFor(request)).toBe(true)
+  })
+
+  it.each([
+    [{ text: 'Jó estét!' }], [{ voiceId: 'coral' }], [{ model: 'tts-1-hd' }], [{ format: 'wav' }], [{ speed: 1.5 }],
+    [{ speed: undefined }], [{ instructions: undefined }], [{ text: { any: 'thing' } }],
+  ])('does not take it for one with %j', async (other) => {
+    await store.save(request, Buffer.from('a'))
+    expect(store.hasFor({ ...request, ...other })).toBe(false)
+  })
+
+  it('takes no speed for 1×, and a value left out for none', async () => {
+    await store.save({ ...input, speed: 1 }, Buffer.from('a'))
+    expect(store.hasFor({ ...input, format: 'mp3' })).toBe(true)
+  })
+
+  it('does not count one whose audio is gone, but another one of the same values', async () => {
+    const id = await store.save(request, Buffer.from('a'))
+    await rm(join(dir, 'previews', `${id}.mp3`))
+    expect(store.hasFor(request)).toBe(false)
+    await store.save(request, Buffer.from('b'))
+    expect(store.hasFor(request)).toBe(true)
+  })
+
+  it.each([[undefined], [null], ['x'], [{}]])('has none for %j', (given) => {
+    expect(store.hasFor(given)).toBe(false)
+  })
+})
+
 describe('the limits of the PreviewStore', () => {
   const none = { maxDays: 0, maxMb: 0 }
   const now = new Date('2026-12-30T12:00:00.000Z')

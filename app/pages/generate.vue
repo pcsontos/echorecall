@@ -2,7 +2,7 @@
 import { modelLacksVoice, voicesForModel, type BatchBaseInput, type BatchDocumentError, type Format, type Metadata, type Model, type ResolvedQueueInput } from '#core/client'
 import { speechRequest } from '../composables/useGeneration'
 import type { QueueItem } from '../composables/queueItem'
-import { isPreviewOf, lookUpPreviews, type StoredPreview } from '../composables/storedPreviews'
+import { lookUpPreviews, type StoredPreview } from '../composables/storedPreviews'
 import type { VoiceSettings } from '../composables/useQueue'
 import type { FileError, QueueFileDocument } from '../composables/useQueueFile'
 import { defaultMetadataFields, type MetadataFieldPref } from '../composables/useViewPreferences'
@@ -183,7 +183,7 @@ const runItems = ref<QueueItem[]>([])
 
 // --- Preview (pcsontos/issue-tracker#261) --------------------------------------------
 const previewPlayer = ref<HTMLAudioElement | null>(null)
-const { state: previewState, error: previewError, awaited: previewAwaited, making: previewMaking, pending: previewPending, made: previewsMade, audio: previewAudio, listed: listedPreview, restore: takePreview, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
+const { state: previewState, error: previewError, awaited: previewAwaited, making: previewMaking, pending: previewPending, made: previewsMade, audio: previewAudio, listed: listedPreview, deliverTo: deliverPreviewTo, restore: restorePreview, press: pressPreview, stop: stopPreview, onStopped: onPreviewStopped } = usePreview({
   request: computed(() => speechRequest({
     ...shown.value,
     text: composerText.value.trim(),
@@ -193,7 +193,7 @@ const { state: previewState, error: previewError, awaited: previewAwaited, makin
   editedItem,
   unsentId: nextItemId,
   player: previewPlayer,
-  quiet: () => away.value || dialogOpen.value,
+  quiet: () => away.value || dialogOpen.value || answerRestore.value !== null,
   gone: previewGone,
   takeFailed: (reason) => t('shell.generate.composer.earlier.takeFailed', { reason }),
 })
@@ -274,14 +274,11 @@ const discardPosition = ref(0)
 const previewUnsaved = computed(() => previewPending.value
   || (previewAudio.value !== undefined && previewAudio.value !== editedItem.value?.audio))
 const editUnsaved = computed(() => draft.value !== null && (editChanged.value || previewUnsaved.value))
-/** What the Composer's header says. A Preview still being made at the save belongs to it, and joins the item below. */
+/** What the Composer's header says. A Preview still being made at the save belongs to it, and the item gets it. */
 const editStatus = computed(() => editSaved.value ? 'saved' : editUnsaved.value ? 'unsaved' : undefined)
 watch(previewPending, (pending) => {
   // A Preview started after the save is a change of its own.
   if (pending) editSaved.value = false
-})
-watch(previewAudio, (audio) => {
-  if (audio && editSaved.value && editedItem.value) editedItem.value.audio = audio
 })
 /**
  * Do something that ends the editing if it `touches` the loaded item: at once without unsaved
@@ -322,6 +319,7 @@ function closeEdit() {
 }
 function onSaveItem(text: string) {
   saveItem(editedId.value!, { ...editResult(text), audio: previewAudio.value })
+  if (editedItem.value) deliverPreviewTo(editedItem.value)
   markSaved()
 }
 function onAddItem(text: string) {
@@ -345,31 +343,28 @@ function onAnswerRestore(agreed: boolean) {
  * Put an earlier Preview's text, settings and audio into the Composer, unless it is gone. Asks first if
  * the Composer's text would be lost: it has no stored Preview of its own to be brought back from.
  */
-async function onRestore(preview: StoredPreview, listed: StoredPreview[]) {
-  const now = composerText.value.trim()
-  // ponytail: looks only among the Previews listed so far; one further down is asked about needlessly.
-  const own = listed.filter((p) => isPreviewOf(p, { ...shown.value, text: now, instructions: instructions.value })).map((p) => p.id)
-  const stored = await listedPreview.lookUp(preview.id, [...own, previewAudio.value?.id ?? []].flat())
-  if (!stored) return undefined
-  if (!stored.has(preview.id)) return 'gone'
-  const kept = now === '' || now === preview.text || now === editedItem.value?.text || stored.size > 1
+async function onRestore(preview: StoredPreview) {
+  const found = await listedPreview.lookUp(preview.id)
+  if (!found) return undefined
+  if (found.gone) return 'gone'
+  const kept = found.requestStored || ['', preview.text, editedItem.value?.text].includes(composerText.value.trim())
   if (!kept && !await new Promise<boolean>((resolve) => { answerRestore.value = resolve })) return undefined
 
   const { text, instructions: its, voiceId, model, format, speed = 1 } = preview
   composerText.value = text
+  choose('voiceId', voiceId)
+  choose('model', model)
+  choose('format', format)
+  choose('speed', speed)
   if (draft.value) {
-    Object.assign(draft.value, { voiceId, model, format, speed, instructions: its })
+    draft.value.instructions = its
     // Right after a save too, the item gets it only with the next one.
     editSaved.value = false
   } else {
     replacedVoice.value = null
     restored.value = { instructions: its, voiceId, model }
-    settings.set('voiceId', voiceId)
-    settings.set('model', model)
-    settings.set('format', format)
-    settings.set('speed', speed)
   }
-  takePreview(preview.id)
+  restorePreview(preview.id)
   return 'restored'
 }
 function onApplyFields(fields: MetadataFieldPref[]) {

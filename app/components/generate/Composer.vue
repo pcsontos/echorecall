@@ -388,7 +388,7 @@ const pill = 'h-9 rounded-full bg-muted px-3 text-[13px] ring-0 hover:bg-accente
               </li>
               <li v-if="unofferedVoice" data-test="voice-not-offered" class="flex items-start gap-2">
                 <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-primary" />
-                <span class="min-w-0 wrap-anywhere">{{ t(`shell.generate.composer.warnings.${editing ? 'voiceNotOffered' : 'voiceNotOfferedText'}`, { voice: voiceLabel }) }}</span>
+                <span class="min-w-0 wrap-anywhere">{{ t(`shell.generate.composer.warnings.${editing ? 'voiceNotOfferedItem' : 'voiceNotOffered'}`, { voice: voiceLabel }) }}</span>
               </li>
               <li v-if="instructionsNote" data-test="instructions-note" class="flex items-start gap-2">
                 <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0 text-muted" />

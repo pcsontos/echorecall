@@ -398,9 +398,9 @@
           "tempo": "ennél a modellnél nincs hatása, kimarad a szövegből.",
           "narrator": "{voice} – ehhez a hanghoz az OmniVoice-nak nincs állandó narrátora; a szövegjelölők miatt több kérés megy el, ezért a narrátor a felvételen belül változhat.",
           "voiceReplaced": "{voice} – ennél a modellnél nem választható, helyette: {replacement}",
-          "voiceNotOffered": "{voice} – a tétel hangját ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
+          "voiceNotOfferedItem": "{voice} – a tétel hangját ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
           "modelWithdrawn": "az átjáró már nem kínálja, ezért a generálás hibára futhat. Válassz másik modellt.",
-          "voiceNotOfferedText": "{voice} – ezt a hangot ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
+          "voiceNotOffered": "{voice} – ezt a hangot ez a modell nem kínálja, ezért a generálás hibára futhat. Válassz másik hangot.",
           "instructions": "Külön utasítással készült, és ez a szöveggel marad, amíg a sorba nem teszed.",
           "instructionsItem": "Külön utasítással készült, és mentéskor ez is a tételhez kerül."
         },

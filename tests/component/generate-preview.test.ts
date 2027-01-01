@@ -86,14 +86,18 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 registerEndpoint('/api/previews/lookup', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
-    const { ids } = await readBody(event)
+    const { ids, request } = await readBody(event)
     lookups.push(ids)
     await lookupGate
     if (lookupFails) {
       setResponseStatus(event, 500)
       return {}
     }
-    return { previews: stored.filter((p) => ids.includes(p.id)) }
+    const fields = ['text', 'voiceId', 'model', 'format', 'speed', 'instructions']
+    return {
+      previews: stored.filter((p) => ids.includes(p.id)),
+      ...(request && { requestStored: stored.some((p) => fields.every((f) => p[f] === request[f])) }),
+    }
   }),
 })
 /** The Previews reported as generated, per run. With the switch on the server deletes them. */
@@ -1660,6 +1664,74 @@ describe('Composer: the earlier Previews (pcsontos/issue-tracker#280)', () => {
       await restore()
       expect(question()).toBeUndefined()
       expect(text()).toBe('Másik')
+    })
+
+    it('asks nothing when only the server knows that the text has a Preview', async () => {
+      await preview('Alfa')
+      await click('add-text-submit')
+      await preview('Beta')
+      await type('Alfa')
+      await toggleList()
+      expect(rows()).toEqual(['Beta'])
+      await restore()
+      expect(question()).toBeUndefined()
+      expect(text()).toBe('Beta')
+    })
+
+    it('a Preview finished while the question is open does not start', async () => {
+      await preview('Első szöveg')
+      await type('Második szöveg')
+      const release = hold()
+      await press()
+      await toggleList()
+      await restore()
+      expect(question()).toContain('elvész')
+      await release()
+      expect(sounding.size).toBe(0)
+      await clickIn('confirm-cancel')
+      expect(text()).toBe('Második szöveg')
+      expect(button()).toBe('play')
+    })
+
+    it.each([[true], [false]])('an item saved while its Preview was being made gets it after Cancel too (another one restored: %s)', async (restoring) => {
+      await preview('Más szöveg')
+      await type('tétel')
+      await click('add-text-submit')
+      await click('queue-row-text')
+      const release = hold()
+      await press()
+      await click('edit-save')
+      if (restoring) {
+        await openAll()
+        await restore()
+        expect(text()).toBe('Más szöveg')
+      }
+      await click('edit-cancel')
+      await release()
+      await click('action-generate')
+      expect(generated[0]).toMatchObject({ text: 'tétel', previewId: uuid(2) })
+      expect(requested).toHaveLength(2)
+    })
+
+    it.each([[false, 2], [true, 1]])('a new take saved while being made takes the place of the audio there was, unless another was saved since (%s)', async (restoring, expected) => {
+      await preview('tétel')
+      await click('add-text-submit')
+      await click('queue-row-text')
+      await toggleList()
+      if (restoring) await newTake()
+      const release = hold()
+      await newTake()
+      await toggleList()
+      await click('edit-save')
+      if (restoring) {
+        await toggleList()
+        await restore(inList('earlier-restore').length - 1)
+        await click('edit-save')
+      }
+      await release()
+      await click('edit-cancel')
+      await click('action-generate')
+      expect(generated[0]).toMatchObject({ previewId: uuid(expected) })
     })
 
     it('asks nothing in an empty Composer, and keeps the Tags', async () => {

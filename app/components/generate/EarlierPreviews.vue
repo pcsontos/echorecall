@@ -25,11 +25,8 @@ const props = defineProps<{
   cost: string
   voiceLabel: (id: string) => string
   player: ReturnType<typeof usePreview>['listed']
-  /**
-   * Put a Preview back into the Composer. `listed` are the ones known here, among which the Composer's
-   * text can have its own. Tells how it ended; nothing if it was not done.
-   */
-  restore: (preview: EarlierPreview, listed: EarlierPreview[]) => Promise<'restored' | 'gone' | undefined>
+  /** Put a Preview back into the Composer. Tells how it ended; nothing if it was not done. */
+  restore: (preview: EarlierPreview) => Promise<'restored' | 'gone' | undefined>
   /** The question before a restore is open, above the list. */
   asking: boolean
 }>()
@@ -144,7 +141,7 @@ async function toggle(id: string) {
   if (await props.player.toggle(id)) await dropRow(id)
 }
 async function onRestore(preview: EarlierPreview) {
-  const outcome = await props.restore(preview, [...own.value, ...all.value])
+  const outcome = await props.restore(preview)
   if (outcome === 'restored') open.value = false
   else if (outcome === 'gone') await dropRow(preview.id)
 }

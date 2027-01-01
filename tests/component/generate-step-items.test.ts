@@ -350,11 +350,13 @@ describe('Generate: Save and the Preview of the edited item (pcsontos/issue-trac
     expect([status(), hasAudio()]).toEqual(['Mentve', true])
   })
 
-  it('the audio does not join an item changed since the save', async () => {
+  it('the audio joins the item as it was saved, not a change made since', async () => {
     const release = await saveWhileLoading()
     await type('add-text-input', 'fixed again')
     await release()
-    expect([status(), hasAudio()]).toEqual(['Nem mentett módosítás', false])
+    expect([status(), rowTexts()[0], hasAudio()]).toEqual(['Nem mentett módosítás', 'fixed', true])
+    await click('edit-save')
+    expect([rowTexts()[0], hasAudio()]).toEqual(['fixed again', false])
   })
 
   it('a Preview that fails after a save does not bring "Saved" back', async () => {
