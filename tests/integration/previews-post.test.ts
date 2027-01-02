@@ -10,12 +10,14 @@ import type { TtsProvider } from '../../src/core/tts/provider'
 
 let asked: Parameters<TtsProvider['synthesize']>[0][]
 let refusal: string | undefined
-const audio = Buffer.from('the-audio')
+let audio = Buffer.from('the-audio')
+/** The saved limits of the stored Previews, if any. */
+let limits: string | undefined
 let dir: string
 let store: PreviewStore
 vi.mock('../../server/utils/container', () => ({
   getPreviewStore: () => store,
-  getAppConfigRepository: () => ({ get: () => undefined }),
+  getAppConfigRepository: () => ({ get: (key: string) => (key === 'preview_limits' ? limits : undefined) }),
   getTtsProvider: (): TtsProvider => ({
     async synthesize(input) {
       asked.push(input)
@@ -44,6 +46,8 @@ const request = { text: 'Jó napot!', voiceId: 'nova', model: 'gpt-4o-mini-tts',
 beforeEach(async () => {
   asked = []
   refusal = undefined
+  limits = undefined
+  audio = Buffer.from('the-audio')
   dir = await mkdtemp(join(tmpdir(), 'echorecall-previews-'))
   store = new PreviewStore(dir)
 })
@@ -85,6 +89,40 @@ describe('POST /api/previews', () => {
     const found = new PreviewStore(dir).find([first.id!, second.id!])
     expect(found).toEqual([first, second].map(({ id }) => ({ id, itemId, createdAt: expect.any(String), ...request })))
     expect(await store.readAudio(second.id)).toEqual({ format: 'flac', bytes: audio })
+    expect(await readdir(join(dir, 'previews'))).toHaveLength(2)
+  })
+
+  // pcsontos/issue-tracker#284
+  it('stores a take that is byte for byte the current Preview no second time, and answers with its id', async () => {
+    const { id } = await post({ ...request, itemId })
+    expect(await post({ ...request, itemId, currentId: id })).toEqual({ status: 200, type: 'audio/flac', id, answer: audio })
+    expect(asked.at(-1)).not.toHaveProperty('currentId')
+    expect(await readdir(join(dir, 'previews'))).toHaveLength(1)
+  })
+
+  it('keeps the current Preview it answers with, even if it is over the age limit by now', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T08:00:00Z') })
+    try {
+      const { id } = await post(request)
+      limits = JSON.stringify({ maxDays: 1, maxMb: 0 })
+      vi.setSystemTime(new Date('2027-01-03T08:00:00Z'))
+      expect((await post({ ...request, currentId: id })).id).toBe(id)
+      expect(store.find([id])).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['differs from the current Preview', (id: string) => id, 'another-audio'],
+    ['has no current Preview left to be compared with', () => itemId, 'the-audio'],
+    ['comes with a malformed current id', () => ({ evil: true }), 'the-audio'],
+  ])('stores a take that %s', async (_name, currentId, made) => {
+    const first = await post(request)
+    audio = Buffer.from(made)
+    const second = await post({ ...request, currentId: currentId(first.id!) })
+    expect(second.id).not.toBe(first.id)
+    expect((await store.readAudio(second.id)).bytes).toEqual(audio)
     expect(await readdir(join(dir, 'previews'))).toHaveLength(2)
   })
 

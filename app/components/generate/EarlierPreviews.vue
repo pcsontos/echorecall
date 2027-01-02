@@ -31,7 +31,7 @@ const props = defineProps<{
   asking: boolean
 }>()
 const { t } = useI18n()
-const { error: playerError, soundingId } = props.player
+const { error: playerError, sameTake, soundingId } = props.player
 
 const open = useOpenState()
 /** By default the own ones: made for the item, or carried by it. */
@@ -277,15 +277,23 @@ function details({ createdAt, voiceId, model, speed }: EarlierPreview): string {
             @click="loadMore"
           />
         </div>
-        <!-- The status region is always there, so that an error is announced. -->
-        <div :class="['flex shrink-0 flex-col', (error || shown.length > 0) && 'gap-3 border-t border-default px-4 py-3']">
-          <div role="alert">
-            <p v-if="error" data-test="earlier-error" class="flex items-start gap-2 text-[13px] leading-4.5 text-highlighted">
-              <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0 text-error" />
-              <span class="min-w-0 wrap-anywhere">{{ error }}</span>
-            </p>
+        <!-- The live regions are always there, so that what they get is announced. -->
+        <div :class="['flex shrink-0 flex-col', (error || sameTake || shown.length > 0) && 'gap-3 border-t border-default px-4 py-3']">
+          <div>
+            <div role="alert">
+              <p v-if="error" data-test="earlier-error" class="flex items-start gap-2 text-[13px] leading-4.5 text-highlighted">
+                <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0 text-error" />
+                <span class="min-w-0 wrap-anywhere">{{ error }}</span>
+              </p>
+            </div>
+            <div role="status">
+              <p v-if="sameTake" data-test="earlier-same-take" :class="['flex items-start gap-2 text-[13px] leading-4.5 text-highlighted', error && 'mt-2']">
+                <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0 text-muted" />
+                <span class="min-w-0 wrap-anywhere">{{ t('shell.generate.composer.earlier.sameTake') }}</span>
+              </p>
+            </div>
           </div>
-          <div v-if="shown.length > 0" :class="['flex items-center justify-between gap-3', !error && '-mt-3']">
+          <div v-if="shown.length > 0" :class="['flex items-center justify-between gap-3', !error && !sameTake && '-mt-3']">
             <!-- aria-disabled, not disabled: that would drop the keyboard focus while a take is made. -->
             <UButton
               data-test="earlier-new-take"

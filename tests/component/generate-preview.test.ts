@@ -36,14 +36,20 @@ let audio: string
 let gate: Promise<void> | undefined
 /** When set, the Gateway refuses the Preview with this message. */
 let refusal: string | undefined
+/** When set, a new take is the current Preview again: the server stores nothing and answers with its id. */
+let sameTake: boolean
+/** The id of the current Preview each request came with. */
+let currentIds: unknown[]
 registerEndpoint('/api/previews', {
   method: 'POST',
   handler: defineEventHandler(async (event) => {
-    const { itemId, ...request } = await readBody(event)
+    const { itemId, currentId, ...request } = await readBody(event)
+    currentIds.push(currentId)
     requested.push(request)
     await gate
     if (refusal === undefined) {
-      if (storing) {
+      if (sameTake && currentId) setResponseHeader(event, 'X-Preview-Id', currentId)
+      else if (storing) {
         const id = uuid(stored.length + 1)
         stored.push({ id, itemId, createdAt: new Date().toISOString(), ...request })
         setResponseHeader(event, 'X-Preview-Id', id)
@@ -181,6 +187,8 @@ beforeEach(async () => {
   generated = []
   gate = undefined
   refusal = undefined
+  sameTake = false
+  currentIds = []
   saveRefusal = undefined
   playRefused = false
   starts = 0
@@ -1237,6 +1245,77 @@ describe('Composer: the earlier Previews (pcsontos/issue-tracker#280)', () => {
     await newTake()
     expect(error()).toBeUndefined()
     expect(rows()).toHaveLength(2)
+  })
+
+  describe('a new take that is the same audio again (pcsontos/issue-tracker#284)', () => {
+    const same = () => inList('earlier-same-take')[0]?.textContent!.trim()
+
+    it('is said in the list as information; nothing is added or started, and the current one still plays', async () => {
+      await type('Jó napot!')
+      await press()
+      await press()
+      await toggleList()
+      sameTake = true
+      await newTake()
+      expect(currentIds).toEqual([undefined, uuid(1)])
+      expect(same()).toBe('Ez a hang ugyanígy olvasta fel újra. Másik változathoz válassz másik hangot, vagy módosíts a szövegen.')
+      expect(inList('earlier-same-take')[0]!.closest('[role="status"]')).not.toBeNull()
+      expect(error()).toBeUndefined()
+      expect(rows()).toEqual(['Jó napot!'])
+      expect(current()).toEqual([true])
+      expect(count()).toBe('1')
+      expect(sounding.size).toBe(0)
+      expect(disabled()).toBe(false)
+      await press()
+      expect(sounding.size).toBe(1)
+      expect(await blobs.at(-1)!.text()).toBe('the-audio')
+    })
+
+    it('is no longer said once another take is asked for, or the list was closed', async () => {
+      await type('Jó napot!')
+      await press()
+      await toggleList()
+      sameTake = true
+      await newTake()
+      const release = hold()
+      await newTake()
+      expect(same()).toBeUndefined()
+      await release()
+      expect(same()).toBeDefined()
+      await toggleList()
+      await toggleList()
+      expect(same()).toBeUndefined()
+
+      sameTake = false
+      await newTake()
+      expect(same()).toBeUndefined()
+      expect(rows()).toHaveLength(2)
+    })
+
+    it('is said beside the error of a list that could not be loaded again', async () => {
+      await type('Jó napot!')
+      await press()
+      listFails = true
+      await toggleList()
+      expect(error()).toBeDefined()
+      sameTake = true
+      await newTake()
+      expect(same()).toBeDefined()
+      expect(error()).toBeDefined()
+    })
+
+    it('is not said of a text that has changed meanwhile', async () => {
+      await type('Jó napot!')
+      await press()
+      await toggleList()
+      sameTake = true
+      const release = hold()
+      await newTake()
+      await type('Jó estét!')
+      await release()
+      expect(same()).toBeUndefined()
+      expect(button()).toBe('generate')
+    })
   })
 
   it('lists the 8 Previews of an item, also from a loaded queue file, and all of them under "Összes"', async () => {

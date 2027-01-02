@@ -31,13 +31,16 @@ const isSame = (a: PreviewAudio, b: PreviewAudio | undefined) => a === b || (a.i
 const playable = (blob: Blob, format: string) =>
   format === 'pcm' ? new Blob([wavHeader(blob.size), blob], { type: 'audio/wav' }) : blob
 
-/** Have the Preview of a request made, and stored for the Queue item with this id. */
-async function requestPreview(request: SpeechRequest, itemId: string): Promise<PreviewAudio> {
+/**
+ * Have the Preview of a request made, and stored for the Queue item with this id. If it is the same
+ * audio as the stored Preview `currentId`, it comes back with that id.
+ */
+async function requestPreview(request: SpeechRequest, itemId: string, currentId?: string): Promise<PreviewAudio> {
   // Not $fetch: asked for a Blob, it hands over the error envelope as one too.
   const response = await fetch('/api/previews', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...request, itemId }),
+    body: JSON.stringify({ ...request, itemId, currentId }),
   })
   if (response.ok) {
     // Without an id it could not be stored; it plays all the same.
@@ -75,6 +78,12 @@ export function usePreview(options: {
   const sounding = shallowRef<{ preview: PreviewAudio; listed: boolean }>()
   /** What the list has to say: its Preview did not play, or its new take failed. */
   const listError = ref('')
+  /** The list's last new take was the same audio again as the Preview there is (pcsontos/issue-tracker#284). */
+  const sameTake = ref(false)
+  function clearListMessages() {
+    listError.value = ''
+    sameTake.value = false
+  }
   /** Grows with each Preview made, whichever text it belongs to. */
   const made = ref(0)
 
@@ -155,16 +164,27 @@ export function usePreview(options: {
     const target = slot.value
     if (target.loading) return
     const requestKey = key.value
+    // Only a new take is compared with the Preview there is.
+    const current = listed ? audio.value : undefined
     target.loading = requestKey
     target.error = ''
-    listError.value = ''
+    clearListMessages()
     try {
-      const preview = await requestPreview(request.value, editedId.value ?? unsentId.value)
-      made.value++
+      const preview = await requestPreview(request.value, editedId.value ?? unsentId.value, current?.id)
+      const same = current !== undefined && isSame(preview, current)
+      if (!same) made.value++
       gateway.reportGeneration({ ok: true })
       const { taker } = target
-      if (taker && speechKey(speechRequest(taker)) === requestKey) taker.audio = preview
+      if (taker && speechKey(speechRequest(taker)) === requestKey) {
+        // The same object, not just the same id: Previews are told apart by identity.
+        taker.audio = same ? current : preview
+      }
       if (target.passedOver) return
+      if (same) {
+        // The one there is stays, and whatever sounds goes on.
+        if (slot.value === target && key.value === requestKey) sameTake.value = true
+        return
+      }
       target.audio = { key: requestKey, preview }
       if (slot.value === target && key.value === requestKey && !quiet()) void play(preview, listed)
     } catch (e) {
@@ -211,10 +231,11 @@ export function usePreview(options: {
   /** What the list of earlier Previews plays and has made. */
   const listed = {
     error: listError,
+    sameTake,
     soundingId: computed(() => sounding.value?.preview.id),
     /** Play or stop one of the list, by its id. Tells whether it turned out to be gone. */
     async toggle(id: string): Promise<boolean> {
-      listError.value = ''
+      clearListMessages()
       if (sounding.value?.preview.id === id) {
         stop()
         return false
@@ -226,7 +247,7 @@ export function usePreview(options: {
      * of what is shown (`requestStored`). Undefined if the server cannot tell, or the list was closed meanwhile.
      */
     async lookUp(id: string) {
-      listError.value = ''
+      clearListMessages()
       const closing = closings
       const found = await lookUpForRestore(id, request.value)
       if (closing !== closings) return undefined
@@ -239,7 +260,7 @@ export function usePreview(options: {
     /** The list was closed: a sound started from it stops. */
     close() {
       closings++
-      listError.value = ''
+      clearListMessages()
       // Without a sound too: one may just be found to be gone.
       if (!sounding.value || sounding.value.listed) stop()
     },
@@ -250,7 +271,7 @@ export function usePreview(options: {
   }, { flush: 'sync' })
   watch([slot, key], ([now, nowKey], [before]) => {
     stop()
-    listError.value = ''
+    clearListMessages()
     now.key = nowKey
     // The unsent text comes back from an edit with its error, if it had one.
     if (now === before) now.error = ''
