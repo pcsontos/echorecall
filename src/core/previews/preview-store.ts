@@ -62,8 +62,22 @@ export class PreviewStore {
     `)
   }
 
-  /** Store the audio made for this input; an `itemId` that is not one is left out. Returns the new id. */
-  async save(input: GenerationInput, bytes: Buffer, itemId?: unknown): Promise<string> {
+  /** Whether this audio is byte for byte that of the Preview with this id; false if there is none. */
+  private async isAudioOf(id: unknown, bytes: Buffer): Promise<boolean> {
+    try {
+      return (await this.readAudio(id)).bytes.equals(bytes)
+    } catch {
+      // Gone or unreadable: nothing to be the same as.
+      return false
+    }
+  }
+
+  /**
+   * Store the audio made for this input; an `itemId` that is not one is left out. Returns the new id, or
+   * `currentId` if the audio is the same as that Preview's: it is not stored again.
+   */
+  async save(input: GenerationInput, bytes: Buffer, itemId?: unknown, currentId?: unknown): Promise<string> {
+    if (isUuid(currentId) && await this.isAudioOf(currentId, bytes)) return currentId
     const id = newId()
     const format = (input.format ?? 'mp3') as Format
     const path = pathOf({ id, format })

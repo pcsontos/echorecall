@@ -352,6 +352,7 @@
           "newTake": "Új változat",
           "sameText": "Ugyanez a szöveg újra",
           "takeFailed": "Az új változat nem készült el: {reason}",
+          "sameTake": "Ez a hang ugyanígy olvasta fel újra. Másik változathoz válassz másik hangot, vagy módosíts a szövegen.",
           "loadFailed": "A korábbi előhallgatások nem tölthetők be.",
           "restore": "Visszaállítás",
           "restoreNamed": "Visszaállítás: {name}"

@@ -47,6 +47,34 @@ describe('PreviewStore', () => {
 })
 
 // pcsontos/issue-tracker#277
+describe('PreviewStore.save with a current Preview (pcsontos/issue-tracker#284)', () => {
+  const audio = Buffer.from('a')
+
+  it('stores the same audio no second time, and gives back the current id', async () => {
+    const id = await store.save(input, audio)
+    expect(await store.save(input, Buffer.from('a'), itemId, id)).toBe(id)
+    expect(store.usage().count).toBe(1)
+  })
+
+  it('stores another audio', async () => {
+    const id = await store.save(input, audio)
+    const other = await store.save(input, Buffer.from('b'), undefined, id)
+    expect(other).not.toBe(id)
+    expect((await store.readAudio(other)).bytes).toEqual(Buffer.from('b'))
+  })
+
+  it.each([['unknown', itemId], ['malformed', '../echorecall.db']])('stores the audio when the current id is %s', async (_name, currentId) => {
+    expect(store.find([await store.save(input, audio, undefined, currentId)])).toHaveLength(1)
+  })
+
+  it('stores the audio when that of the current Preview cannot be read', async () => {
+    const id = await store.save(input, audio)
+    vi.spyOn(FileAudioStore.prototype, 'readAt').mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    expect(await store.save(input, audio, undefined, id)).not.toBe(id)
+    expect(store.usage().count).toBe(2)
+  })
+})
+
 describe('PreviewStore.hasFor (pcsontos/issue-tracker#281)', () => {
   const request = { ...input, format: 'mp3' as const, speed: 1.25, instructions: 'Suttogva' }
 

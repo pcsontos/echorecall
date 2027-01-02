@@ -352,6 +352,7 @@
           "newTake": "New take",
           "sameText": "The same text again",
           "takeFailed": "The new take could not be made: {reason}",
+          "sameTake": "This voice read it exactly the same way again. For a different take, choose another voice or change the text.",
           "loadFailed": "The earlier Previews could not be loaded.",
           "restore": "Restore",
           "restoreNamed": "Restore: {name}"
