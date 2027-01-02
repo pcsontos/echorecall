@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 // Single authoritative app version (FR-046), read from package.json at config time.
 const { version } = JSON.parse(
@@ -58,13 +57,12 @@ export default defineNuxtConfig({
     storage: 'cookie',
   },
   alias: {
-    '#core': fileURLToPath(new URL('./src/core', import.meta.url)),
+    '#core': import.meta.dirname + '/src/core',
   },
   vite: {
     optimizeDeps: {
       include: [
         '@internationalized/date',
-        '@sindresorhus/slugify',
         '@vueuse/integrations/useSortable',
         'yaml',
       ],

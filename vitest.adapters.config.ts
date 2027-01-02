@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // GATED adapter suite (Constitution II / research §1): exercises the real
@@ -18,7 +17,7 @@ export default defineConfig({
     alias: [
       {
         find: /^#core$/,
-        replacement: fileURLToPath(new URL('./src/core/index.ts', import.meta.url)),
+        replacement: import.meta.dirname + '/src/core/index.ts',
       },
     ],
   },

@@ -1,7 +1,7 @@
 import slugifyLib from '@sindresorhus/slugify'
 
 /** Maximum slug length (characters), before any collision suffix. */
-export const MAX_SLUG_LENGTH = 64
+const MAX_SLUG_LENGTH = 64
 
 /**
  * Turn a title into a filesystem-safe slug: transliterated to ASCII, lowercased,

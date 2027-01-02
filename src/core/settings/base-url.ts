@@ -6,7 +6,7 @@ export const OPENAI_BASE_URL_CONFIG_KEY = 'openai_base_url'
 
 const MAX_BASE_URL_LENGTH = 2048
 
-export type BaseUrlSource = 'ui' | 'env' | 'none'
+type BaseUrlSource = 'ui' | 'env' | 'none'
 
 export interface BaseUrlStatus {
   baseUrl?: string

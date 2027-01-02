@@ -1,29 +1,5 @@
-import type { Format, Metadata, MetadataPatch, Model } from '../shared/types'
+import type { Format, Metadata, Model } from '../shared/types'
 import type { TextRejection } from '../tts/speech-plan'
-
-/** Shared structured-file values applied before an item's own overrides. */
-export interface BatchDefaults {
-  voiceId?: string
-  model?: Model
-  format?: Format
-  speed?: number
-  instructions?: string | null
-  /** May replace or explicitly clear any supported field. */
-  metadata?: MetadataPatch
-}
-
-/** One ordered structured-file candidate. */
-export interface BatchItem extends BatchDefaults {
-  text: string
-}
-
-/** Canonical structured batch document after its raw `unknown` value is validated. */
-export interface BatchDocumentV1 {
-  schema: 'echorecall.batch'
-  version: 1
-  defaults?: BatchDefaults
-  items: BatchItem[]
-}
 
 /** Generate values frozen when the user selects a batch file. */
 export interface BatchBaseInput {
@@ -41,7 +17,7 @@ export interface ResolvedQueueInput extends BatchBaseInput {
 }
 
 /** A candidate's one-based position in its original source. */
-export type BatchSourceLocation =
+type BatchSourceLocation =
   | { kind: 'item'; number: number }
   | { kind: 'line'; number: number }
 
@@ -80,7 +56,7 @@ export interface CandidateDisplay {
   format?: string
 }
 
-export interface ValidImportCandidate {
+interface ValidImportCandidate {
   valid: true
   location: BatchSourceLocation
   display: CandidateDisplay
@@ -88,7 +64,7 @@ export interface ValidImportCandidate {
   input: ResolvedQueueInput
 }
 
-export interface InvalidImportCandidate {
+interface InvalidImportCandidate {
   valid: false
   location: BatchSourceLocation
   display: CandidateDisplay
@@ -101,7 +77,7 @@ export interface InvalidImportCandidate {
 export type ImportCandidate = ValidImportCandidate | InvalidImportCandidate
 
 /** Stable blocking error codes produced before queue confirmation is possible. */
-export type BatchDocumentErrorCode =
+type BatchDocumentErrorCode =
   | 'unsupportedExtension'
   | 'tooLarge'
   | 'readFailed'
@@ -117,7 +93,7 @@ export type BatchDocumentErrorCode =
   | 'invalidRoot'
   | 'invalidDefaults'
 
-export type BatchDocumentErrorScope = 'file' | 'document' | 'defaults'
+type BatchDocumentErrorScope = 'file' | 'document' | 'defaults'
 
 export interface BatchDocumentError {
   scope: BatchDocumentErrorScope
@@ -128,9 +104,9 @@ export interface BatchDocumentError {
   details?: Record<string, string | number>
 }
 
-export type BatchFormat = 'text' | 'yaml' | 'json'
+type BatchFormat = 'text' | 'yaml' | 'json'
 
-export interface BatchPreviewCounts {
+interface BatchPreviewCounts {
   valid: number
   rejected: number
   blank: number

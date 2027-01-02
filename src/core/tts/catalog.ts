@@ -9,7 +9,7 @@ export interface CatalogEntry {
 }
 
 /** OpenAI's provider id, listed first among the providers. */
-export const BUILTIN_MODEL_PROVIDER = 'openai'
+const BUILTIN_MODEL_PROVIDER = 'openai'
 
 /** Models with no gateway-reported provider. */
 export const OTHER_MODEL_PROVIDER = 'other'
