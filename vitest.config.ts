@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // Core (framework-agnostic) + server integration tests run in plain Node — no
@@ -17,17 +16,17 @@ export default defineConfig({
   //
   // The 005 client composables under app/ (e.g. useQueue/useQueueFile) import the
   // browser-safe '#core/client' subset for value imports (MAX_INPUT_LENGTH,
-  // isKnownModel/Format). Their pure logic is unit/integration-tested in this node
+  // isKnownFormat). Their pure logic is unit/integration-tested in this node
   // env, so resolve that alias here too (exact match — never shadows '#core').
   resolve: {
     alias: [
       {
         find: /^#core\/client$/,
-        replacement: fileURLToPath(new URL('./src/core/client.ts', import.meta.url)),
+        replacement: import.meta.dirname + '/src/core/client.ts',
       },
       {
         find: /^#core$/,
-        replacement: fileURLToPath(new URL('./src/core/index.ts', import.meta.url)),
+        replacement: import.meta.dirname + '/src/core/index.ts',
       },
     ],
   },

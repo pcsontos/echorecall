@@ -7,7 +7,7 @@ import { decryptSecret, encryptSecret } from './crypto'
 // The single app_config row holding the encrypted in-app OpenAI key.
 export const OPENAI_KEY_CONFIG_KEY = 'openai_api_key'
 
-export type KeySource = 'ui' | 'env' | 'none'
+type KeySource = 'ui' | 'env' | 'none'
 
 /** Masked, source-tagged key status — never carries the plaintext (FR-041). */
 export interface KeyStatus {

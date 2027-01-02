@@ -18,7 +18,7 @@ export const VOICES: readonly Voice[] = [
 ] as const
 
 /** Read-only catalog of TTS models. Instructions apply only to `gpt-4o-mini-tts`. */
-export const MODELS: readonly Model[] = ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts'] as const
+const MODELS: readonly Model[] = ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts'] as const
 
 /** Model that honours the `instructions` parameter. */
 export const INSTRUCTIONS_MODEL: Model = 'gpt-4o-mini-tts'
